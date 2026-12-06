@@ -194,6 +194,16 @@ static void test_factory_map(void)
     TEST_ASSERT_EQ(atlas_genre_from_path(&m, "x/Super Castlevania-000.spc", fam, sizeof(fam)),
                    ATLAS_GENRE_FAMILY);
     TEST_ASSERT_EQ_STR("retro16", fam);
+    /* nombres que contienen «salsa» o «mambo» pero son otra cosa */
+    TEST_ASSERT_EQ(atlas_genre_classify(&m, "Salsa y tropical", fam, sizeof(fam)), ATLAS_GENRE_FAMILY);
+    TEST_ASSERT_EQ_STR("tropical", fam);
+    TEST_ASSERT_EQ(atlas_genre_from_path(&m, "Mambo De Calle/El Alfa - x.mp3", fam, sizeof(fam)),
+                   ATLAS_GENRE_FAMILY);
+    TEST_ASSERT_EQ_STR("urbano", fam);
+    TEST_ASSERT_EQ(atlas_genre_classify(&m, "Mambo", fam, sizeof(fam)), ATLAS_GENRE_FAMILY);
+    TEST_ASSERT_EQ_STR("salsa", fam);
+    TEST_ASSERT_EQ(atlas_genre_from_path(&m, "Baladad Y Bolero/a.mp3", fam, sizeof(fam)), ATLAS_GENRE_FAMILY);
+    TEST_ASSERT_EQ_STR("pop", fam);
     /* «Blues» no es ninguna de nuestras familias, pero sí informa */
     TEST_ASSERT_EQ(atlas_genre_classify(&m, "Blues", fam, sizeof(fam)), ATLAS_GENRE_OTHER);
     atlas_genre_map_free(&m);

@@ -27,6 +27,8 @@
 #define MAPS_MAX_BYTES      (8 * 1024 * 1024)
 #define RA_CFG_MAX_BYTES    (1024 * 1024)
 #define LPL_MAX_BYTES       (4 * 1024 * 1024)
+#define MB_TRIES            3
+#define MB_RETRY_MS         1500
 #define ONLINE_UA           "audio-profile/" ATLAS_VERSION " ( https://github.com/1985a/project-atlas )"
 
 /* ======================================================= puras: artista */
@@ -180,7 +182,10 @@ int atlas_np_classify_musicbrainz(const AtlasGenreMap *m, const char *json, char
                 votes[j] += c;
         }
         for (j = 0; j < nf; j++)
-            if (votes[j] > bestv) {
+            if (votes[j] > bestv ||
+                /* empate salsa/tropical: un merenguero suele llevar también
+                 * «salsa»; un salsero rara vez «merengue» */
+                (votes[j] == bestv && !strcmp(names[j], "tropical") && !strcmp(best, "salsa"))) {
                 bestv = votes[j];
                 snprintf(best, sizeof(best), "%s", names[j]);
             }
@@ -465,7 +470,7 @@ static int online_lookup(const char *artist, char *fam, size_t n, char *src, siz
     char q[512], *out = NULL;
     const char *a;
     size_t o = 0;
-    int r, net_ok = 0;
+    int r, mb_ok = 0;
 
     if (n)
         fam[0] = '\0';
@@ -478,10 +483,19 @@ static int online_lookup(const char *artist, char *fam, size_t n, char *src, siz
         q[o++] = *a;
     }
     snprintf(q + o, sizeof(q) - o, "\"");
-    if (atlas_runl(&out, 12000, "curl", "-fsS", "-m", "10", "-G", "-A", ONLINE_UA,
-                   "--data-urlencode", q, "--data-urlencode", "fmt=json", "--data-urlencode", "limit=3",
-                   "https://musicbrainz.org/ws/2/artist/", NULL) == 0) {
-        net_ok = 1;
+    /* MusicBrainz contesta 503 a menudo (límite de 1 consulta/s por IP):
+     * hasta 2 reintentos espaciados. Es un proceso aparte: esperar no
+     * cuesta nada al daemon. */
+    for (o = 0; o < MB_TRIES && !mb_ok; o++) {
+        if (o)
+            atlas_msleep(MB_RETRY_MS);
+        free(out);
+        out = NULL;
+        mb_ok = atlas_runl(&out, 12000, "curl", "-fsS", "-m", "10", "-G", "-A", ONLINE_UA, "--data-urlencode", q,
+                           "--data-urlencode", "fmt=json", "--data-urlencode", "limit=3",
+                           "https://musicbrainz.org/ws/2/artist/", NULL) == 0;
+    }
+    if (mb_ok) {
         r = atlas_np_classify_musicbrainz(genre_map(), out, fam, n);
         if (r == 1) {
             snprintf(src, sn, "musicbrainz");
@@ -497,7 +511,6 @@ static int online_lookup(const char *artist, char *fam, size_t n, char *src, siz
                    "--data-urlencode", q, "--data-urlencode", "entity=musicArtist",
                    "--data-urlencode", "limit=3", "--data-urlencode", "country=mx",
                    "https://itunes.apple.com/search", NULL) == 0) {
-        net_ok = 1;
         r = atlas_np_classify_itunes(genre_map(), out, artist, fam, n);
         if (r == 1) {
             snprintf(src, sn, "itunes");
@@ -506,7 +519,9 @@ static int online_lookup(const char *artist, char *fam, size_t n, char *src, siz
         }
     }
     free(out);
-    return net_ok ? 0 : -1;
+    /* «no encontrado» solo si MusicBrainz contestó: si estaba ocupado (503,
+     * frecuente) o sin red, no se guarda y se reintenta más tarde */
+    return mb_ok ? 0 : -1;
 }
 
 static char background_cli[PATH_MAX];
@@ -603,7 +618,8 @@ int atlas_cmd_genre_lookup(int argc, char **argv)
     } else if (r == 1) {
         printf("%s → %s (%s)\n", artist, fam, src);
     } else {
-        printf("%s → %s\n", artist, r == 0 ? "sin género conocido" : "sin red (no se guarda)");
+        printf("%s → %s\n", artist,
+               r == 0 ? "sin género conocido" : "MusicBrainz ocupado o sin red (no se guarda; se reintentará)");
     }
     return r == 1 ? 0 : 1;
 }

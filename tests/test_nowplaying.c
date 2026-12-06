@@ -81,6 +81,15 @@ static void test_musicbrainz(void)
         "{\"artists\":[{\"score\":95,\"tags\":[{\"count\":1,\"name\":\"pop\"},{\"count\":4,\"name\":\"rock en español\"}]}]}",
         fam, sizeof(fam)));
     TEST_ASSERT_EQ_STR("rock", fam);
+    /* empate salsa/merengue: tropical */
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":100,\"tags\":[{\"count\":1,\"name\":\"salsa\"},{\"count\":1,\"name\":\"merengue\"}]}]}",
+        fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("tropical", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":100,\"tags\":[{\"count\":1,\"name\":\"merengue\"},{\"count\":1,\"name\":\"salsa\"}]}]}",
+        fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("tropical", fam);
     /* artista encontrado sin etiquetas útiles: 0 */
     TEST_ASSERT_EQ_INT(0, atlas_np_classify_musicbrainz(&map,
         "{\"artists\":[{\"score\":100,\"tags\":[{\"count\":3,\"name\":\"latin\"}]}]}", fam, sizeof(fam)));
@@ -101,8 +110,9 @@ static void test_itunes(void)
     const char *lavoe = "{\"resultCount\":1,\"results\":[{\"artistName\":\"Héctor Lavoe\","
                         "\"primaryGenreName\":\"Salsa y tropical\"}]}";
 
+    /* «Salsa y tropical» es la categoría de todo lo caribeño: tropical */
     TEST_ASSERT_EQ_INT(1, atlas_np_classify_itunes(&map, lavoe, "Hector Lavoe", fam, sizeof(fam)));
-    TEST_ASSERT_EQ_STR("salsa", fam);
+    TEST_ASSERT_EQ_STR("tropical", fam);
     /* otro artista con nombre parecido: no vale */
     TEST_ASSERT_EQ_INT(-1, atlas_np_classify_itunes(&map, lavoe, "Hector", fam, sizeof(fam)));
     TEST_ASSERT_EQ_INT(1, atlas_np_classify_itunes(&map,

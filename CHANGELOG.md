@@ -17,6 +17,9 @@
   juego (`rules/retro.map`).
 - Requisito: EasyEffects. `eq status`, `eq install` y `doctor` avisan si falta o está
   cerrado. Preset base de fábrica `Atlas_Base` (plano, 32 bandas) para equipos sin el tuyo.
+- Géneros: «Salsa y tropical» (iTunes) → tropical; «Mambo de calle» → urbano; empate
+  salsa/merengue en MusicBrainz → tropical. MusicBrainz ocupado (503): hasta 2 reintentos
+  y nunca se guarda un «no encontrado» falso.
 - `atlas_conf_set` en C (mismo formato que la GUI): `eq on|off|base|online` lo usan.
 - Medido en la biblioteca real (300 canciones al azar): 96 % con familia sin internet.
   CPU del daemon sin cambios (≈ 0,4 %, dentro del ruido), memoria 5,5 MB.

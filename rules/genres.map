@@ -16,6 +16,11 @@ retro8       ext:nsf ext:nsfe ext:gbs ext:ay ext:sap ext:kss ext:sid
 retro16      ext:spc ext:vgm ext:vgz ext:gym ext:hes ext:rsn
 
 # --- Tropical caribeña ------------------------------------------------------
+# Antes que salsa, nombres que la contienen pero son otra cosa:
+# «Salsa y tropical» es la categoría única de iTunes para todo lo caribeño;
+# el mambo de calle es urbano dominicano, no el mambo cubano.
+tropical     salsa_y_tropical
+urbano       mambo_de_calle mambo_callejero
 salsa        *salsa* timba son_cubano son_montuno guaguanco mambo* boogaloo bugalu charanga pachanga
 tropical     *merengue* *bachata* tipico perico_ripiao *cumbia* vallenato* *tropical*
 
