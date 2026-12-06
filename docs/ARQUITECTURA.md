@@ -70,6 +70,10 @@ Guía para quien abre el código por primera vez. Para usar el programa, mira el
 | `atlas_base.c` | Tu audio base (importado de `asound.state`) y su vigilancia. |
 | `atlas_auto.c` | Perfiles automáticos: qué suena, qué regla gana, pausa manual. |
 | `atlas_steam.c` | Género de juegos de Steam (con caché; en el daemon, en segundo plano). |
+| `atlas_eq.c` | Ecualizador según lo que suena: genera los presets `Atlas_*` desde tu preset base de EasyEffects (curvas de `presets/eq/families.conf`, volumen igualado) y los carga por el socket de EasyEffects solo cuando cambia la familia. |
+| `atlas_nowplaying.c` | Qué familia suena: canción de MPD (ruta → etiqueta → artista → carpeta → internet) o consola retro (núcleo de RetroArch, emulador, extensión del juego). |
+| `atlas_genre.c` | Funciones puras: normalizar y clasificar géneros (`rules/genres.map`), votar por artista o carpeta. |
+| `atlas_mpd.c` | Cliente mínimo del protocolo de MPD (sin bloquear: plazos de 300 ms; `idle` para avisos). |
 
 **Hardware**
 
@@ -122,6 +126,30 @@ perfil; p. ej. `music` 80 gana a `cinema` 70). El ganador tiene que mantenerse
 3 s antes de aplicarse. Como un cambio de pestaña en el navegador no genera
 evento, hay además una comprobación cada 6 s. Si nada suena, el perfil no cambia.
 
+### Ecualizador según lo que suena
+
+Diseño completo en [RFC-ecualizador-genero.md](RFC-ecualizador-genero.md).
+Cuando el ganador del modo automático lleva 3 s estable, `atlas_auto_tick` se
+lo pasa a `atlas_eq_update`:
+- **MPD** (perfil `music`): el daemon abre una conexión `idle player database`
+  con MPD (`g_unix_fd_add`, sin sondeo) y solo al cambiar de canción pregunta
+  `currentsong` y, si hace falta, 1–2 `count ... group genre`. Las votaciones
+  se recuerdan en memoria hasta que MPD avisa de que cambió la base de datos.
+  Si hay que ir a internet, lo hace `audio-profile genre-lookup` en otro
+  proceso y el daemon lee la caché en las pasadas siguientes.
+- **Retro** (perfil `retro`): `/proc/<pid>/maps` (núcleo libretro) o el
+  binario; si sirve para varias consolas, la extensión del juego (línea de
+  comandos o historial de RetroArch). Se repite solo si cambia el programa o
+  cada 30 s.
+- **Lo demás**: si lo cargado es un preset de Atlas, vuelve al base; un preset
+  que elegiste a mano en EasyEffects no se toca. Un perfil con
+  `easyeffects_preset=` usa ese.
+
+El preset se envía a `$XDG_RUNTIME_DIR/EasyEffectsServer`
+(`load_preset:output:<nombre>`) solo cuando cambia; si EasyEffects no está
+abierto se reintenta en la siguiente pasada. Estado en
+`~/.local/state/audio-profile/eq.json` (`audio-profile eq status`).
+
 ## Archivos del usuario
 
 | Ruta | Qué guarda |
@@ -131,3 +159,6 @@ evento, hay además una comprobación cada 6 s. Si nada suena, el perfil no camb
 | `~/.config/audio-profile/auto.rules` | Tus reglas de perfiles automáticos (mandan sobre las de fábrica). |
 | `~/.local/state/audio-profile/` | Estado: `auto.json` (modo y perfil actual), `history.jsonl`, informes y copias. |
 | `~/.cache/audio-profile/steam/` | Géneros de juegos ya consultados. |
+| `~/.cache/audio-profile/genres/` | Familia de artistas consultados en internet (90 días; «no encontrado», 7). |
+| `~/.config/audio-profile/{eq-families.conf,retro.map,genres.map}` | Tus curvas, consolas y géneros (mandan sobre los de fábrica). |
+| `~/.local/share/easyeffects/output/Atlas_*.json` | Presets generados por `eq install` (se rehacen solos si tu preset base cambia). |

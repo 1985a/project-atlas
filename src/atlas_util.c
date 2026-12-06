@@ -588,6 +588,11 @@ static const char *conf_defaults[][2] = {
     { "base.enforce_seconds", "10" },
     { "profiles.effects", "personal" },        /* personal = tus efectos siempre; profile = los del perfil */
     { "auto.steam_lookup", "yes" },            /* género de juegos vía SteamSpy (solo el appid) */
+    /* ecualizador según lo que suena (docs/RFC-ecualizador-genero.md) */
+    { "eq.enabled", "yes" },
+    { "eq.base_preset", "Musica" },            /* preset de EasyEffects base y de vuelta */
+    { "eq.online_lookup", "yes" },             /* MusicBrainz/iTunes: solo el nombre del artista */
+    { "eq.mpd", "" },                          /* vacío = $MPD_HOST, socket de usuario o 127.0.0.1:6600 */
     /* salida */
     { "output.follow_jack", "yes" },           /* cambiar al enchufar/desenchufar auriculares */
     /* recuperación */
@@ -688,4 +693,54 @@ int atlas_conf_bool(const char *key)
 {
     const char *v = atlas_conf_get(key);
     return !strcmp(v, "yes") || !strcmp(v, "true") || !strcmp(v, "1") || !strcmp(v, "on");
+}
+
+int atlas_conf_set(const char *key, const char *value)
+{
+    char path[PATH_MAX], *old, *out;
+    const char *line;
+    size_t cap, used = 0, klen_want;
+    int done = 0, r;
+
+    if (!key || !*key || !value || strpbrk(key, "= \t\r\n#") || strpbrk(value, "\r\n"))
+        return -1;
+    if (atlas_mkdirs(atlas_config_dir()) != 0 ||
+        atlas_path_join(path, sizeof(path), atlas_config_dir(), "atlas.conf") != 0)
+        return -1;
+    old = atlas_read_file(path, 1 << 20);
+    klen_want = strlen(key);
+    cap = (old ? strlen(old) : 0) + klen_want + strlen(value) + 128;
+    out = malloc(cap);
+    if (!out) {
+        free(old);
+        return -1;
+    }
+    out[0] = '\0';
+    if (!old)
+        used = (size_t)snprintf(out, cap, "# Project Atlas · configuración del usuario (clave=valor)\n");
+    /* línea a línea, conservando comentarios y líneas en blanco */
+    for (line = old; line && *line; ) {
+        const char *eol = strchr(line, '\n');
+        size_t len = eol ? (size_t)(eol - line) : strlen(line);
+        const char *k = line, *eq = memchr(line, '=', len);
+        size_t klen;
+        while (k < line + len && (*k == ' ' || *k == '\t'))
+            k++;
+        klen = eq ? (size_t)(eq - k) : 0;
+        while (klen && (k[klen - 1] == ' ' || k[klen - 1] == '\t'))
+            klen--;
+        if (eq && *k != '#' && klen == klen_want && !strncmp(k, key, klen)) {
+            used += (size_t)snprintf(out + used, cap - used, "%s=%s\n", key, value);
+            done = 1;
+        } else {
+            used += (size_t)snprintf(out + used, cap - used, "%.*s\n", (int)len, line);
+        }
+        line = eol ? eol + 1 : NULL;
+    }
+    if (!done)
+        snprintf(out + used, cap - used, "%s=%s\n", key, value);
+    r = atlas_write_file_atomic(path, out);
+    free(out);
+    free(old);
+    return r;
 }

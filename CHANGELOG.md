@@ -2,6 +2,25 @@
 
 ## Sin publicar
 
+### Ecualizador según lo que suena (2026-12-06)
+- `audio-profile eq`: Atlas reconoce la familia de lo que suena y carga en EasyEffects el
+  preset que le toca (salsa, tropical, urbano, rock, pop, electrónica, retro 8 y 16 bits).
+  Diseño: `docs/RFC-ecualizador-genero.md`.
+- Presets generados desde tu preset base (`eq.base_preset`, por defecto `Musica`): mismos
+  efectos, solo cambian las ganancias del ecualizador (cambio sin corte) y la salida
+  compensa el volumen percibido (filtros RBJ, ruido rosa y ponderación A).
+- MPD: ruta → etiqueta → artista → carpeta → internet. Avisos por `idle` (sin sondeo);
+  votaciones en memoria. Internet (MusicBrainz, luego iTunes) en un proceso aparte, con
+  caché: `audio-profile genre-lookup <artista>`. Etiquetas y nombres basura no cortan la
+  cadena ni se buscan.
+- Retro: núcleo de RetroArch (`/proc/<pid>/maps`), binario del emulador y extensión del
+  juego (`rules/retro.map`).
+- Requisito: EasyEffects. `eq status`, `eq install` y `doctor` avisan si falta o está
+  cerrado. Preset base de fábrica `Atlas_Base` (plano, 32 bandas) para equipos sin el tuyo.
+- `atlas_conf_set` en C (mismo formato que la GUI): `eq on|off|base|online` lo usan.
+- Medido en la biblioteca real (300 canciones al azar): 96 % con familia sin internet.
+  CPU del daemon sin cambios (≈ 0,4 %, dentro del ruido), memoria 5,5 MB.
+
 ### Mantenimiento (2026-11-09)
 - El detector de tarjetas ya no llena el journal con «/proc/asound/cardN/codec#M supera
   2048 bytes»: lee solo la primera línea (`Codec:`), que es lo único que necesita.

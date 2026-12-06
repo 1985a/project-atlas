@@ -31,6 +31,15 @@ Estado al pausar el trabajo. Rama `feature/atlas-0.2`, sin push ni merge.
   daemon, `backup` arreglado, 100 archivos muertos fuera, docs v0.1 a `docs/historico/`.
 - Antes de cada commit: `make test && make test-asan && make lint` (ver docs/DESARROLLO.md).
 
+## 2026-12-06: ecualizador según lo que suena
+- Instalado y activo (`eq.enabled=yes`, base `Musica`); 8 presets `Atlas_*` en
+  `~/.local/share/easyeffects/output/`. Probado en vivo: cambio de canción en MPD →
+  preset al instante (Pete Tong → Atlas_Electronica, salsa → Atlas_Salsa).
+- Arreglado de paso un fallo del cliente MPD (búfer sin terminar tras `realloc`: tomaba
+  restos de memoria por el saludo); prueba de regresión en `test_mpd`.
+- Falta: probarlo con un juego retro de verdad (cubierto por pruebas, no en vivo);
+  la GUI aún no muestra la familia (`audio-profile eq status`).
+
 ## Pendiente
 1. ~~Cerrar BUG-001~~ — cerrado el 2026-11-04 (ver `docs/BUG-001.md`).
 2. Probar auriculares enchufando de verdad (el jack de la SBZ siempre marca "on";

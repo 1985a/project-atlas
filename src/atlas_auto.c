@@ -14,6 +14,7 @@
 #include <gio/gio.h>
 
 #include "atlas_auto.h"
+#include "atlas_eq.h"
 #include "atlas_steam.h"
 #include "profile.h"
 #include "profile_apply.h"
@@ -649,6 +650,16 @@ int atlas_auto_tick(void)
     }
     if (atlas_now_ms() - since < AUTO_SETTLE_MS)   /* que el cambio se mantenga antes de actuar */
         return (int)(AUTO_SETTLE_MS - (atlas_now_ms() - since)) + 200;
+    {
+        /* ecualizador: el stream que decide el perfil (el primero sin pausa
+         * con el perfil ganador, el mismo que eligió atlas_auto_evaluate) */
+        int i;
+        for (i = 0; i < n; i++)
+            if (!st[i].corked && !strcmp(st[i].profile, winner)) {
+                atlas_eq_update(winner, &st[i]);
+                break;
+            }
+    }
     if (s.manual_lock) {
         if (!atlas_auto_should_release(&s, winner))
             return 0;

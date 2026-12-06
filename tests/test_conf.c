@@ -43,8 +43,35 @@ static void test_reload_on_change(void)
     TEST_ASSERT_EQ_INT(0, atlas_conf_bool("output.follow_jack"));
 }
 
+static void test_set(void)
+{
+    char path[4096], *txt;
+
+    snprintf(path, sizeof(path), "%s/atlas.conf", atlas_config_dir());
+    write_conf("# mis ajustes\n\nbase.enforce = yes\neq.enabled=yes\n");
+    TEST_ASSERT_EQ_INT(0, atlas_conf_set("eq.enabled", "no"));
+    TEST_ASSERT_EQ_INT(0, atlas_conf_bool("eq.enabled"));
+    TEST_ASSERT_EQ_INT(0, atlas_conf_set("eq.base_preset", "Mi Preset"));
+    TEST_ASSERT_EQ_STR("Mi Preset", atlas_conf_get("eq.base_preset"));
+    txt = atlas_read_file(path, 4096);
+    /* comentarios, líneas en blanco y el resto, intactos; la clave, sustituida */
+    TEST_ASSERT_EQ_STR("# mis ajustes\n\nbase.enforce = yes\neq.enabled=no\neq.base_preset=Mi Preset\n", txt);
+    free(txt);
+    /* claves o valores que romperían el archivo */
+    TEST_ASSERT_EQ_INT(-1, atlas_conf_set("a=b", "x"));
+    TEST_ASSERT_EQ_INT(-1, atlas_conf_set("eq.mpd", "x\ny=1"));
+    TEST_ASSERT_EQ_INT(-1, atlas_conf_set("", "x"));
+    /* sin archivo: se crea con su cabecera */
+    unlink(path);
+    TEST_ASSERT_EQ_INT(0, atlas_conf_set("eq.enabled", "yes"));
+    txt = atlas_read_file(path, 4096);
+    TEST_ASSERT(txt && strstr(txt, "eq.enabled=yes\n") && txt[0] == '#');
+    free(txt);
+}
+
 int main(void)
 {
     test_reload_on_change();
+    test_set();
     return test_summary();
 }

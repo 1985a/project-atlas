@@ -1,0 +1,90 @@
+#ifndef ATLAS_EQ_H
+#define ATLAS_EQ_H
+
+/*
+ * Ecualizador según lo que suena (ver docs/RFC-ecualizador-genero.md).
+ *
+ * Atlas decide la familia (salsa, rock, retro8...) y EasyEffects aplica el
+ * preset. Los presets Atlas_* se generan a partir del preset base del
+ * usuario (eq.base_preset) con las curvas de presets/eq/families.conf:
+ * mismos efectos, solo otras ganancias del ecualizador, para que el cambio
+ * no corte el sonido (medido: otro encadenado de efectos = ~21 ms de
+ * silencio; mismo encadenado = 0 ms). El volumen percibido se iguala.
+ *
+ * A EasyEffects se le habla por su socket local
+ * ($XDG_RUNTIME_DIR/EasyEffectsServer, "load_preset:output:<nombre>"), y
+ * solo cuando el preset deseado cambia.
+ */
+
+#include <json-glib/json-glib.h>
+#include <stddef.h>
+
+#include "atlas_auto.h"
+
+#define ATLAS_EQ_MAX_FAMILIES 32
+#define ATLAS_EQ_MAX_POINTS   24
+#define ATLAS_EQ_BAND_LIMIT_DB 12.0   /* ninguna banda pasa de ±12 dB */
+
+typedef struct {
+    char family[24];
+    char preset[64];
+    int flat;                         /* 1 = ecualizador plano */
+    int npoints;
+    double hz[ATLAS_EQ_MAX_POINTS];   /* crecientes */
+    double db[ATLAS_EQ_MAX_POINTS];   /* relativos a la base */
+} AtlasEqFamily;
+
+/* De dónde sale la familia según el programa que suena */
+#define ATLAS_EQ_SRC_NONE  0
+#define ATLAS_EQ_SRC_MPD   1
+#define ATLAS_EQ_SRC_RETRO 2
+
+/* ---------------------------------------------------------- puras */
+
+/* Añade familias del texto a partir de out[have]; una familia que ya
+ * está no se repite (el usuario se lee antes). Devuelve el total. */
+int atlas_eq_families_parse(const char *text, AtlasEqFamily *out, int max, int have);
+/* Preset de la familia, o base si no hay familia o no se conoce. */
+const char *atlas_eq_preset_for(const AtlasEqFamily *f, int n, const char *family, const char *base);
+/* Ganancia de la curva en hz (interpolación logarítmica). */
+double atlas_eq_curve_at(const AtlasEqFamily *f, double hz);
+/* Nivel percibido (dB) de un ecualizador de campanas con ruido rosa y
+ * ponderación A: sirve para igualar el volumen entre presets. */
+double atlas_eq_level_db(const double *hz, const double *gain, const double *q, int n);
+/* Preset de la familia a partir del JSON del preset base. *out (free) y
+ * *comp_db (ganancia de salida aplicada). 0 o -1 (out = NULL). */
+int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, char **out, double *comp_db);
+/* Preset para lo que suena sin familia (o NULL = no tocar EasyEffects):
+ * el easyeffects_preset del perfil si lo tiene; si lo cargado es un
+ * preset de familia de Atlas, el base; si lo eligió el usuario, nada. */
+const char *atlas_eq_neutral_preset(const AtlasEqFamily *f, int n, const char *loaded, const char *base,
+                                    const char *profile_preset);
+/* Qué mirar según el perfil ganador y el programa. */
+int atlas_eq_source_kind(const char *profile, const AtlasAutoStream *st);
+
+/* ------------------------------------------------------- con E/S */
+
+/* Familias del usuario y de fábrica. */
+int atlas_eq_families_load(AtlasEqFamily *out, int max);
+/* Genera los presets Atlas_* en la carpeta de EasyEffects. force=0: solo
+ * si faltan o tu preset base es más nuevo (respeta lo que retoques en
+ * EasyEffects). Devuelve cuántos escribió, -1 si no hay preset base. */
+int atlas_eq_install(int force, int verbose);
+
+/* Daemon: el modo automático avisa del ganador estable (o NULL si nada
+ * suena); MPD avisa del cambio de canción. */
+void atlas_eq_update(const char *profile, const AtlasAutoStream *winner);
+void atlas_eq_on_mpd_change(int mask);
+/* ¿Hay que vigilar MPD (lo que gana es MPD y el ecualizador está activo)? */
+int atlas_eq_wants_mpd(void);
+
+/* Requisito: EasyEffects (paquete easyeffects). */
+#define ATLAS_EE_MISSING 0
+#define ATLAS_EE_CLOSED  1
+#define ATLAS_EE_RUNNING 2
+int atlas_eq_easyeffects_state(void);
+const char *atlas_eq_easyeffects_text(int state);
+
+int atlas_cmd_eq(int argc, char **argv);
+
+#endif

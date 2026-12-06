@@ -41,6 +41,18 @@ Instalación de sistema: `sudo make install PREFIX=/usr`.
 Dependencias: `pipewire`, `wireplumber`, `json-glib`, `glib2`, `alsa-lib`, `alsa-utils`,
 `python-gobject`, `gtk4`, `libadwaita`.
 
+Para el ecualizador según lo que suena hace falta además **EasyEffects** (`easyeffects`,
+abierto o en modo servicio: `easyeffects --service-mode -w`). Opcionales: `mpd` (la música
+que se reconoce) y `curl` (búsqueda de artistas en internet). Después de instalar:
+
+```bash
+audio-profile eq install      # genera los presets musicales Atlas_* en EasyEffects
+```
+
+Si no tienes un preset «Musica» en EasyEffects, se usa el de fábrica `Atlas_Base`
+(ecualizador plano de 32 bandas, `presets/easyeffects/`). `audio-profile doctor` avisa si
+falta EasyEffects.
+
 ## Lo esencial
 
 ```bash
@@ -116,6 +128,35 @@ El daemon `watch` elige el perfil según lo que suena:
   SteamSpy no tiene datos; se guarda en caché y solo se envía el número del juego.
   Ver o forzar: `audio-profile steam-genre <appid>`. Desactivar: `auto.steam_lookup=no`.
 
+### Ecualizador según lo que suena (EasyEffects)
+
+Atlas decide qué suena y EasyEffects lo ecualiza: salsa, merengue/bachata
+(tropical), urbano, rock, pop, electrónica, y juegos o música de consola de
+8 y 16 bits.
+
+```bash
+audio-profile eq install           # genera los presets Atlas_* desde tu preset «Musica»
+audio-profile eq status            # familia, preset y por qué
+audio-profile eq why <archivo>     # qué familia daría una canción de MPD
+audio-profile eq on|off            # off vuelve a tu preset base
+audio-profile eq base <preset>     # usar otro preset de EasyEffects como base
+audio-profile eq online on|off     # buscar artistas desconocidos en internet
+```
+
+- **Canciones de MPD**: carpeta (`Salsa/`, `Reggaeton/`...) o extensión de consola, luego
+  la etiqueta de género, luego el resto de canciones del artista o de la carpeta y, si no,
+  internet (MusicBrainz o iTunes; solo se envía el nombre del artista, con caché).
+- **Juegos**: núcleo de RetroArch cargado o emulador (`rules/retro.map`); para
+  emuladores de varias consolas, la extensión del juego.
+- Los presets tienen los mismos efectos que tu base y solo cambian el ecualizador: el
+  cambio no corta el sonido y el volumen percibido se iguala. Las consolas usan un
+  ecualizador plano, lo más fiel posible al original.
+- Fuera de la música y de los juegos retro, Atlas solo deshace su propio cambio: un
+  preset que elijas a mano en EasyEffects se respeta.
+- No analiza el audio (costaría CPU todo el tiempo): todo sale de los datos de la canción.
+- Tus curvas en `~/.config/audio-profile/eq-families.conf` (formato en
+  `presets/eq/families.conf`).
+
 ### Auriculares
 
 ```bash
@@ -166,7 +207,7 @@ datos de pacman, extrae solo los plugins y declara `LV2_PATH`, `LADSPA_PATH`, et
 
 | Ruta | Contenido |
 |---|---|
-| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`) |
+| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`) |
 | `~/.config/audio-profile/{profiles,hardware,presets,snapshots}` | datos del usuario |
 | `~/.local/state/audio-profile/` | historial, informes, copias ALSA, estado |
 

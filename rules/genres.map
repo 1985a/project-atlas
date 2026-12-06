@@ -1,0 +1,43 @@
+# Project Atlas · familias de género para el ecualizador automático (de fábrica)
+#
+# Formato:  <familia>  <patrón> [<patrón>...]
+#   Los patrones se comparan con el género ya normalizado: minúsculas, sin
+#   acentos, sin el «(17)» de ID3v1 y con la puntuación convertida en espacios
+#   («Hip-Hop» → «hip hop»). Comodines: * ?   "_" = espacio.
+#   ext:<extensión>   música de consola por la extensión del archivo.
+#   Familia "-"       la etiqueta no informa (se ignora y se busca por otra vía).
+#
+# Gana la PRIMERA regla que coincide. Tus reglas van en
+# ~/.config/audio-profile/genres.map y se leen antes que estas.
+# Cada familia usa el preset de EasyEffects definido en presets/eq/families.conf.
+
+# --- Música de consola por extensión ---------------------------------------
+retro8       ext:nsf ext:nsfe ext:gbs ext:ay ext:sap ext:kss ext:sid
+retro16      ext:spc ext:vgm ext:vgz ext:gym ext:hes ext:rsn
+
+# --- Tropical caribeña ------------------------------------------------------
+salsa        *salsa* timba son_cubano son_montuno guaguanco mambo* boogaloo bugalu charanga pachanga
+tropical     *merengue* *bachata* tipico perico_ripiao *cumbia* vallenato* *tropical*
+
+# --- Urbano ----------------------------------------------------------------
+urbano       *reggaeton* *regueton* *reggaet* *reguet* *dembow* hip_hop* hiphop* rap rap_* *_rap
+urbano       trap* latin_trap *urbano* urban* r_b rnb dancehall moombahton gangsta* drill
+
+# --- Rock y metal (antes que pop: «Pop Rock» cuenta como rock) --------------
+rock         *rock* *metal* punk* grunge* hardcore* emo alternativ* indie* new_wave post_punk
+
+# --- Pop y baladas -----------------------------------------------------------
+pop          pop* *pop balada* *baladas* ballad* romantic* synthpop latin_pop top_40 top40
+
+# --- Electrónica -------------------------------------------------------------
+electronica  *house* *trance* *techno* electr* edm dance* eurodance* drum_and_bass dnb dubstep*
+electronica  breakbeat* progressive* trip_hop downtempo idm club* hardstyle
+
+# --- Chiptune sin extensión de consola --------------------------------------
+retro8       chiptune* chip_music 8_bit* 8bit*
+retro16      16_bit* 16bit*
+
+# --- Etiquetas que no informan (al final, para no tapar «Latin Pop») --------
+-            latin* latino* latina* other* otro* unknown* desconocido* genre* misc* varios* various*
+-            general none no_genre sin_genero world* music musica musik mixto* mix
+-            *www* *_com *_net *_org *_tk *blogspot* *mp3*

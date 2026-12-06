@@ -22,6 +22,8 @@
 #include "atlas_hwdb.h"
 #include "atlas_recover.h"
 #include "atlas_steam.h"
+#include "atlas_eq.h"
+#include "atlas_nowplaying.h"
 #include "atlas_watch.h"
 
 static GDBusConnection *sysbus;
@@ -455,6 +457,57 @@ static GIOChannel *pactl_out;
 
 static void pulse_events_start(void);
 
+/*
+ * Ecualizador: mientras lo que suena es MPD, una conexión en espera
+ * («idle player database») avisa al instante de cada cambio de canción.
+ * No hay sondeo; si MPD se cierra se reintenta cada MPD_RETRY_MS, y solo
+ * mientras haga falta.
+ */
+#define MPD_RETRY_MS 10000
+
+static guint mpd_src;
+static long long mpd_retry_at;
+
+static gboolean on_mpd(gint fd, GIOCondition cond, gpointer data)
+{
+    int mask = -1;
+    (void)fd;
+    (void)data;
+
+    if (cond & G_IO_IN)
+        mask = atlas_np_idle_handle();
+    else
+        atlas_np_idle_close();
+    if (mask > 0)
+        atlas_eq_on_mpd_change(mask);
+    if (mask < 0 || !atlas_np_idle_is_open()) {
+        atlas_np_idle_close();
+        mpd_src = 0;
+        mpd_retry_at = atlas_now_ms() + MPD_RETRY_MS;
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void mpd_watch_sync(void)
+{
+    if (atlas_eq_wants_mpd()) {
+        int fd;
+        if (mpd_src || atlas_now_ms() < mpd_retry_at)
+            return;
+        fd = atlas_np_idle_fd();
+        if (fd < 0) {
+            mpd_retry_at = atlas_now_ms() + MPD_RETRY_MS;
+            return;
+        }
+        mpd_src = g_unix_fd_add(fd, G_IO_IN | G_IO_ERR | G_IO_HUP, on_mpd, NULL);
+    } else if (mpd_src) {
+        g_source_remove(mpd_src);
+        mpd_src = 0;
+        atlas_np_idle_close();
+    }
+}
+
 static gboolean auto_cb(gpointer data)
 {
     int recheck_ms;
@@ -463,6 +516,7 @@ static gboolean auto_cb(gpointer data)
     if (sleeping)
         return G_SOURCE_REMOVE;
     recheck_ms = atlas_auto_tick();
+    mpd_watch_sync();
     if (recheck_ms > 0)   /* un cambio esperando confirmación */
         auto_src = g_timeout_add((guint)recheck_ms, auto_cb, NULL);
     return G_SOURCE_REMOVE;
@@ -583,13 +637,15 @@ int atlas_cmd_watch(int argc, char **argv)
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     {
-        /* el bucle nunca espera a la red: las consultas de Steam las hace
+        /* el bucle nunca espera a la red: las consultas de Steam y de
+         * géneros musicales las hace
          * otro proceso de esta misma CLI */
         char self[PATH_MAX];
         ssize_t l = readlink("/proc/self/exe", self, sizeof(self) - 1);
         if (l > 0) {
             self[l] = '\0';
             atlas_steam_set_background_lookups(self);
+            atlas_np_set_background_lookups(self);
         }
     }
     sysbus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &err);

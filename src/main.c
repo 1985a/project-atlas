@@ -7,6 +7,8 @@
 #include "atlas_base.h"
 #include "atlas_output.h"
 #include "atlas_steam.h"
+#include "atlas_eq.h"
+#include "atlas_nowplaying.h"
 #include "atlas_dsp.h"
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
@@ -57,6 +59,8 @@ static void usage(void)
     puts("  reset                     quitar rate/quantum forzados");
     puts("  auto [status|on|off|once|rules|assign <perfil> <cond...>]");
     puts("  steam-genre <appid> [--refresh]   clase del juego para el modo automático");
+    puts("  eq [status|on|off|install|base|online|why|families]   ecualizador según lo que suena");
+    puts("  genre-lookup <artista>    género de un artista en internet (MusicBrainz/iTunes)");
     puts("  output [status|speakers|headphones|toggle]   altavoces 5.1 / auriculares");
     puts("  save <nombre> | load <nombre>   instantáneas completas del usuario");
     puts("");
@@ -229,6 +233,10 @@ int main(int argc, char **argv)
         return atlas_cmd_output(argc - 2, argv + 2);
     if (!strcmp(cmd, "steam-genre"))
         return atlas_cmd_steam_genre(argc - 2, argv + 2);
+    if (!strcmp(cmd, "eq"))
+        return atlas_cmd_eq(argc - 2, argv + 2);
+    if (!strcmp(cmd, "genre-lookup"))
+        return atlas_cmd_genre_lookup(argc - 2, argv + 2);
     if (!strcmp(cmd, "alsa-save")) {
         const char *card = "Creative";
         int force = 0;

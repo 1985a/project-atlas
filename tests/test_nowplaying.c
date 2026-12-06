@@ -1,0 +1,206 @@
+/* Qué suena: artistas, internet y consolas retro (funciones puras). */
+#include "test_common.h"
+
+#include "atlas.h"
+#include "atlas_genre.h"
+#include "atlas_nowplaying.h"
+
+static AtlasGenreMap map;
+
+static void test_main_artist(void)
+{
+    char out[128];
+
+    TEST_ASSERT_EQ_INT(1, atlas_np_main_artist("Pete Tong,James Zabiela,Sandi Rivera", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Pete Tong", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_main_artist("Bad Bunny x J Balvin", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Bad Bunny", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_main_artist("Marc Anthony feat. Will Smith", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Marc Anthony", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_main_artist("Romeo Santos; Usher", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Romeo Santos", out);
+    /* «&» e «y» son parte del nombre */
+    TEST_ASSERT_EQ_INT(0, atlas_np_main_artist("Simon & Garfunkel", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Simon & Garfunkel", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_main_artist("Wisin y Yandel", out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_main_artist("  Héroes del Silencio ", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Héroes del Silencio", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_main_artist(NULL, out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("", out);
+    /* el separador al principio no corta en vacío */
+    TEST_ASSERT_EQ_INT(0, atlas_np_main_artist(",raro", out, sizeof(out)));
+}
+
+static void test_cache_key(void)
+{
+    char a[96], b[96];
+    size_t i;
+
+    atlas_np_cache_key("Héctor Lavoe", a, sizeof(a));
+    atlas_np_cache_key("hector lavoe", b, sizeof(b));
+    TEST_ASSERT_EQ_STR(a, b);                       /* acentos y mayúsculas no cuentan */
+    TEST_ASSERT(!strncmp(a, "hector_lavoe-", 13));
+    atlas_np_cache_key("../../etc/passwd", a, sizeof(a));
+    for (i = 0; a[i]; i++)
+        TEST_ASSERT(a[i] != '/' && a[i] != '.');
+    atlas_np_cache_key("Hector Lavoe2", b, sizeof(b));
+    TEST_ASSERT(strcmp(a, b) != 0);
+    atlas_np_cache_key("ザ・ピーナッツ", a, sizeof(a));   /* sin letras latinas: solo el hash */
+    TEST_ASSERT_EQ_INT(8, (int)strlen(a));
+    TEST_ASSERT(atlas_safe_name(a));
+}
+
+static void test_informative(void)
+{
+    TEST_ASSERT_EQ_INT(0, atlas_np_informative("::.R!V!.::"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_informative(""));
+    TEST_ASSERT_EQ_INT(0, atlas_np_informative(NULL));
+    TEST_ASSERT_EQ_INT(0, atlas_np_informative("(17)"));
+    TEST_ASSERT_EQ_INT(1, atlas_np_informative("Reggae"));
+    TEST_ASSERT_EQ_INT(1, atlas_np_informative("ABBA"));
+    TEST_ASSERT_EQ_INT(1, atlas_np_informative("Maná"));
+    TEST_ASSERT_EQ_INT(1, atlas_np_informative("ザ・ピーナッツ"));   /* no latino: se acepta */
+}
+
+static void test_musicbrainz(void)
+{
+    char fam[32];
+
+    /* un género ajeno con más votos gana a la familia: nada */
+    TEST_ASSERT_EQ_INT(0, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":100,\"tags\":[{\"count\":12,\"name\":\"reggae\"},{\"count\":3,\"name\":\"rock\"}]}]}",
+        fam, sizeof(fam)));
+
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":100,\"name\":\"Héctor Lavoe\",\"tags\":["
+        "{\"count\":5,\"name\":\"salsa\"},{\"count\":1,\"name\":\"latin\"},{\"count\":2,\"name\":\"bolero\"}]}]}",
+        fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("salsa", fam);
+    /* gana la etiqueta con más votos */
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":95,\"tags\":[{\"count\":1,\"name\":\"pop\"},{\"count\":4,\"name\":\"rock en español\"}]}]}",
+        fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("rock", fam);
+    /* artista encontrado sin etiquetas útiles: 0 */
+    TEST_ASSERT_EQ_INT(0, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":100,\"tags\":[{\"count\":3,\"name\":\"latin\"}]}]}", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_classify_musicbrainz(&map, "{\"artists\":[{\"score\":100}]}", fam, sizeof(fam)));
+    /* poco parecido o vacío o roto: -1 */
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_musicbrainz(&map,
+        "{\"artists\":[{\"score\":60,\"tags\":[{\"count\":3,\"name\":\"salsa\"}]}]}", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_musicbrainz(&map, "{\"artists\":[]}", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_musicbrainz(&map, "{\"error\":\"busy\"}", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_musicbrainz(&map, "<html>", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_musicbrainz(&map, NULL, fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("", fam);
+}
+
+static void test_itunes(void)
+{
+    char fam[32];
+    const char *lavoe = "{\"resultCount\":1,\"results\":[{\"artistName\":\"Héctor Lavoe\","
+                        "\"primaryGenreName\":\"Salsa y tropical\"}]}";
+
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_itunes(&map, lavoe, "Hector Lavoe", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("salsa", fam);
+    /* otro artista con nombre parecido: no vale */
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_itunes(&map, lavoe, "Hector", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_itunes(&map,
+        "{\"results\":[{\"artistName\":\"Bad Bunny\",\"primaryGenreName\":\"Urbano latino\"}]}", NULL, fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("urbano", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_classify_itunes(&map,
+        "{\"results\":[{\"artistName\":\"Pete Tong\",\"primaryGenreName\":\"Dance\"}]}", "Pete Tong", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("electronica", fam);
+    TEST_ASSERT_EQ_INT(0, atlas_np_classify_itunes(&map,
+        "{\"results\":[{\"artistName\":\"Juan Luis Guerra\",\"primaryGenreName\":\"Música latina\"}]}",
+        "Juan Luis Guerra", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_itunes(&map, "{\"results\":[]}", "x", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(-1, atlas_np_classify_itunes(&map, "roto", "x", fam, sizeof(fam)));
+}
+
+static void test_libretro_core(void)
+{
+    char core[64];
+
+    TEST_ASSERT_EQ_INT(1, atlas_np_libretro_core(
+        "55d0-55e0 r--p 00000000 08:01 1 /usr/lib/libc.so.6\n"
+        "7f00-7f10 r-xp 00000000 08:01 2 /home/u/libretro/cores/snes9x_libretro.so\n", core, sizeof(core)));
+    TEST_ASSERT_EQ_STR("snes9x", core);
+    TEST_ASSERT_EQ_INT(1, atlas_np_libretro_core(
+        "7f00-7f10 r-xp 00000000 08:01 2 /c/genesis_plus_gx_libretro.so (deleted)\n", core, sizeof(core)));
+    TEST_ASSERT_EQ_STR("genesis_plus_gx", core);
+    TEST_ASSERT_EQ_INT(1, atlas_np_libretro_core("1-2 r-xp 0 0:0 3 /c/Libretro-snes9x_libretro.so\n", core, sizeof(core)));
+    TEST_ASSERT_EQ_STR("Libretro-snes9x", core);
+    TEST_ASSERT_EQ_INT(0, atlas_np_libretro_core("1-2 r-xp 0 0:0 3 /usr/lib/libretro_helper.txt\n[heap]\n", core, sizeof(core)));
+    TEST_ASSERT_EQ_STR("", core);
+    TEST_ASSERT_EQ_INT(0, atlas_np_libretro_core(NULL, core, sizeof(core)));
+}
+
+static void test_retro_rule(void)
+{
+    char fam[32];
+    char *map_txt = atlas_read_file("rules/retro.map", 1 << 20);
+
+    TEST_ASSERT_NOT_NULL(map_txt);
+    if (!map_txt)
+        return;
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "mesen", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro8", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "mesen-s", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "Libretro-snes9x", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "bsnes_hd_beta", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(2, atlas_np_retro_rule(map_txt, "core", "genesis_plus_gx", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "core", "pcsx2", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "bin", "snes9x-gtk", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(2, atlas_np_retro_rule(map_txt, "bin", "mgba-qt", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "ext", "SMS", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro8", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "ext", "md", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "ext", "iso", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "ext", "", fam, sizeof(fam)));
+    /* «-» y orden: la primera regla manda (las del usuario van antes) */
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule("core mesen -\ncore mesen retro8\n", "core", "mesen", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(NULL, "core", "mesen", fam, sizeof(fam)));
+    free(map_txt);
+}
+
+static void test_history(void)
+{
+    char path[512];
+    const char *lpl =
+        "{\"version\":\"1.5\",\"items\":["
+        "{\"path\":\"/g/Sonic.zip#Sonic.md\",\"core_path\":\"/x/cores/genesis_plus_gx_libretro.so\"},"
+        "{\"path\":\"/g/Contra (J).nes\",\"core_path\":\"/y/mesen_libretro.so\"},"
+        "{\"path\":\"/g/Alex Kidd.sms\",\"core_path\":\"/x/cores/genesis_plus_gx_libretro.so\"}]}";
+
+    /* el más reciente con ese núcleo (el historial empieza por el último) */
+    TEST_ASSERT_EQ_INT(1, atlas_np_history_content(lpl, "genesis_plus_gx", path, sizeof(path)));
+    TEST_ASSERT_EQ_STR("/g/Sonic.zip#Sonic.md", path);
+    TEST_ASSERT_EQ_INT(1, atlas_np_history_content(lpl, "mesen", path, sizeof(path)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_history_content(lpl, "snes9x", path, sizeof(path)));
+    TEST_ASSERT_EQ_STR("", path);
+    TEST_ASSERT_EQ_INT(0, atlas_np_history_content("roto", "mesen", path, sizeof(path)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_history_content(NULL, "mesen", path, sizeof(path)));
+}
+
+int main(void)
+{
+    char *txt = atlas_read_file("rules/genres.map", 1 << 20);
+    atlas_genre_map_parse(&map, txt);
+    free(txt);
+
+    test_main_artist();
+    test_cache_key();
+    test_informative();
+    test_musicbrainz();
+    test_itunes();
+    test_libretro_core();
+    test_retro_rule();
+    test_history();
+    atlas_genre_map_free(&map);
+    return test_summary();
+}

@@ -73,5 +73,8 @@ int atlas_safe_name(const char *s);
 const char *atlas_conf_get(const char *key);
 int atlas_conf_int(const char *key);
 int atlas_conf_bool(const char *key);
+/* Guarda clave=valor en atlas.conf (sustituye la línea o la añade; el
+ * resto del archivo, comentarios incluidos, queda igual). 0 o -1. */
+int atlas_conf_set(const char *key, const char *value);
 
 #endif

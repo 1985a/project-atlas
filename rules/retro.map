@@ -1,0 +1,71 @@
+# Project Atlas · consola retro → familia de ecualizador (de fábrica)
+#
+# Formato:  core|bin|ext  <patrón>  <familia | multi | ->
+#   core   núcleo de RetroArch cargado (archivo sin «_libretro.so»)
+#   bin    ejecutable del emulador
+#   ext    extensión del juego
+#   multi  el emulador sirve para consolas de varias épocas: se mira la
+#          extensión del juego (línea de comandos o historial de RetroArch)
+#   -      no es 8/16 bits: se usa tu preset base
+# Patrones con comodines (*). Gana la primera regla que coincide.
+# Tus reglas van en ~/.config/audio-profile/retro.map y se leen antes.
+
+# ---------------------------------------------------- núcleos de RetroArch
+core  mesen            retro8     # NES
+core  fceumm           retro8
+core  nestopia         retro8
+core  quicknes         retro8
+core  gambatte         retro8     # Game Boy / Color
+core  sameboy          retro8
+core  gearboy          retro8
+core  tgbdual          retro8
+core  gearsystem       retro8     # Master System / Game Gear
+core  smsplus          retro8
+core  *snes9x*         retro16    # Super Nintendo
+core  bsnes*           retro16
+core  higan_sfc*       retro16
+core  mesen-s          retro16
+core  blastem          retro16    # Mega Drive
+core  mednafen_pce*    retro16    # PC Engine
+core  mednafen_supergrafx retro16
+core  genesis_plus_gx  multi      # Master System (8) o Mega Drive (16)
+core  picodrive        multi
+core  mgba             multi      # Game Boy (8) o Advance
+core  gme              multi      # música de consola (NSF, SPC, VGM...)
+
+# ------------------------------------------------- emuladores independientes
+bin   fceux            retro8
+bin   nestopia         retro8
+bin   snes9x*          retro16
+bin   bsnes*           retro16
+bin   higan            retro16
+bin   blastem          retro16
+bin   mesen*           multi
+bin   mgba*            multi
+bin   ares             multi
+bin   mednafen         multi
+
+# -------------------------------------------------- extensión del juego
+ext   nes              retro8
+ext   fds              retro8
+ext   unf              retro8
+ext   nsf              retro8
+ext   nsfe             retro8
+ext   gb               retro8
+ext   gbc              retro8
+ext   gbs              retro8
+ext   sms              retro8
+ext   gg               retro8
+ext   sg               retro8
+ext   sfc              retro16
+ext   smc              retro16
+ext   spc              retro16
+ext   md               retro16
+ext   gen              retro16
+ext   smd              retro16
+ext   vgm              retro16
+ext   vgz              retro16
+ext   pce              retro16
+ext   sgx              retro16
+ext   hes              retro16
+ext   gba              retro16

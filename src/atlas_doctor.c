@@ -5,6 +5,7 @@
 
 #include "atlas.h"
 #include "atlas_auto.h"
+#include "atlas_eq.h"
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
 
@@ -123,6 +124,23 @@ static void check_watch(void)
                  "protege al suspender", u.loaded ? u.active : "no instalado");
         snprintf(c->fix, sizeof(c->fix), "systemctl --user enable --now audio-profile-watch.service");
     }
+}
+
+static void check_eq(void)
+{
+    int ee;
+    Check *c;
+
+    if (!atlas_conf_bool("eq.enabled"))
+        return;
+    ee = atlas_eq_easyeffects_state();
+    c = add("perfiles", ee == ATLAS_EE_RUNNING ? ATLAS_OK : ATLAS_WARN, "Ecualizador según lo que suena");
+    snprintf(c->detail, sizeof(c->detail), "EasyEffects %s · preset base %s", atlas_eq_easyeffects_text(ee),
+             atlas_conf_get("eq.base_preset"));
+    if (ee == ATLAS_EE_MISSING)
+        snprintf(c->fix, sizeof(c->fix), "sudo pacman -S easyeffects && audio-profile eq install");
+    else if (ee == ATLAS_EE_CLOSED)
+        snprintf(c->fix, sizeof(c->fix), "easyeffects --service-mode -w &");
 }
 
 static void check_history(void)
@@ -336,6 +354,7 @@ int atlas_cmd_doctor(void)
     check_hardware_db();
     check_kernel();
     check_watch();
+    check_eq();
     check_history();
 
     atlas_auto_state_load(&as);
