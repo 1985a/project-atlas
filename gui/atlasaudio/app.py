@@ -54,7 +54,16 @@ window.atlas { background-color: #0e1014; color: #e8ecf1; }
 .icon-ok { color: #3ddc97; } .icon-warn { color: #ffc77a; } .icon-fail { color: #ff8a8a; }
 .icon-unknown { color: #6aa8ff; }
 .profile-card { background-color: #1b2028; border: 1px solid #2c333e; border-radius: 14px; padding: 14px; }
-.profile-card.current { border-color: #ff4d6d; background-color: #211a20; }
+.profile-card.current { border-color: #2f8f66; background-color: #13201b;
+                        background-image: linear-gradient(160deg, rgba(61, 220, 151, 0.12), rgba(61, 220, 151, 0) 60%);
+                        box-shadow: 0 0 0 1px rgba(61, 220, 151, 0.18), 0 6px 18px rgba(61, 220, 151, 0.08); }
+.profile-card.current .profile-name { color: #7ff0bd; }
+.profile-card.current .pill { background-color: rgba(61, 220, 151, 0.12); color: #9ff5cf; }
+.profile-card.current .pill.ok { background-color: #3ddc97; color: #0b1d15; font-weight: 700; }
+button.applied, button.applied:disabled { background-color: rgba(61, 220, 151, 0.18); color: #7ff0bd;
+                                          font-weight: 700; filter: none; opacity: 1; }
+.chip.current { background-color: rgba(61, 220, 151, 0.13); border-color: #3ddc97; color: #9ff5cf; }
+.chip.current image { color: #3ddc97; }
 .profile-name { font-weight: 700; font-size: 15px; }
 .profile-icon { color: #ff8fa3; }
 .fx-card { background-color: #1b2028; border: 1px solid #2c333e; border-radius: 14px; padding: 14px 16px; }
@@ -78,13 +87,75 @@ scale.accent trough highlight { background-color: #ff4d6d; }
 scale.eq trough { min-width: 6px; }
 scale.eq trough highlight { background-color: #ff4d6d; }
 .warnbox { background-color: #2a2116; color: #ffd9a3; border-radius: 10px; padding: 10px 12px; }
+
+/* --- estética moderna: insignias con icono, transiciones, tarjetas con tinte de estado --- */
+.badge { border-radius: 11px; background-color: #1f252e; color: #9aa4b2; }
+.badge.small-badge { border-radius: 8px; }
+.badge.big { border-radius: 20px; }
+.badge.ok { background-color: rgba(61, 220, 151, 0.13); color: #3ddc97; }
+.badge.warn { background-color: rgba(255, 199, 122, 0.13); color: #ffc77a; }
+.badge.fail { background-color: rgba(255, 107, 107, 0.15); color: #ff8a8a; }
+.badge.unknown { background-color: rgba(106, 168, 255, 0.12); color: #6aa8ff; }
+.badge.accent { background-color: rgba(255, 77, 109, 0.14); color: #ff8fa3; }
+.badge.violet { background-color: rgba(167, 139, 250, 0.14); color: #c4b5fd; }
+.badge.cyan { background-color: rgba(56, 189, 248, 0.13); color: #7dd3fc; }
+.tile, .panel, .profile-card, .fx-card, .hero, .badge, .pill {
+    transition: border-color 250ms ease, background-color 250ms ease, color 250ms ease; }
+.tile:hover { background-color: #1a1f26; }
+.profile-card:hover, .fx-card:hover { background-color: #1f252e; }
+.tile.ok { background-image: linear-gradient(160deg, rgba(61, 220, 151, 0.07), rgba(61, 220, 151, 0) 55%); }
+.tile.warn { background-image: linear-gradient(160deg, rgba(255, 199, 122, 0.07), rgba(255, 199, 122, 0) 55%); }
+.tile.fail { background-image: linear-gradient(160deg, rgba(255, 107, 107, 0.09), rgba(255, 107, 107, 0) 55%); }
+.tile-state { font-weight: 700; font-size: 15px; }
+.tile-state.ok { color: #7ff0bd; } .tile-state.warn { color: #ffc77a; } .tile-state.fail { color: #ff9b9b; }
+.tile-state.unknown { color: #9fc4ff; }
+.pill image { margin-right: 2px; }
+.hero.ok { background: linear-gradient(135deg, #10261d 0%, #161a20 62%); border-color: #1f4a39; }
+.hero.fail { background: linear-gradient(135deg, #2e1416 0%, #161a20 62%); border-color: #6a2a2f; }
+.section-icon { color: #ff8fa3; }
+.chip { border-radius: 999px; padding: 8px 16px; background-color: #1b2028; border: 1px solid #2c333e;
+        font-weight: 600; }
+.chip:hover { background-color: #232a34; border-color: #ff4d6d; }
+.chip image { color: #ff8fa3; }
+.sidebar row { transition: background-color 200ms ease, color 200ms ease; }
+.sidebar row:hover { background-color: #171b21; }
+.sidebar row:selected { box-shadow: inset 3px 0 #ff4d6d; }
+.brand { font-size: 15px; font-weight: 800; letter-spacing: 0.5px; }
+.brand-sub { font-size: 10px; color: #8b95a3; letter-spacing: 0.5px; }
+.atlas headerbar { background-image: linear-gradient(180deg, #151920, #12151a);
+                   box-shadow: inset 0 -1px #252b34, inset 0 -2px rgba(255, 77, 109, 0.06); }
+.title-chip { background-color: #1b2028; border: 1px solid #2c333e; border-radius: 999px; padding: 3px 12px 3px 8px;
+              color: #c7cfda; font-size: 12px; }
+.title-chip image { color: #ff8fa3; }
+.pill.accent image { color: #ff8fa3; }
+.mode-switch button { padding: 4px 12px; }
+/* insignias de la barra de título: punto de color con icono + texto */
+.hb-chip { border-radius: 999px; padding: 3px 12px 3px 4px; font-size: 12px; font-weight: 600;
+           background-color: #1b2028; border: 1px solid #2c333e; color: #c7cfda; }
+.hb-dot { border-radius: 999px; background-color: #2c333e; color: #c7cfda; }
+.hb-chip.ok { background-color: rgba(61, 220, 151, 0.09); border-color: rgba(61, 220, 151, 0.32); color: #7ff0bd; }
+.hb-chip.ok .hb-dot { background-color: #3ddc97; color: #0b1d15; }
+.hb-chip.warn { background-color: rgba(255, 199, 122, 0.09); border-color: rgba(255, 199, 122, 0.32);
+                color: #ffd9a3; }
+.hb-chip.warn .hb-dot { background-color: #ffc77a; color: #2a1c08; }
+.hb-chip.fail { background-color: rgba(255, 107, 107, 0.12); border-color: rgba(255, 107, 107, 0.45);
+                color: #ffb3b3; }
+.hb-chip.fail .hb-dot { background-color: #ff6b6b; color: #2a0b0b; }
+.hb-chip.unknown .hb-dot { background-color: #6aa8ff; color: #0b1626; }
+.hb-chip.accent { background-color: rgba(255, 77, 109, 0.09); border-color: rgba(255, 77, 109, 0.32);
+                  color: #ffc2cd; }
+.hb-chip.accent .hb-dot { background-color: #ff4d6d; color: #1a0709; }
+.hb-chip.profile { background-color: rgba(61, 220, 151, 0.09); border-color: rgba(61, 220, 151, 0.32);
+                   color: #9ff5cf; }
+.hb-chip.profile .hb-dot { background-color: #3ddc97; color: #0b1d15; }
 """
 CSS_ACCENT_OLD = "@define-color accent_bg_color #ff4d6d; @define-color accent_color #ff8fa3; " \
                  "@define-color accent_fg_color #1a0709;"
 CSS_ACCENT_VARS = ":root { --accent-bg-color: #ff4d6d; --accent-color: #ff8fa3; --accent-fg-color: #1a0709; }"
 
-LEVEL_ICON = {"ok": "atlas-ok-symbolic", "warn": "dialog-warning-symbolic",
-              "fail": "dialog-error-symbolic", "unknown": "dialog-question-symbolic"}
+LEVEL_ICON = {"ok": "atlas-ok-symbolic", "warn": "atlas-warn-symbolic",
+              "fail": "atlas-fail-symbolic", "unknown": "atlas-unknown-symbolic"}
+LEVELS = ("ok", "warn", "fail", "unknown")
 CATEGORIES = [("juegos", "Juegos"), ("multimedia", "Vídeo y navegación"), ("musica", "Música"),
               ("comunicacion", "Comunicación"), ("sistema", "Sistema")]
 
@@ -96,6 +167,12 @@ def lbl(text="", css=(), xalign=0.0, **kw) -> Gtk.Label:
 
 
 def clear(box: Gtk.Widget):
+    # si el foco está dentro de lo que se borra, se suelta: si no, GTK lo pasa a la barra lateral
+    # y la fila que lo recibe cambia de página
+    root = box.get_root()
+    focus = root.get_focus() if root else None
+    if focus is not None and (focus is box or focus.is_ancestor(box)):
+        root.set_focus(None)
     child = box.get_first_child()
     while child:
         nxt = child.get_next_sibling()
@@ -103,9 +180,14 @@ def clear(box: Gtk.Widget):
         child = nxt
 
 
-def panel(title: str | None = None, spacing=12, subtitle: str | None = None) -> Gtk.Box:
+def panel(title: str | None = None, spacing=12, subtitle: str | None = None, icon_name: str | None = None) -> Gtk.Box:
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, css_classes=["panel"])
-    if title:
+    if title and icon_name:
+        row = Gtk.Box(spacing=8)
+        row.append(icon(icon_name, 16, ["section-icon"]))
+        row.append(lbl(title, ["section-title"]))
+        b.append(row)
+    elif title:
         b.append(lbl(title, ["section-title"]))
     if subtitle:
         b.append(lbl(subtitle, ["dim", "small"], wrap=True))
@@ -123,10 +205,15 @@ def scrolled(child) -> Gtk.ScrolledWindow:
     return sw
 
 
-def page_header(title: str, subtitle: str) -> Gtk.Box:
-    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    b.append(lbl(title, ["page-title"]))
-    b.append(lbl(subtitle, ["dim"], wrap=True))
+def page_header(title: str, subtitle: str, icon_name: str | None = None) -> Gtk.Box:
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+    col.append(lbl(title, ["page-title"]))
+    col.append(lbl(subtitle, ["dim"], wrap=True))
+    if not icon_name:
+        return col
+    b = Gtk.Box(spacing=14)
+    b.append(badge(icon_name, "accent", 22))
+    b.append(col)
     return b
 
 
@@ -140,6 +227,65 @@ def icon(name, size=16, css=()):
     for c in css:
         im.add_css_class(c)
     return im
+
+
+def badge(icon_name, kind="", size=20, extra=()) -> Gtk.Box:
+    """Icono dentro de un cuadro redondeado con el color de su estado."""
+    b = Gtk.Box(css_classes=["badge"] + ([kind] if kind else []) + list(extra), valign=Gtk.Align.CENTER,
+                halign=Gtk.Align.CENTER)
+    side = 68 if "big" in extra else (28 if "small-badge" in extra else 38)
+    im = icon(icon_name, size)
+    im.set_size_request(side, side)   # el icono queda centrado en un cuadro fijo
+    b.append(im)
+    b.img = im
+    return b
+
+
+def set_badge(b, icon_name=None, kind=None):
+    if icon_name:
+        b.img.set_from_icon_name(icon_name)
+    if kind is not None:
+        for k in (*LEVELS, "accent", "violet", "cyan"):
+            b.remove_css_class(k)
+        if kind:
+            b.add_css_class(kind)
+
+
+def hb_chip(icon_name, text, kind="") -> Gtk.Box:
+    """Insignia de la barra de título: icono en un punto de color + texto."""
+    b = Gtk.Box(spacing=7, css_classes=["hb-chip"] + ([kind] if kind else []), valign=Gtk.Align.CENTER)
+    dot = Gtk.Box(css_classes=["hb-dot"], valign=Gtk.Align.CENTER)
+    b.img = icon(icon_name, 11)
+    b.img.set_size_request(20, 20)
+    dot.append(b.img)
+    b.append(dot)
+    b.txt = lbl(text)
+    b.append(b.txt)
+    return b
+
+
+def set_hb_chip(b, icon_name=None, text=None, kind=None):
+    if icon_name:
+        b.img.set_from_icon_name(icon_name)
+    if text is not None:
+        b.txt.set_label(text)
+    if kind is not None:
+        b.set_css_classes(["hb-chip"] + ([kind] if kind else []))
+
+
+def info_tile(title, icon_name, kind="accent"):
+    """Tarjeta de dato con insignia: devuelve (caja, valor, subtítulo, insignia)."""
+    t = Gtk.Box(spacing=12, css_classes=["tile"])
+    bd = badge(icon_name, kind, 20)
+    t.append(bd)
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+    col.append(lbl(title, ["tile-title"]))
+    v = lbl("—", ["tile-value"], ellipsize=Pango.EllipsizeMode.END)
+    col.append(v)
+    s = lbl("", ["tile-sub"], ellipsize=Pango.EllipsizeMode.END)
+    col.append(s)
+    t.append(col)
+    return t, v, s, bd
 
 
 def short_dev(desc: str) -> str:
@@ -191,27 +337,35 @@ def ctl_enum(c) -> int:
 # --- Inicio -------------------------------------------------------------------
 
 class LevelTile(Gtk.Box):
-    def __init__(self, title):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6, css_classes=["tile"], hexpand=True)
-        top = Gtk.Box(spacing=8)
-        self.img = icon("dialog-question-symbolic", 18, ["icon-unknown"])
+    """Nivel de salud: icono de la categoría + estado con su propio icono."""
+
+    def __init__(self, title, icon_name):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, css_classes=["tile"], hexpand=True)
+        top = Gtk.Box(spacing=12)
+        self.badge = badge(icon_name, "unknown", 20)
+        top.append(self.badge)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True, valign=Gtk.Align.CENTER)
+        col.append(lbl(title, ["tile-title"]))
+        self.state_txt = lbl("…", ["tile-state", "unknown"])
+        col.append(self.state_txt)
+        top.append(col)
+        self.img = icon(LEVEL_ICON["unknown"], 18, ["icon-unknown"])
+        self.img.set_valign(Gtk.Align.START)
         top.append(self.img)
-        top.append(lbl(title, ["tile-title"], hexpand=True))
-        self.state = pill("…", "unknown")
-        top.append(self.state)
         self.append(top)
         self.detail = lbl("", ["tile-sub"], wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
                           ellipsize=Pango.EllipsizeMode.END)
         self.append(self.detail)
 
     def set(self, level, text, detail):
-        for k in ("ok", "warn", "fail", "unknown"):
+        for k in LEVELS:
             self.remove_css_class(k)
         self.add_css_class(level if level != "unknown" else "tile")
+        set_badge(self.badge, kind=level)
         self.img.set_from_icon_name(LEVEL_ICON.get(level, LEVEL_ICON["unknown"]))
         self.img.set_css_classes([f"icon-{level}"])
-        self.state.set_label(text)
-        self.state.set_css_classes(["pill", level])
+        self.state_txt.set_label(text)
+        self.state_txt.set_css_classes(["tile-state", level])
         self.detail.set_label(detail)
 
 
@@ -222,8 +376,10 @@ class DeviceCard(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, css_classes=["panel"], hexpand=True)
         self.win, self.kind, self.name, self._upd = win, kind, None, False
         head = Gtk.Box(spacing=10)
-        head.append(icon("audio-speakers-symbolic" if kind == "sink" else "audio-input-microphone-symbolic", 22,
-                         ["profile-icon"]))
+        self.lead = Gtk.Box(valign=Gtk.Align.CENTER)
+        self.lead.append(device_icon_widget("alsa_", "", kind, 34))
+        self._lead_for = None
+        head.append(self.lead)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
         col.append(lbl("Salida" if kind == "sink" else "Entrada", ["tile-title"]))
         self.dev = lbl("—", ["section-title"], ellipsize=Pango.EllipsizeMode.END)
@@ -256,6 +412,10 @@ class DeviceCard(Gtk.Box):
         self._upd = True
         if node:
             self.name = node["name"]
+            if self._lead_for != self.name:
+                self._lead_for = self.name
+                clear(self.lead)
+                self.lead.append(device_icon_widget(self.name, node["description"], self.kind, 34))
             self.dev.set_label(short_dev(node["description"]))
             self.dev.set_tooltip_text(node["description"])
             v = max(0, node.get("volume_percent", 0))
@@ -283,7 +443,10 @@ class HomePage(Gtk.Box):
         self.win = win
         box = page_box()
 
-        hero = Gtk.Box(spacing=16, css_classes=["hero"])
+        hero = Gtk.Box(spacing=18, css_classes=["hero"])
+        self.hero = hero
+        self.hero_badge = badge("atlas-acoustic-symbolic", "unknown", 34, ["big"])
+        hero.append(self.hero_badge)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
         self.hero_title = lbl("Comprobando el audio…", ["hero-title"])
         col.append(self.hero_title)
@@ -294,17 +457,21 @@ class HomePage(Gtk.Box):
         col.append(self.meter)
         hero.append(col)
         btns = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER)
-        b = Gtk.Button(label="Comprobar ahora", css_classes=["big-button"])
+        b = Gtk.Button(css_classes=["big-button"])
+        b.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label="Comprobar ahora"))
         b.connect("clicked", lambda *_: win.refresh(probe=True))
         btns.append(b)
-        self.fix_btn = Gtk.Button(label="Recuperar audio", css_classes=["big-button", "suggested-action"])
+        self.fix_btn = Gtk.Button(css_classes=["big-button", "suggested-action"])
+        self.fix_btn.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label="Recuperar audio"))
         self.fix_btn.connect("clicked", lambda *_: win.go("recover", run=True))
         btns.append(self.fix_btn)
         hero.append(btns)
         box.append(hero)
 
         grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
-        self.tiles = [LevelTile(t) for t in ("Servicios", "Conexión", "Hardware", "Acústica")]
+        self.tiles = [LevelTile(t, f"atlas-{i}-symbolic") for t, i in (
+            ("Servicios", "services"), ("Conexión", "connection"), ("Hardware", "hardware"),
+            ("Acústica", "acoustic"))]
         for i, t in enumerate(self.tiles):
             grid.attach(t, i, 0, 1, 1)
         box.append(grid)
@@ -317,30 +484,16 @@ class HomePage(Gtk.Box):
         box.append(devs)
 
         info = Gtk.Box(spacing=12, homogeneous=True)
-        self.clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["tile"])
-        self.clock.append(lbl("Reloj de PipeWire", ["tile-title"]))
-        self.clock_v = lbl("—", ["tile-value"])
-        self.clock.append(self.clock_v)
-        self.clock_s = lbl("", ["tile-sub"])
-        self.clock.append(self.clock_s)
+        self.clock, self.clock_v, self.clock_s, _ = info_tile("Reloj de PipeWire", "atlas-latency-symbolic", "cyan")
         info.append(self.clock)
-        self.prof = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["tile"])
-        self.prof.append(lbl("Perfil", ["tile-title"]))
-        self.prof_v = lbl("—", ["tile-value"])
-        self.prof.append(self.prof_v)
-        self.prof_s = lbl("", ["tile-sub"], ellipsize=Pango.EllipsizeMode.END)
-        self.prof.append(self.prof_s)
+        self.prof, self.prof_v, self.prof_s, self.prof_badge = info_tile("Perfil", "atlas-profiles-symbolic", "ok")
         info.append(self.prof)
-        self.prot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["tile"])
-        self.prot.append(lbl("Protección al suspender", ["tile-title"]))
-        self.prot_v = lbl("—", ["tile-value"])
-        self.prot.append(self.prot_v)
-        self.prot_s = lbl("", ["tile-sub"], ellipsize=Pango.EllipsizeMode.END)
-        self.prot.append(self.prot_s)
+        self.prot, self.prot_v, self.prot_s, self.prot_badge = info_tile("Protección al suspender",
+                                                                         "atlas-shield-symbolic", "unknown")
         info.append(self.prot)
         box.append(info)
 
-        quick = panel("Perfiles rápidos")
+        quick = panel("Perfiles rápidos", icon_name="atlas-profiles-symbolic")
         self.quick = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=7,
                                  column_spacing=8, row_spacing=8, homogeneous=True)
         quick.append(self.quick)
@@ -349,18 +502,25 @@ class HomePage(Gtk.Box):
 
     def set_profiles(self, profiles):
         clear(self.quick)
+        self.quick_btns = {}
         for pid in ("gaming", "fps", "racing", "adventure", "retro", "video", "music", "browsing", "cinema",
                     "night"):
             p = next((x for x in profiles if x["id"] == pid), None)
             if not p:
                 continue
-            b = Gtk.Button(css_classes=["big-button"])
-            c = Gtk.Box(spacing=8)
+            b = Gtk.Button(css_classes=["chip"])
+            c = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
             c.append(icon(p.get("icon") or "audio-x-generic-symbolic", 16, ["profile-icon"]))
             c.append(lbl(p["name"]))
             b.set_child(c)
             b.connect("clicked", lambda _b, i=pid: self.win.apply_profile(i))
             self.quick.append(b)
+            self.quick_btns[pid] = b
+        self.mark_current(self.win.status.get("profile"))
+
+    def mark_current(self, pid):
+        for k, b in getattr(self, "quick_btns", {}).items():
+            (b.add_css_class if k == pid else b.remove_css_class)("current")
 
     def update(self, st):
         h = st.get("health", {})
@@ -374,6 +534,13 @@ class HomePage(Gtk.Box):
         self.meter.set_levels([lv.get(k, {}).get("level", "unknown") for k in order])
         overall = h.get("overall", "unknown")
         hw = lv.get("hardware", {}).get("level")
+        hero_kind = "fail" if overall == "fail" else ("ok" if hw == "ok" else "unknown")
+        for k in LEVELS:
+            self.hero.remove_css_class(k)
+        if hero_kind != "unknown":
+            self.hero.add_css_class(hero_kind)
+        set_badge(self.hero_badge, "atlas-fail-symbolic" if hero_kind == "fail" else "atlas-acoustic-symbolic",
+                  hero_kind)
         if overall == "fail":
             self.hero_title.set_label("El audio no está llegando a los altavoces")
             self.hero_sub.set_label(lv.get("hardware", {}).get("detail") or lv.get("connection", {}).get("detail", ""))
@@ -401,6 +568,9 @@ class HomePage(Gtk.Box):
             self.clock_v.set_label(f"{c.get('latency_ms', 0):.1f} ms")
             self.clock_s.set_label(f"{rate} Hz · quantum {q}{' (forzado)' if c['force_quantum'] else ''}")
         self.prof_v.set_label(self.win.profile_name(st.get("profile", "—")))
+        self.mark_current(st.get("profile"))
+        cur = next((p for p in self.win.profiles if p["id"] == st.get("profile")), None)
+        set_badge(self.prof_badge, (cur or {}).get("icon") or "atlas-profiles-symbolic")
         a = self.win.auto or {}
         if a.get("manual_lock"):
             self.prof_s.set_label("manual · automático en pausa")
@@ -410,6 +580,7 @@ class HomePage(Gtk.Box):
             self.prof_s.set_label("automático desactivado")
         w = self.win.watch or {}
         self.prot_v.set_label("Activa" if w.get("active") else "Inactiva")
+        set_badge(self.prot_badge, kind="ok" if w.get("active") else "warn")
         self.prot_s.set_label("cierra la tarjeta antes de dormir y verifica al volver" if w.get("active")
                               else "actívala en Recuperación")
 
@@ -420,11 +591,13 @@ class ModeSwitch(Gtk.Box):
     """Selector Automático | Manual; refleja el modo que está funcionando."""
 
     def __init__(self, on_change):
-        super().__init__(css_classes=["linked"], valign=Gtk.Align.CENTER)
+        super().__init__(css_classes=["linked", "mode-switch"], valign=Gtk.Align.CENTER)
         self._upd = False
         self._cb = on_change
-        self.auto_btn = Gtk.ToggleButton(label="Automático")
-        self.man_btn = Gtk.ToggleButton(label="Manual", group=self.auto_btn)
+        self.auto_content = Adw.ButtonContent(icon_name="atlas-effects-symbolic", label="Automático")
+        self.auto_btn = Gtk.ToggleButton(child=self.auto_content)
+        self.man_btn = Gtk.ToggleButton(child=Adw.ButtonContent(icon_name="atlas-mixer-symbolic", label="Manual"),
+                                        group=self.auto_btn)
         self.auto_btn.set_tooltip_text("Atlas elige el perfil según la aplicación o el juego que suena")
         self.man_btn.set_tooltip_text("Los perfiles solo cambian cuando los eliges tú")
         for b, m in ((self.auto_btn, "auto"), (self.man_btn, "manual")):
@@ -437,11 +610,11 @@ class ModeSwitch(Gtk.Box):
         self.man_btn.set_active(mode == "manual")
         self._upd = False
         if mode == "auto-paused":
-            self.auto_btn.set_label("Automático · en pausa")
+            self.auto_content.set_label("Automático · en pausa")
             self.auto_btn.set_tooltip_text(f"Elegiste «{current_name}» a mano: Atlas vuelve a elegir solo "
                                            "cuando cambie lo que suena. Pulsa para volver ya.")
         else:
-            self.auto_btn.set_label("Automático")
+            self.auto_content.set_label("Automático")
             self.auto_btn.set_tooltip_text("Atlas elige el perfil según la aplicación o el juego que suena")
 
 
@@ -452,12 +625,16 @@ class ProfilesPage(Gtk.Box):
         self._upd = False
         box = page_box()
         box.append(page_header("Perfiles", "Cada perfil ajusta la latencia de PipeWire para un uso concreto. "
-                                           "Tus efectos y ecualizador se mantienen con todos."))
+                                           "Tus efectos y ecualizador se mantienen con todos.",
+                                           "atlas-profiles-symbolic"))
 
         auto = panel()
         top = Gtk.Box(spacing=12)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        col.append(lbl("Modo de perfiles", ["section-title"]))
+        mrow = Gtk.Box(spacing=8)
+        mrow.append(icon("atlas-effects-symbolic", 16, ["section-icon"]))
+        mrow.append(lbl("Modo de perfiles", ["section-title"]))
+        col.append(mrow)
         self.auto_lbl = lbl("", ["dim"], wrap=True)
         col.append(self.auto_lbl)
         top.append(col)
@@ -498,10 +675,14 @@ class ProfilesPage(Gtk.Box):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                     css_classes=["profile-card"] + (["current"] if current else []))
         top = Gtk.Box(spacing=10)
-        top.append(icon(p.get("icon") or "audio-x-generic-symbolic", 24, ["profile-icon"]))
+        top.append(badge(p.get("icon") or "audio-x-generic-symbolic", "ok" if current else "accent", 20,
+                         ["small-badge"]))
         top.append(lbl(p["name"], ["profile-name"], hexpand=True, ellipsize=Pango.EllipsizeMode.END))
         if current:
-            top.append(pill("activo", "accent"))
+            act = Gtk.Box(spacing=4, css_classes=["pill", "ok"], valign=Gtk.Align.CENTER)
+            act.append(icon("atlas-ok-symbolic", 11))
+            act.append(lbl("ACTIVO"))
+            top.append(act)
         c.append(top)
         c.append(lbl(p.get("description", ""), ["dim", "small"], wrap=True, lines=3,
                      ellipsize=Pango.EllipsizeMode.END, vexpand=True, yalign=0))
@@ -513,8 +694,9 @@ class ProfilesPage(Gtk.Box):
         if p.get("source") == "user":
             pills.append(pill("tuyo", "accent"))
         c.append(pills)
-        b = Gtk.Button(label="Aplicado" if current else "Aplicar",
-                       css_classes=[] if current else ["suggested-action"], sensitive=not current)
+        b = Gtk.Button(css_classes=["applied"] if current else ["suggested-action"], sensitive=not current)
+        b.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label="Aplicado") if current else
+                    Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Aplicar"))
         b.connect("clicked", lambda *_: self.win.apply_profile(p["id"]))
         c.append(b)
         return c
@@ -542,8 +724,9 @@ class ProfilesPage(Gtk.Box):
                 continue
             shown += 1
             row = Gtk.Box(spacing=10, css_classes=["check-row"])
-            kind_icon = "applications-games-symbolic" if s.get("steam_appid") else "application-x-executable-symbolic"
-            row.append(icon(kind_icon, 16, ["dim"]))
+            gicon = app_gicon(f"steam_icon_{s['steam_appid']}" if s.get("steam_appid") else None,
+                              s.get("binary"), s.get("app"), "steam" if s.get("steam_appid") else None)
+            row.append(app_icon_widget(gicon, "atlas-dev-app"))
             who = s.get("binary") or s.get("app")
             if s.get("steam_appid"):
                 who += f"  · Steam {s['steam_appid']}"
@@ -588,12 +771,18 @@ FX_INFO = {
 }
 
 
+FX_ICON = {"Surround": "audio-speakers-symbolic", "Crystalizer": "atlas-effects-symbolic",
+           "Dialog Plus": "audio-input-microphone-symbolic", "Smart Volume": "atlas-mixer-symbolic",
+           "X-Bass": "atlas-acoustic-symbolic"}
+
+
 class EffectCard(Gtk.Box):
     def __init__(self, win, key, ctl):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, css_classes=["fx-card"])
         self.win, self.key, self._upd = win, key, False
         title, desc, _ = FX_INFO.get(key, (key, "", "%"))
-        top = Gtk.Box(spacing=10)
+        top = Gtk.Box(spacing=12)
+        top.append(badge(FX_ICON.get(key, "atlas-effects-symbolic"), "accent", 18, ["small-badge"]))
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
         col.append(lbl(title, ["fx-name"]))
         col.append(lbl(desc, ["dim", "small"], wrap=True))
@@ -653,7 +842,8 @@ class EffectsPage(Gtk.Box):
         self._upd = False
         box = page_box()
         box.append(page_header("Efectos", "Procesado por hardware en el DSP de la tarjeta: no consume CPU ni "
-                                          "añade latencia."))
+                                          "añade latencia.",
+                                          "atlas-effects-symbolic"))
         bar = panel()
         row = Gtk.Box(spacing=10)
         row.append(lbl("Procesado de efectos", ["section-title"], hexpand=True))
@@ -786,7 +976,8 @@ class EqPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Ecualizador", "10 bandas en el DSP de la tarjeta (±12 dB)."))
+        box.append(page_header("Ecualizador", "10 bandas en el DSP de la tarjeta (±12 dB).",
+                                              "atlas-eq-symbolic"))
         top = panel()
         row = Gtk.Box(spacing=10)
         row.append(lbl("Ecualizador", ["section-title"], hexpand=True))
@@ -885,7 +1076,8 @@ class SpeakersPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Altavoces", "Configuración 5.1, gestión de graves y prueba de cada altavoz."))
+        box.append(page_header("Altavoces", "Configuración 5.1, gestión de graves y prueba de cada altavoz.",
+                               "audio-speakers-symbolic"))
 
         outp = panel()
         orow = Gtk.Box(spacing=12)
@@ -921,7 +1113,8 @@ class SpeakersPage(Gtk.Box):
         box.append(outp)
 
         row = Gtk.Box(spacing=12, homogeneous=True)
-        left = panel("Prueba de altavoces", subtitle="Haz clic en un altavoz para enviarle un tono suave.")
+        left = panel("Prueba de altavoces", icon_name="audio-speakers-symbolic",
+                     subtitle="Haz clic en un altavoz para enviarle un tono suave.")
         self.map = SpeakerMap(self._test)
         left.append(self.map)
         allb = Gtk.Button(label="Probar todos en secuencia")
@@ -929,7 +1122,7 @@ class SpeakersPage(Gtk.Box):
         left.append(allb)
         row.append(left)
 
-        right = panel("Configuración")
+        right = panel("Configuración", icon_name="emblem-system-symbolic")
         self.out = self._enum_row(right, "Salida", "Output Select")
         self.cfg = self._enum_row(right, "Canales", "Surround Channel Config")
         self.frf = self._switch_row(right, "Frontales full-range", "Full-Range Front Speakers",
@@ -967,7 +1160,7 @@ class SpeakersPage(Gtk.Box):
         box.append(row)
 
         # --- base de volumen ---------------------------------------------------
-        vb = panel("Volumen base por altavoz",
+        vb = panel("Volumen base por altavoz", icon_name="atlas-mixer-symbolic",
                    subtitle="Tu referencia estable (importada de ~/.config/asound.state). Se aplica con todos "
                             "los perfiles y Atlas la restaura sola si algo la cambia.")
         grid = Gtk.Grid(column_spacing=14, row_spacing=8)
@@ -1134,30 +1327,116 @@ class SpeakersPage(Gtk.Box):
 
 # --- Mezclador -----------------------------------------------------------------
 
+_APP_ICONS: dict = {}
+# programas que son un dispositivo de audio (p. ej. Scream: la tarjeta de sonido de la máquina virtual)
+_DEVICE_APPS = {"scream": "atlas-dev-soundcard", "audio-card": "atlas-dev-soundcard"}
+
+
+def app_gicon(*candidates):
+    """Icono de una aplicación (Gio.Icon) a partir de nombres posibles: icono del tema, .desktop o búsqueda.
+
+    Se guarda en caché: el mezclador se redibuja cada pocos segundos y la búsqueda solo se hace una vez.
+    """
+    cands = tuple(c.strip().lower() for c in candidates if c and c.strip())
+    if cands in _APP_ICONS:
+        return _APP_ICONS[cands]
+    found = None
+    theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+    for c in cands:
+        if c in _DEVICE_APPS:
+            found = Gio.ThemedIcon.new(_DEVICE_APPS[c])
+            break
+        if theme.has_icon(c):
+            found = Gio.ThemedIcon.new(c)
+            break
+        info = None
+        try:
+            info = Gio.DesktopAppInfo.new(c + ".desktop")
+        except TypeError:
+            info = None
+        if not info:
+            for group in Gio.DesktopAppInfo.search(c):
+                for did in group:
+                    cand = Gio.DesktopAppInfo.new(did)
+                    if cand and (c in did.lower() or c in (cand.get_executable() or "").lower()):
+                        info = cand
+                        break
+                if info:
+                    break
+        if info and info.get_icon():
+            found = info.get_icon()
+            break
+    _APP_ICONS[cands] = found
+    return found
+
+
+def app_icon_widget(gicon, fallback="atlas-dev-app", size=28):
+    if not gicon and not fallback.endswith("-symbolic"):
+        gicon = Gio.ThemedIcon.new(fallback)
+    if gicon:
+        im = Gtk.Image.new_from_gicon(gicon)
+        im.set_pixel_size(size)
+        im.set_size_request(size + 4, size + 4)
+        im.set_valign(Gtk.Align.CENTER)
+        return im
+    return badge(fallback, "", 16, ["small-badge"])
+
+
+def device_icon_widget(name, desc, kind, size=28):
+    """Icono de un dispositivo: el del programa si es virtual (EasyEffects, Zebamp…), si no, el del hardware."""
+    n, d = (name or "").lower(), (desc or "").lower()
+    if not n.startswith(("alsa_", "bluez_", "v4l2_")):
+        token = n.replace(".", "_").replace("-", "_").split("_")[0]
+        gi_ = app_gicon(token) if token else None
+        if gi_:
+            return app_icon_widget(gi_, size=size)
+        return badge("atlas-mixer-symbolic", "violet", 16, ["small-badge"])
+    return app_icon_widget(Gio.ThemedIcon.new(hardware_icon(n, d, kind)), size=size)
+
+
+def hardware_icon(n, d, kind):
+    """Icono a color (gui/data/icons/atlas-dev-*) según el tipo de dispositivo físico."""
+    if n.startswith("bluez_") or "headphone" in n or "headset" in d:
+        return "atlas-dev-headphones"
+    if "hdmi" in n or "displayport" in d or "hdmi" in d:
+        return "atlas-dev-display"
+    if "webcam" in d or "camera" in d:
+        return "atlas-dev-webcam"
+    if kind == "source":
+        return "atlas-dev-mic"
+    if kind == "sink" and ("surround" in n or "speaker" in d or "analog" in n):
+        return "atlas-dev-speakers"
+    return "atlas-dev-soundcard"
+
+
 class MixerPage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win = win
         box = page_box()
-        box.append(page_header("Mezclador", "Dispositivos y volumen por aplicación."))
-        self.apps = panel("Aplicaciones")
+        box.append(page_header("Mezclador", "Dispositivos y volumen por aplicación.",
+                                            "atlas-mixer-symbolic"))
+        self.apps = panel("Aplicaciones", icon_name="application-x-executable-symbolic")
         self.apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.apps.append(self.apps_box)
         box.append(self.apps)
-        self.outs = panel("Salidas")
+        self.outs = panel("Salidas", icon_name="audio-speakers-symbolic")
         self.outs_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.outs.append(self.outs_box)
         box.append(self.outs)
-        self.ins = panel("Entradas")
+        self.ins = panel("Entradas", icon_name="audio-input-microphone-symbolic")
         self.ins_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.ins.append(self.ins_box)
         box.append(self.ins)
         self.append(scrolled(box))
         self._sig = None
 
-    def _row(self, title, sub, vol, mute, on_vol, on_mute, default=None, on_default=None):
+    def _row(self, title, sub, vol, mute, on_vol, on_mute, default=None, on_default=None, lead=None):
         r = Gtk.Box(spacing=10, css_classes=["check-row"])
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=False, width_request=260)
+        if lead:
+            r.append(lead)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=False, width_request=260,
+                      valign=Gtk.Align.CENTER)
         col.append(lbl(title, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34))
         if sub:
             col.append(lbl(sub, ["dim", "small"], ellipsize=Pango.EllipsizeMode.END, max_width_chars=40))
@@ -1194,14 +1473,16 @@ class MixerPage(Gtk.Box):
                 self.outs_box.append(self._row(
                     short_dev(s["description"]), n, max(0, s["volume_percent"]), s["mute"],
                     lambda v, n=n: be.set_volume("sink", n, v), lambda m, n=n: be.set_mute("sink", n, m),
-                    s["default"], lambda n=n: be.set_default("sink", n)))
+                    s["default"], lambda n=n: be.set_default("sink", n),
+                    device_icon_widget(n, s["description"], "sink")))
             clear(self.ins_box)
             for s in audio.get("sources", []):
                 n = s["name"]
                 self.ins_box.append(self._row(
                     short_dev(s["description"]), n, max(0, s["volume_percent"]), s["mute"],
                     lambda v, n=n: be.set_volume("source", n, v), lambda m, n=n: be.set_mute("source", n, m),
-                    s["default"], lambda n=n: be.set_default("source", n)))
+                    s["default"], lambda n=n: be.set_default("source", n),
+                    device_icon_widget(n, s["description"], "source")))
         be.run_async(be.sink_inputs, self._apps)
 
     def _apps(self, inputs, err):
@@ -1215,10 +1496,17 @@ class MixerPage(Gtk.Box):
             vols = [v.get("value", 0) for v in i.get("volume", {}).values()]
             pct = (sum(vols) / len(vols) * 100 / 65536) if vols else 100
             idx = i["index"]
-            title = props.get("application.name", "?")
-            self.apps_box.append(self._row(title, media, pct, i.get("mute", False),
+            node = props.get("node.name", "")
+            title = props.get("application.name") or media or node or "?"
+            sub = media if media != title else node
+            gicon = app_gicon(props.get("application.icon_name"), props.get("pipewire.access.portal.app_id"),
+                              props.get("application.id"), props.get("application.process.binary"),
+                              props.get("application.name"),
+                              node.replace(".", "_").replace("-", "_").split("_")[0])
+            self.apps_box.append(self._row(title, sub, pct, i.get("mute", False),
                                            lambda v, idx=idx: be.set_input_volume(idx, v),
-                                           lambda m, idx=idx: be.set_input_mute(idx, m)))
+                                           lambda m, idx=idx: be.set_input_mute(idx, m),
+                                           lead=app_icon_widget(gicon)))
             shown += 1
         if not shown:
             self.apps_box.append(lbl("Ninguna aplicación está reproduciendo.", ["dim", "small"]))
@@ -1234,24 +1522,30 @@ class RecoverPage(Gtk.Box):
         self.running = False
         box = page_box()
         box.append(page_header("Recuperación", "Diagnóstico funcional y recuperación escalonada (BUG-001: audio "
-                                               "perdido tras suspender)."))
+                                               "perdido tras suspender).",
+                                               "atlas-recover-symbolic"))
         act = panel()
         row = Gtk.Box(spacing=8)
-        self.btn_check = Gtk.Button(label="Comprobar", css_classes=["big-button"])
+        self.btn_check = Gtk.Button(css_classes=["big-button"])
+        self.btn_check.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label="Comprobar"))
         self.btn_check.connect("clicked", lambda *_: self.run(["check"]))
         row.append(self.btn_check)
-        self.btn_rec = Gtk.Button(label="Recuperar", css_classes=["big-button", "suggested-action"])
+        self.btn_rec = Gtk.Button(css_classes=["big-button", "suggested-action"])
+        self.btn_rec.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label="Recuperar"))
         self.btn_rec.connect("clicked", lambda *_: self.run(["recover"]))
         row.append(self.btn_rec)
-        self.btn_force = Gtk.Button(label="Forzar (se oye mal)", css_classes=["big-button"])
+        self.btn_force = Gtk.Button(css_classes=["big-button"])
+        self.btn_force.set_child(Adw.ButtonContent(icon_name="atlas-warn-symbolic", label="Forzar (se oye mal)"))
         self.btn_force.set_tooltip_text("Ejecuta la escalera aunque la sonda diga que todo va bien")
         self.btn_force.connect("clicked", lambda *_: self.run(["recover", "--force"]))
         row.append(self.btn_force)
-        tone = Gtk.Button(label="Tono de prueba", css_classes=["big-button"])
+        tone = Gtk.Button(css_classes=["big-button"])
+        tone.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Tono de prueba"))
         tone.connect("clicked", lambda *_: self.win.test_tone())
         row.append(tone)
         row.append(Gtk.Box(hexpand=True))
-        rep = Gtk.Button(label="Crear informe")
+        rep = Gtk.Button()
+        rep.set_child(Adw.ButtonContent(icon_name="document-save-symbolic", label="Crear informe"))
         rep.connect("clicked", self._report)
         row.append(rep)
         act.append(row)
@@ -1265,7 +1559,7 @@ class RecoverPage(Gtk.Box):
         act.append(sw)
         box.append(act)
 
-        prot = panel("Protección al suspender")
+        prot = panel("Protección al suspender", icon_name="atlas-shield-symbolic")
         self.sw_watch = self._switch(prot, "Daemon de Atlas (audio-profile-watch)",
                                      "Vigila la suspensión y aplica los perfiles automáticos.", self._watch)
         self.sw_quiesce = self._switch(prot, "Cerrar la tarjeta antes de dormir",
@@ -1277,7 +1571,7 @@ class RecoverPage(Gtk.Box):
                                       lambda on: be.conf_set("watch.notify", "yes" if on else "no"))
         box.append(prot)
 
-        hist = panel("Historial de reanudaciones y recuperaciones")
+        hist = panel("Historial de reanudaciones y recuperaciones", icon_name="atlas-latency-symbolic")
         self.hist_sum = lbl("", ["dim"], wrap=True)
         hist.append(self.hist_sum)
         self.hist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1379,7 +1673,7 @@ class RecoverPage(Gtk.Box):
         for it in items[:30]:
             r = Gtk.Box(spacing=10, css_classes=["check-row"])
             ok = it.get("final_ok")
-            r.append(icon("atlas-ok-symbolic" if ok else "dialog-error-symbolic", 16,
+            r.append(icon("atlas-ok-symbolic" if ok else "atlas-fail-symbolic", 16,
                           ["icon-ok" if ok else "icon-fail"]))
             r.append(lbl(it.get("time", "")[:19].replace("T", " "), ["mono", "small"]))
             r.append(pill({"resume": "reanudación", "manual": "manual", "gui": "manual"}.get(it.get("trigger"),
@@ -1411,9 +1705,11 @@ class HardwarePage(Gtk.Box):
         box = page_box()
         hdr = Gtk.Box(spacing=12)
         hdr.append(page_header("Hardware", "Tarjetas detectadas y su ficha en la Hardware DB. La identidad es "
-                                           "estable (PCI/USB + códec), no los números temporales de PipeWire."))
+                                           "estable (PCI/USB + códec), no los números temporales de PipeWire.",
+                                           "atlas-hardware-symbolic"))
         hdr.get_first_child().set_hexpand(True)
-        val = Gtk.Button(label="Validar base de datos", valign=Gtk.Align.CENTER)
+        val = Gtk.Button(valign=Gtk.Align.CENTER)
+        val.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label="Validar base de datos"))
         val.connect("clicked", self._validate)
         hdr.append(val)
         box.append(hdr)
@@ -1433,7 +1729,12 @@ class HardwarePage(Gtk.Box):
             hw = d["hardware"]
             p = panel()
             top = Gtk.Box(spacing=10)
-            top.append(icon("audio-card-symbolic", 24, ["profile-icon"]))
+            caps = d.get("capabilities", {})
+            name = d.get("description") or hw["longname"]
+            kind_icon = ("atlas-dev-webcam" if "webcam" in name.lower() else
+                         "atlas-dev-display" if caps.get("hdmi") and not caps.get("capture") else
+                         "atlas-dev-soundcard")
+            top.append(app_icon_widget(Gio.ThemedIcon.new(kind_icon), size=40))
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
             col.append(lbl(short_dev(d.get("description") or hw["longname"]), ["section-title"],
                            ellipsize=Pango.EllipsizeMode.END))
@@ -1541,18 +1842,24 @@ class DiagPage(Gtk.Box):
     SECTIONS: ClassVar[dict] = {"servicios": "Servicios", "audio": "Audio", "pipewire": "PipeWire",
                                 "hardware": "Hardware",
                 "kernel": "Kernel", "bug-001": "BUG-001 · suspensión", "perfiles": "Perfiles"}
+    SECTION_ICONS: ClassVar[dict] = {"servicios": "atlas-services-symbolic", "audio": "atlas-acoustic-symbolic",
+                                     "pipewire": "atlas-latency-symbolic", "hardware": "atlas-hardware-symbolic",
+                                     "kernel": "emblem-system-symbolic", "bug-001": "atlas-shield-symbolic",
+                                     "perfiles": "atlas-profiles-symbolic", "ecualizador": "atlas-eq-symbolic"}
 
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win = win
         box = page_box()
         hdr = Gtk.Box(spacing=12)
-        hdr.append(page_header("Diagnóstico", "Comprobación completa con el comando exacto para cada arreglo."))
+        hdr.append(page_header("Diagnóstico", "Comprobación completa con el comando exacto para cada arreglo.",
+                                              "atlas-diag-symbolic"))
         hdr.get_first_child().set_hexpand(True)
         self.summary = pill("…")
         self.summary.set_valign(Gtk.Align.CENTER)
         hdr.append(self.summary)
-        again = Gtk.Button(label="Ejecutar de nuevo", valign=Gtk.Align.CENTER)
+        again = Gtk.Button(valign=Gtk.Align.CENTER)
+        again.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label="Ejecutar de nuevo"))
         again.connect("clicked", lambda *_: self.load())
         hdr.append(again)
         box.append(hdr)
@@ -1577,7 +1884,8 @@ class DiagPage(Gtk.Box):
         for c in r["checks"]:
             groups.setdefault(c["section"], []).append(c)
         for sec, checks in groups.items():
-            p = panel(self.SECTIONS.get(sec, sec), spacing=0)
+            p = panel(self.SECTIONS.get(sec, sec), spacing=0,
+                      icon_name=self.SECTION_ICONS.get(sec, "atlas-diag-symbolic"))
             for c in checks:
                 row = Gtk.Box(spacing=12, css_classes=["check-row"])
                 row.append(icon(LEVEL_ICON.get(c["level"], LEVEL_ICON["unknown"]), 18, [f"icon-{c['level']}"]))
@@ -1602,14 +1910,14 @@ class DiagPage(Gtk.Box):
 
 class MainWindow(Adw.ApplicationWindow):
     PAGES = (("home", "Inicio", "go-home-symbolic"),
-             ("profiles", "Perfiles", "view-grid-symbolic"),
-             ("effects", "Efectos", "starred-symbolic"),
+             ("profiles", "Perfiles", "atlas-profiles-symbolic"),
+             ("effects", "Efectos", "atlas-effects-symbolic"),
              ("eq", "Ecualizador", "atlas-eq-symbolic"),
              ("speakers", "Altavoces", "audio-speakers-symbolic"),
-             ("mixer", "Mezclador", "multimedia-volume-control-symbolic"),
-             ("recover", "Recuperación", "view-refresh-symbolic"),
-             ("hardware", "Hardware", "audio-card-symbolic"),
-             ("diag", "Diagnóstico", "dialog-information-symbolic"))
+             ("mixer", "Mezclador", "atlas-mixer-symbolic"),
+             ("recover", "Recuperación", "atlas-recover-symbolic"),
+             ("hardware", "Hardware", "atlas-hardware-symbolic"),
+             ("diag", "Diagnóstico", "atlas-diag-symbolic"))
     GROUPS: ClassVar[dict] = {"home": "AUDIO", "recover": "SISTEMA"}
 
     def __init__(self, app):
@@ -1627,18 +1935,25 @@ class MainWindow(Adw.ApplicationWindow):
         view = Adw.ToolbarView()
         hb = Adw.HeaderBar()
         tbox = Gtk.Box(spacing=10)
-        tbox.append(icon(APP_ID, 22))
-        tbox.append(lbl("Atlas Audio", ["section-title"]))
+        tbox.append(icon(APP_ID, 26))
+        tcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        tcol.append(lbl("Atlas Audio", ["brand"]))
+        tcol.append(lbl("CENTRO DE CONTROL DE AUDIO", ["brand-sub"]))
+        tbox.append(tcol)
         hb.set_title_widget(tbox)
-        self.dev_lbl = lbl("", ["dim"], ellipsize=Pango.EllipsizeMode.END, max_width_chars=48)
-        hb.pack_start(self.dev_lbl)
-        self.health_pill = pill("…", "unknown")
+        dev = Gtk.Box(spacing=6, css_classes=["title-chip"], valign=Gtk.Align.CENTER)
+        dev.append(icon("audio-speakers-symbolic", 14))
+        self.dev_lbl = lbl("", ellipsize=Pango.EllipsizeMode.END, max_width_chars=44)
+        dev.append(self.dev_lbl)
+        self.dev_chip = dev
+        hb.pack_start(dev)
+        self.health_pill = hb_chip(LEVEL_ICON["unknown"], "Comprobando…", "unknown")
         hb.pack_end(self.health_pill)
-        self.prof_pill = pill("", "accent")
+        self.prof_pill = hb_chip("atlas-profiles-symbolic", "", "profile")
+        self.prof_pill.set_tooltip_text("Perfil activo")
         hb.pack_end(self.prof_pill)
-        self.out_pill = Gtk.Box(spacing=6, css_classes=["pill", "accent"], visible=False)
-        self.out_pill.append(icon("audio-headphones-symbolic", 14))
-        self.out_pill.append(lbl("auriculares"))
+        self.out_pill = hb_chip("audio-headphones-symbolic", "Auriculares", "accent")
+        self.out_pill.set_visible(False)
         hb.pack_end(self.out_pill)
         self.mode_sw = ModeSwitch(self.set_mode)
         hb.pack_end(self.mode_sw)
@@ -1742,21 +2057,25 @@ class MainWindow(Adw.ApplicationWindow):
         def done(r, err):
             self._busy = False
             if err:
-                self.health_pill.set_label("sin CLI")
-                self.health_pill.set_css_classes(["pill", "fail"])
+                set_hb_chip(self.health_pill, LEVEL_ICON["fail"], "Sin CLI", "fail")
                 self.statusbar.set_label(str(err))
                 return
             prev = self.status.get("profile")
             self.status = r
             h = r.get("health", {})
             overall = h.get("overall", "unknown")
-            health_text = {"ok": "audio OK", "warn": "con avisos", "fail": "SIN AUDIO"}
-            self.health_pill.set_label(health_text.get(overall, overall))
-            self.health_pill.set_css_classes(["pill", overall])
-            self.prof_pill.set_label(self.profile_name(r.get("profile")))
+            health_text = {"ok": "Audio correcto", "warn": "Con avisos", "fail": "Sin audio",
+                           "unknown": "Sin verificar"}
+            set_hb_chip(self.health_pill, LEVEL_ICON.get(overall, LEVEL_ICON["unknown"]),
+                        health_text.get(overall, overall), overall if overall in LEVELS else "unknown")
+            self.health_pill.set_tooltip_text(h.get("levels", {}).get("hardware", {}).get("detail") or None)
+            set_hb_chip(self.prof_pill, text=self.profile_name(r.get("profile")))
+            cur = next((p for p in self.profiles if p["id"] == r.get("profile")), None)
+            set_hb_chip(self.prof_pill, (cur or {}).get("icon") or "atlas-profiles-symbolic")
             sink = next((s for s in h.get("audio", {}).get("sinks", []) if s.get("default")), None)
             self.default_sink = sink["name"] if sink else None
             self.dev_lbl.set_label(short_dev(sink["description"]) if sink else "")
+            self.dev_chip.set_visible(sink is not None)
             self.banner.set_title("El audio no llega al hardware: " +
                                   h.get("levels", {}).get("hardware", {}).get("detail", "")[:120])
             self.banner.set_revealed(overall == "fail")

@@ -2,6 +2,23 @@
 
 ## Sin publicar
 
+### Interfaz renovada (2026-12-07)
+- Solo la parte gráfica de Atlas Audio; la lógica no cambia.
+- 14 iconos simbólicos propios (servicios, conexión, hardware, acústica, latencia,
+  protección, perfiles, efectos, mezclador, recuperación, diagnóstico y estados) y 7 a
+  color para dispositivos (tarjeta, altavoces, micrófono, webcam, pantalla, auriculares y
+  programa genérico).
+- Inicio: cada nivel de salud con su icono y color de estado; portada que cambia a verde o
+  rojo; tarjetas de reloj, perfil y protección con insignia; perfiles rápidos en chips.
+- Barra de título: selector Automático/Manual con iconos, insignias de perfil y de estado
+  («Audio correcto», «Con avisos», «Sin audio»), dispositivo en un chip y logo reparado
+  (las ondas no se veían).
+- Perfil activo en verde en la tarjeta, la barra de título, Inicio y perfiles rápidos.
+- Mezclador y «Modo de perfiles»: icono real de cada programa (tema o `.desktop`, en
+  caché) y de cada dispositivo; los virtuales usan el de su programa (EasyEffects,
+  Zebamp…).
+- Iconos en la barra lateral, cabeceras, secciones, efectos y botones; capturas al día.
+
 ### Ecualizador según lo que suena (2026-12-06)
 - `audio-profile eq`: Atlas reconoce la familia de lo que suena y carga en EasyEffects el
   preset que le toca (salsa, tropical, urbano, rock, pop, electrónica, retro 8 y 16 bits).

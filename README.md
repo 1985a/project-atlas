@@ -22,8 +22,8 @@ Hardware de referencia: Sound Blaster Z (CA0132) + Logitech X-530 5.1.
 | **Ecualizador** de 10 bandas | **Altavoces**: prueba por canal, graves y audio base |
 | ![Recuperación](docs/capturas/recover.png) | ![Hardware DB](docs/capturas/hardware.png) |
 | **Recuperación** y protección al suspender | **Hardware**: tarjetas reconocidas por identidad estable |
-| ![Diagnóstico](docs/capturas/diag.png) | |
-| **Diagnóstico** con el comando exacto para cada arreglo | |
+| ![Mezclador](docs/capturas/mixer.png) | ![Diagnóstico](docs/capturas/diag.png) |
+| **Mezclador** con el icono de cada programa y dispositivo | **Diagnóstico** con el comando exacto para cada arreglo |
 
 </details>
 

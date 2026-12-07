@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="t" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="62">
+      <stop offset="0" stop-color="#2a313b"/><stop offset="1" stop-color="#161a20"/>
+    </linearGradient>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="16">
+      <stop offset="0" stop-color="#c7d2fe"/><stop offset="1" stop-color="#6aa8ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#t)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#6aa8ff" stroke-opacity=".35" stroke-width="1.5"/>
+  <g transform="translate(13 13) scale(2.375)" fill="url(#g)">
+    <path fill-rule="evenodd" d="M2.1 1.5 H13.9 A1.6 1.6 0 0 1 15.5 3.1 V9.9 A1.6 1.6 0 0 1 13.9 11.5 H2.1 A1.6 1.6 0 0 1 0.5 9.9 V3.1 A1.6 1.6 0 0 1 2.1 1.5 Z M2.6 3 H13.4 A0.6 0.6 0 0 1 14 3.6 V9.4 A0.6 0.6 0 0 1 13.4 10 H2.6 A0.6 0.6 0 0 1 2 9.4 V3.6 A0.6 0.6 0 0 1 2.6 3 Z"/><path d="M5.3 14 H10.7 A0.8 0.8 0 0 1 11.5 14.8 V14.8 A0.8 0.8 0 0 1 10.7 15.6 H5.3 A0.8 0.8 0 0 1 4.5 14.8 V14.8 A0.8 0.8 0 0 1 5.3 14 Z"/><path d="M7.2 11.5 L7.2 14.4 L8.8 14.4 L8.8 11.5 Z"/><path d="M7.2 11.5 a0.8 0.8 0 1 0 1.6 0 a0.8 0.8 0 1 0 -1.6 0 Z"/><path d="M7.2 14.4 a0.8 0.8 0 1 0 1.6 0 a0.8 0.8 0 1 0 -1.6 0 Z"/>
+  </g>
+</svg>
