@@ -71,15 +71,27 @@ static void test_lookup(void)
 static void test_neutral(void)
 {
     /* el perfil manda si trae preset */
-    TEST_ASSERT_EQ_STR("Gaming_5.1", atlas_eq_neutral_preset(fams, nfams, "Atlas_Salsa", "Musica", "Gaming_5.1"));
+    TEST_ASSERT_EQ_STR("Gaming_5.1",
+                       atlas_eq_neutral_preset(fams, nfams, "Atlas_Salsa", "Musica", "Musica", "Gaming_5.1"));
     /* lo que puso Atlas se deshace: vuelta al base */
-    TEST_ASSERT_EQ_STR("Musica", atlas_eq_neutral_preset(fams, nfams, "Atlas_Salsa", "Musica", ""));
-    TEST_ASSERT_EQ_STR("Musica", atlas_eq_neutral_preset(fams, nfams, "Atlas_Retro", "Musica", NULL));
+    TEST_ASSERT_EQ_STR("Musica", atlas_eq_neutral_preset(fams, nfams, "Atlas_Salsa", "Musica", "Musica", ""));
+    TEST_ASSERT_EQ_STR("Musica", atlas_eq_neutral_preset(fams, nfams, "Atlas_Retro", "Musica", "Musica", NULL));
     /* lo elegido a mano, el propio base o nada cargado: no se toca */
-    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "Navegacion", "Musica", ""));
-    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "Musica", "Musica", ""));
-    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "", "Musica", ""));
-    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, NULL, "Musica", NULL));
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "Navegacion", "Musica", "Musica", ""));
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "Musica", "Musica", "Musica", ""));
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "", "Musica", "Musica", ""));
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, NULL, "Musica", "Musica", NULL));
+
+    /* con corrección de sala o auriculares, la base que toca es la corregida */
+    TEST_ASSERT_EQ_STR(ATLAS_EQ_CORRECTED,
+                       atlas_eq_neutral_preset(fams, nfams, "Atlas_Salsa", "Musica", ATLAS_EQ_CORRECTED, ""));
+    TEST_ASSERT_EQ_STR(ATLAS_EQ_CORRECTED,
+                       atlas_eq_neutral_preset(fams, nfams, "Musica", "Musica", ATLAS_EQ_CORRECTED, ""));
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, ATLAS_EQ_CORRECTED, "Musica", ATLAS_EQ_CORRECTED, ""));
+    /* se quitó la corrección: de la base corregida a la de siempre */
+    TEST_ASSERT_EQ_STR("Musica", atlas_eq_neutral_preset(fams, nfams, ATLAS_EQ_CORRECTED, "Musica", "Musica", ""));
+    /* lo elegido a mano sigue sin tocarse */
+    TEST_ASSERT_NULL(atlas_eq_neutral_preset(fams, nfams, "Navegacion", "Musica", ATLAS_EQ_CORRECTED, ""));
 }
 
 static void test_curve(void)
@@ -138,7 +150,7 @@ static void test_build(void)
     JsonObject *root, *eq, *left, *right;
 
     /* salsa: banda de 60 Hz = 2 + curva(60); 1 kHz: interpolada; 10 kHz = 3 + 1 */
-    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[0], &out, &comp), 0);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[0], NULL, &out, &comp), 0);
     TEST_ASSERT_NOT_NULL(out);
     p = json_parser_new();
     TEST_ASSERT(json_parser_load_from_data(p, out, -1, NULL));
@@ -161,7 +173,7 @@ static void test_build(void)
     free(out);
 
     /* retro (flat): ecualizador plano y la salida compensa lo que quitamos */
-    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[1], &out, &comp), 0);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[1], NULL, &out, &comp), 0);
     p = json_parser_new();
     TEST_ASSERT(json_parser_load_from_data(p, out, -1, NULL));
     root = json_object_get_object_member(json_node_get_object(json_parser_get_root(p)), "output");
@@ -175,10 +187,125 @@ static void test_build(void)
 
     /* base sin ecualizador o JSON roto: error, nada a medias */
     out = (char *)"x";
-    TEST_ASSERT_EQ(atlas_eq_build_preset("{\"output\":{\"plugins_order\":[\"limiter#0\"]}}", &fams[0], &out, &comp), -1);
+    TEST_ASSERT_EQ(atlas_eq_build_preset("{\"output\":{\"plugins_order\":[\"limiter#0\"]}}", &fams[0], NULL, &out, &comp), -1);
     TEST_ASSERT_NULL(out);
-    TEST_ASSERT_EQ(atlas_eq_build_preset("no es json", &fams[0], &out, &comp), -1);
-    TEST_ASSERT_EQ(atlas_eq_build_preset(NULL, &fams[0], &out, &comp), -1);
+    TEST_ASSERT_EQ(atlas_eq_build_preset("no es json", &fams[0], NULL, &out, &comp), -1);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(NULL, &fams[0], NULL, &out, &comp), -1);
+}
+
+/* Ganancia de la banda i del canal izquierdo de un preset generado. */
+static double band_gain(const char *json, int band, double *balance)
+{
+    JsonParser *p = json_parser_new();
+    JsonObject *eq;
+    char key[16];
+    double g = -99.0;
+
+    if (json_parser_load_from_data(p, json, -1, NULL)) {
+        eq = json_object_get_object_member(
+            json_object_get_object_member(json_node_get_object(json_parser_get_root(p)), "output"), "equalizer#0");
+        snprintf(key, sizeof(key), "band%d", band);
+        g = member_d(json_object_get_object_member(json_object_get_object_member(eq, "left"), key), "gain");
+        if (balance)
+            *balance = json_object_has_member(eq, "balance") ? member_d(eq, "balance") : 0.0;
+    }
+    g_object_unref(p);
+    return g;
+}
+
+/* Diferencia de respuesta (dB) en f entre dos presets generados (canal izquierdo). */
+static double response_delta(const char *a_json, const char *b_json, double f)
+{
+    const char *docs[2] = { a_json, b_json };
+    double r[2] = { 0.0, 0.0 };
+    int d, i;
+
+    for (d = 0; d < 2; d++) {
+        JsonParser *p = json_parser_new();
+        if (json_parser_load_from_data(p, docs[d], -1, NULL)) {
+            JsonObject *eq = json_object_get_object_member(
+                json_object_get_object_member(json_node_get_object(json_parser_get_root(p)), "output"), "equalizer#0");
+            JsonObject *left = json_object_get_object_member(eq, "left");
+            int bands = (int)member_d(eq, "num-bands");
+            for (i = 0; i < bands; i++) {
+                char key[16];
+                JsonObject *b;
+                snprintf(key, sizeof(key), "band%d", i);
+                b = json_object_get_object_member(left, key);
+                if (member_d(b, "gain") != 0.0)
+                    r[d] += atlas_eq_peaking_db(member_d(b, "frequency"), member_d(b, "gain"), member_d(b, "q"), f);
+            }
+        }
+        g_object_unref(p);
+    }
+    return r[1] - r[0];
+}
+
+static void test_build_corrected(void)
+{
+    AtlasTuneCorrection c;
+    AtlasEqFamily zero;
+    char *base = atlas_read_file("presets/easyeffects/Atlas_Base.json", 1 << 22), *plain = NULL, *out = NULL;
+    double comp = 0.0, bal = 0.0, worst = 0.0;
+    int i;
+
+    TEST_ASSERT_NOT_NULL(base);
+    if (!base)
+        return;
+    memset(&zero, 0, sizeof(zero));
+    memset(&c, 0, sizeof(c));
+    TEST_ASSERT_EQ(atlas_eq_build_preset(base, &zero, NULL, &plain, &comp), 0);
+
+    /* sala: la respuesta final es la pedida (las bandas se solapan: se ajustan
+     * entre todas), también entre bandas; lejos del corte no cambia nada */
+    TEST_ASSERT_EQ(atlas_tune_room_parse("63:-4 100:-3", &c), 0);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(base, &zero, &c, &out, &comp), 0);
+    for (i = 0; i < 200; i++) {
+        double f = 25.0 * pow(400.0, i / 199.0);
+        double e = fabs(response_delta(plain, out, f) - atlas_tune_at(&c, f));
+        if (e > worst)
+            worst = e;
+    }
+    TEST_ASSERT(worst < 1.0);
+    TEST_ASSERT(fabs(response_delta(plain, out, 63.0) - atlas_tune_at(&c, 63.0)) < 0.5);
+    TEST_ASSERT(fabs(response_delta(plain, out, 1000.0)) < 0.05);
+    TEST_ASSERT(comp >= 0.0);   /* se quitan graves: la salida sube (poco: el oído pesa poco los graves) */
+    free(out);
+
+    /* auriculares: +1 dB en todo el rango que cubren las bandas */
+    memset(&c, 0, sizeof(c));
+    c.npoints = 2;
+    c.hz[0] = 20.0;
+    c.hz[1] = 20000.0;
+    c.db[0] = c.db[1] = 1.0;
+    TEST_ASSERT_EQ(atlas_eq_build_preset(base, &zero, &c, &out, &comp), 0);
+    TEST_ASSERT(fabs(response_delta(plain, out, 100.0) - 1.0) < 0.3);
+    TEST_ASSERT(fabs(response_delta(plain, out, 1000.0) - 1.0) < 0.3);
+    TEST_ASSERT(fabs(response_delta(plain, out, 5000.0) - 1.0) < 0.3);
+    TEST_ASSERT(comp < 0.0);   /* sube todo: se compensa bajando la salida */
+    free(out);
+
+    /* plano (retro) también lleva la corrección: la sala no depende del juego */
+    memset(&c, 0, sizeof(c));
+    atlas_tune_room_parse("63:-4", &c);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[1], &c, &out, &comp), 0);
+    TEST_ASSERT(band_gain(out, 0, NULL) < -1.0);
+    TEST_ASSERT(fabs(band_gain(out, 2, NULL)) < 0.05);
+    free(out);
+
+    /* el balance se suma al del ecualizador; sin balance no se toca */
+    c.balance = -12.5;
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &zero, &c, &out, &comp), 0);
+    band_gain(out, 0, &bal);
+    TEST_ASSERT(NEAR(bal, -12.5, 1e-9));
+    free(out);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[0], NULL, &out, &comp), 0);
+    band_gain(out, 0, &bal);
+    TEST_ASSERT(NEAR(bal, 0.0, 1e-9));
+    free(out);
+
+    free(plain);
+    free(base);
 }
 
 static void test_clamp(void)
@@ -193,7 +320,7 @@ static void test_clamp(void)
     TEST_ASSERT_EQ_INT(1, atlas_eq_families_parse("x Atlas_X relative 20:+20 20000:+20\n", big, 2, 0));
     /* más de ±24 en el archivo: línea rechazada */
     TEST_ASSERT_EQ_INT(0, atlas_eq_families_parse("x Atlas_X relative 20:+30\n", big, 2, 0));
-    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &big[0], &out, &comp), 0);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &big[0], NULL, &out, &comp), 0);
     p = json_parser_new();
     TEST_ASSERT(json_parser_load_from_data(p, out, -1, NULL));
     left = json_object_get_object_member(
@@ -228,7 +355,7 @@ static void test_factory(void)
     for (i = 0; txt && i < n; i++) {
         char *out = NULL;
         double comp;
-        TEST_ASSERT_EQ(atlas_eq_build_preset(txt, &f[i], &out, &comp), 0);
+        TEST_ASSERT_EQ(atlas_eq_build_preset(txt, &f[i], NULL, &out, &comp), 0);
         free(out);
     }
     free(txt);
@@ -242,6 +369,7 @@ int main(void)
     test_curve();
     test_level();
     test_build();
+    test_build_corrected();
     test_clamp();
     test_factory();
     return test_summary();

@@ -69,16 +69,24 @@ Flujo ante "no se oye": `status` → `recover` → `test-tone`.
 
 | Perfil | Uso | Latencia | DSP |
 |---|---|---|---|
-| `fps` | shooters | 2.7 ms | pasos 2–4 kHz, graves contenidos, Smart Volume |
-| `racing` | carreras | 5.3 ms | X-Bass fuerte, 31–125 Hz arriba |
+| `fps` | shooters | 2.7 ms | pasos 2–4 kHz, graves contenidos |
+| `racing` | carreras | 5.3 ms | 62–125 Hz arriba (con auriculares, X-Bass fuerte) |
 | `adventure` | aventura / RPG | 5.3 ms | cinemático, Dialog Plus |
 | `gaming` | juegos en general | 5.3 ms | equilibrado |
 | `retro` | RetroArch / emuladores | 5.3 ms a 48 kHz | Surround (estéreo → 5.1), Crystalizer |
-| `video` | YouTube / Twitch | auto | Dialog Plus, Smart Volume, Surround |
+| `video` | YouTube / Twitch | auto | Dialog Plus, Surround |
 | `cinema` | películas 5.1 | 10.7 ms | mezcla nativa + diálogo |
-| `music` | música | 10.7 ms, rate nativo | sin compresión, loudness suave |
-| `browsing` | navegar | 21 ms | voces claras, volumen parejo |
+| `music` | música | 10.7 ms, rate nativo | loudness suave |
+| `browsing` | navegar | 21 ms | voces claras |
 | `voice` · `streaming` · `night` · `reference` | llamadas · OBS · noche · sin efectos | | |
+
+Los efectos de la tarjeta de cada perfil están pensados para Sound Blaster Z + Logitech X-530
+en 5.1 (`hardware/ca0132/dsp/`). Con altavoces, los graves de los satélites van al
+subwoofer por debajo de 120 Hz; X-Bass solo actúa con auriculares (el driver lo apaga en
+5.1). **Smart Volume no es de ningún perfil**: va con tu volumen (`volumes.conf`), así que
+lo que elijas se mantiene con todos los perfiles y los presets no cuentan con él.
+Lo que cambies a mano se guarda encima del perfil (`tweaks.conf`; `audio-profile dsp reset`
+vuelve a los ajustes de fábrica).
 
 ```bash
 audio-profile list | show <p> | apply <p> | reset
@@ -157,6 +165,43 @@ audio-profile eq online on|off     # buscar artistas desconocidos en internet
 - Tus curvas en `~/.config/audio-profile/eq-families.conf` (formato en
   `presets/eq/families.conf`).
 
+```bash
+audio-profile eq compare on|off    # oír tu base al mismo volumen (y volver)
+```
+
+En la GUI (página Ecualizador) es un botón: mientras lo mantienes pulsado suena tu base, y al
+soltarlo vuelve el preset. Como el volumen ya está igualado, la comparación es justa: el
+preset no gana solo por sonar más fuerte.
+
+### Corrección de sala y de auriculares
+
+Atlas suma una corrección a todos los presets que genera y a una copia de tu base
+(`Atlas_Corregido`, que ocupa su lugar mientras haya corrección). Solo vale la del modo de
+salida actual: al pasar de altavoces a auriculares, los presets se rehacen con la otra.
+
+```bash
+audio-profile eq room 63:-4 100:-3            # altavoces: bajar las notas graves que retumban
+audio-profile eq room off
+audio-profile eq balance -5                   # altavoces: centrar la imagen (-50..50; 0 = centro)
+audio-profile eq headphones search hd600      # auriculares: buscar el modelo en AutoEq
+audio-profile eq headphones set "Sennheiser HD 600"
+audio-profile eq headphones off
+```
+
+- **Sala** (GUI: Altavoces → Prueba de sala): toca 7 notas graves (40–160 Hz), marcas las
+  que retumban y Atlas les baja el volumen solo a ellas. Todo de oído, sin micrófono. El
+  ecualizador de EasyEffects tiene bandas que se solapan, así que Atlas ajusta todas a la
+  vez para que la respuesta final sea la pedida.
+- **Centrado**: suena izquierda, centro, derecha y centro; si el centro no queda delante
+  de ti, mueve el balance.
+- **Auriculares**: mediciones de laboratorio publicadas en
+  [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings...),
+  hacia la curva Harman. Si hay varias del mismo modelo se promedian (hasta 4). Solo se
+  envía a GitHub el nombre del archivo que se descarga; el índice se guarda una semana.
+- `audio-profile doctor` avisa si los graves se refuerzan dos veces (X-Bass de la tarjeta y
+  Bass Loudness o Bass Enhancer de EasyEffects a la vez) y si EasyEffects está abierto pero
+  no responde (el audio pasa, pero no cambia de preset).
+
 ### Auriculares
 
 ```bash
@@ -207,7 +252,8 @@ datos de pacman, extrae solo los plugins y declara `LV2_PATH`, `LADSPA_PATH`, et
 
 | Ruta | Contenido |
 |---|---|
-| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`) |
+| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`) |
+| `~/.config/audio-profile/headphones-eq.txt` | curva de corrección de tus auriculares (AutoEq) |
 | `~/.config/audio-profile/{profiles,hardware,presets,snapshots}` | datos del usuario |
 | `~/.local/state/audio-profile/` | historial, informes, copias ALSA, estado |
 

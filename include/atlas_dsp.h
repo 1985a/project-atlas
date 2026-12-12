@@ -44,6 +44,9 @@ int ppm_dsp_apply(const char *preset);
 int atlas_dsp_apply_exact(const char *preset);
 int atlas_dsp_store_value(const char *path, const char *name, const char *value);
 const char *atlas_effects_preset(const char *profile_preset, const char *hw_id);
+/* Capa con tus cambios sobre el perfil ("tweaks" o "tweaks.hp"); NULL con «Mi sonido». */
+const char *atlas_dsp_tweaks_layer(const char *hw_id);
+#define ATLAS_DSP_MAX_LAYERS 6
 /* Archivos de capa de un preset en orden; devuelve cuántos existen. */
 int atlas_dsp_layer_files(const char *preset, const char *hw_id, const char *hw_dir,
                           char files[][PATH_MAX], int max, int *missing_preset);

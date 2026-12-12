@@ -19,7 +19,7 @@ make run-gui         # la GUI contra el binario del repositorio
 ## Comprobar antes de un commit
 
 ```bash
-make test        # 12 suites de pruebas en C, aisladas de tu configuración real
+make test        # 17 suites de pruebas en C, aisladas de tu configuración real
 make test-asan   # las mismas, con AddressSanitizer/UBSan/LeakSanitizer
 make lint        # gcc -fanalyzer + ruff (Python) + shellcheck (shell)
 ```

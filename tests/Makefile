@@ -24,7 +24,7 @@ PROFILE_APPLY=../src/profile_apply.c
 CORE=$(filter-out ../src/main.c,$(addprefix ../,$(shell $(MAKE) -s -C .. print-src)))
 
 TESTS = test_vector test_string test_runtime test_backend test_profile test_profile_apply \
-        test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying
+        test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying test_tune
 
 all: $(TESTS)
 
@@ -46,7 +46,7 @@ test_profile:
 test_profile_apply:
 	$(CC) $(CFLAGS) test_profile_apply.c $(PROFILE_APPLY) -o test_profile_apply
 
-test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying:
+test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying test_tune:
 	$(CC) $(CFLAGS) $@.c $(CORE) -o $@ $(PKG_LIBS)
 
 clean:

@@ -5,6 +5,7 @@
 
 #include "atlas.h"
 #include "atlas_auto.h"
+#include "atlas_dsp.h"
 #include "atlas_eq.h"
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
@@ -141,6 +142,90 @@ static void check_eq(void)
         snprintf(c->fix, sizeof(c->fix), "sudo pacman -S easyeffects && audio-profile eq install");
     else if (ee == ATLAS_EE_CLOSED)
         snprintf(c->fix, sizeof(c->fix), "easyeffects --service-mode -w &");
+    else if (ee == ATLAS_EE_STUCK)
+        snprintf(c->fix, sizeof(c->fix), "pkill -KILL -x easyeffects; sleep 1; easyeffects --service-mode -w &");
+}
+
+/* Graves reforzados dos veces: X-Bass en el DSP de la tarjeta y un refuerzo
+ * de graves en tu preset de EasyEffects. Suman, y el grave pierde definición. */
+/* Valor de un control de la tarjeta; los enum, por su nombre ("Speakers", "5.1"). */
+static const char *ctl_value(const AtlasDspState *st, const char *name)
+{
+    int i, k;
+
+    for (i = 0; i < st->n; i++) {
+        const AtlasDspControl *c = &st->c[i];
+        if (strcmp(c->name, name))
+            continue;
+        if (!strcmp(c->type, "ENUMERATED")) {
+            k = atoi(c->values);
+            return k >= 0 && k < c->nitems ? c->items[k] : NULL;
+        }
+        return c->values;
+    }
+    return NULL;
+}
+
+/* Graves: subwoofer bien alimentado con altavoces y sin refuerzo doble. */
+static void check_bass(void)
+{
+    AtlasDspState *st;
+    char hw_id[64], hw_dir[PATH_MAX], cards[16], what[200], *out = NULL, *preset;
+    const char *xbass, *outsel, *cfg, *xo, *xbx;
+    int card;
+    Check *c;
+
+    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0)
+        return;
+    st = calloc(1, sizeof(*st));
+    snprintf(cards, sizeof(cards), "%d", card);
+    if (!st || atlas_runl(&out, 5000, "amixer", "-c", cards, "contents", NULL) != 0) {
+        free(out);
+        free(st);
+        return;
+    }
+    atlas_dsp_parse_contents(out, st);
+    xbass = ctl_value(st, "FX: X-Bass Playback Switch");
+    outsel = ctl_value(st, "Output Select");
+    cfg = ctl_value(st, "Surround Channel Config");
+    xo = ctl_value(st, "Bass Redirection Crossover");
+    xbx = ctl_value(st, "FX: X-Bass Crossover Playback Volume");
+
+    if (outsel && cfg && xo) {
+        if (atlas_tune_bass_management(outsel, cfg, ctl_value(st, "Full-Range Front Speakers"),
+                                       ctl_value(st, "Bass Redirection"), atol(xo), xbx ? atol(xbx) : atol(xo),
+                                       what, sizeof(what))) {
+            c = add("perfiles", ATLAS_WARN, "Graves al subwoofer");
+            snprintf(c->detail, sizeof(c->detail), "%s. Lo que no lleva canal LFE (la música estéreo) solo "
+                     "llega al subwoofer si la tarjeta le redirige los graves de los satélites.", what);
+            snprintf(c->fix, sizeof(c->fix), "audio-profile dsp apply x530-graves-al-sub && audio-profile base save");
+        } else if (!strcmp(outsel, "Speakers") && strcmp(cfg, "2.0") && strcmp(cfg, "4.0")) {
+            c = add("perfiles", ATLAS_OK, "Graves al subwoofer");
+            snprintf(c->detail, sizeof(c->detail), "satélites como no full-range, redirección a %d Hz",
+                     atlas_tune_xover_hz(atol(xo)));
+        }
+    }
+
+    if (atlas_conf_bool("eq.enabled") && xbass) {
+        int eff = atlas_tune_xbass_effective(xbass, outsel, cfg);
+        preset = atlas_eq_read_preset(atlas_conf_get("eq.base_preset"));
+        if (atlas_tune_bass_stacked(eff ? "on" : "off", preset, what, sizeof(what))) {
+            c = add("perfiles", ATLAS_WARN, "Graves reforzados dos veces");
+            snprintf(c->detail, sizeof(c->detail), "X-Bass (tarjeta) y %s (preset %s de EasyEffects) suben los "
+                     "graves a la vez: se suman y el grave pierde definición. Deja solo uno.",
+                     what, atlas_conf_get("eq.base_preset"));
+            snprintf(c->fix, sizeof(c->fix), "audio-profile dsp set \"FX: X-Bass Playback Switch\" off");
+        } else {
+            c = add("perfiles", ATLAS_OK, "Refuerzo de graves");
+            snprintf(c->detail, sizeof(c->detail), "%s", eff ? "solo X-Bass de la tarjeta (EasyEffects no los refuerza)"
+                     : !strncmp(xbass, "on", 2) ? "X-Bass no actúa con altavoces 5.1 (el driver lo apaga): "
+                                                  "un solo refuerzo"
+                                                : "X-Bass apagado: un solo refuerzo");
+        }
+        free(preset);
+    }
+    free(out);
+    free(st);
 }
 
 static void check_history(void)
@@ -355,6 +440,7 @@ int atlas_cmd_doctor(void)
     check_kernel();
     check_watch();
     check_eq();
+    check_bass();
     check_history();
 
     atlas_auto_state_load(&as);

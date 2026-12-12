@@ -30,13 +30,15 @@
   "speakers": {
     "model": "Logitech X-530",
     "layout": "5.1",
-    "satellites": "5 satélites de rango limitado (no reproducen graves profundos)",
-    "subwoofer": "subwoofer activo alimentado solo por el canal LFE",
+    "satellites": "5 satélites con altavoces de 2\" (no reproducen graves profundos)",
+    "subwoofer": "subwoofer activo de 5,25\" (40 Hz) alimentado solo por el canal LFE",
     "recommended_crossover_hz": 120,
+    "recommended_crossover_value": 11,
+    "driver_notes": "En 5.1 con altavoces el driver apaga X-Bass; los graves al subwoofer salen de Bass Redirection con los satélites como no full-range.",
     "notes": "Con Bass Redirection activo y los satélites como no full-range, la tarjeta envía al subwoofer los graves de todos los canales."
   },
   "dsp_controls": {
-    "crossover_scale": "valor x 10 Hz (tabla float_xbass_xover_lookup del driver: 1=10 Hz ... 100=1000 Hz)",
+    "crossover_scale": "valor v = (v+1) x 10 Hz (tabla float_xbass_xover_lookup del driver: 1=20 Hz, 11=120 Hz ... 99=1000 Hz); la redirección reutiliza el crossover de X-Bass al cambiar de salida",
     "eq_bands_hz": [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
     "eq_zero_db": 24,
     "eq_range_db": [-24, 24]

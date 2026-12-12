@@ -73,7 +73,8 @@ static void usage(void)
     puts("  dsp [get]                 controles actuales");
     puts("  dsp presets               presets de la tarjeta");
     puts("  dsp apply <preset>        aplicar preset");
-    puts("  dsp set \"<control>\" <v>   cambiar un control");
+    puts("  dsp set \"<control>\" <v>   cambiar un control (se guarda como cambio tuyo)");
+    puts("  dsp reset                 volver a los ajustes de fábrica del perfil");
     puts("  dsp save <nombre>         guardar efectos actuales como preset");
     puts("  alsa-save <nombre> [--card ID] [--force]");
     puts("");

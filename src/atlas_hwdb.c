@@ -13,6 +13,24 @@
 #include "atlas_audio.h"
 #include "atlas_hwdb.h"
 
+void atlas_hwdb_display_name(const char *db_name, const char *codec, const char *description, char *out, size_t n)
+{
+    const char *open_b = description ? strchr(description, '[') : NULL;
+    const char *close_b = open_b ? strchr(open_b, ']') : NULL;
+    const char *slash = open_b ? memchr(open_b, '/', close_b ? (size_t)(close_b - open_b) : 0) : NULL;
+
+    if (!n)
+        return;
+    if (db_name && *db_name)
+        snprintf(out, n, "%s", db_name);
+    else if (slash && codec && *codec)
+        /* "CA0132 Sound Core3D [Recon3D / Z-Series / AE-5 Plus]": el nombre PCI vale
+         * para varios modelos; el driver sabe cuál es (lo distingue por el subsistema) */
+        snprintf(out, n, "%s", codec);
+    else
+        snprintf(out, n, "%s", description ? description : "");
+}
+
 const char *atlas_match_name(AtlasMatchResult r)
 {
     switch (r) {
@@ -799,12 +817,16 @@ int atlas_cmd_devices(void)
         const AtlasHwEntry *e, *e2;
         AtlasMatchResult r = atlas_hwdb_match(db, d, &e, &e2);
         const AtlasCard *c = atlas_audio_card_by_alsa(a, d->alsa_card);
+        char display[160];
 
+        atlas_hwdb_display_name(r == ATLAS_MATCH_UNIQUE && e ? e->name : "", d->codec,
+                                c ? c->description : d->longname, display, sizeof(display));
         if (b) {
             json_builder_begin_object(b);
             json_builder_set_member_name(b, "hardware");
             atlas_hw_device_json(b, d);
             atlas_json_kv_str(b, "description", c ? c->description : d->longname);
+            atlas_json_kv_str(b, "display_name", display);
             atlas_json_kv_str(b, "pipewire_card", c ? c->name : "");
             atlas_json_kv_str(b, "active_profile", c ? c->active_profile : "");
             atlas_json_kv_str(b, "match", atlas_match_name(r));
@@ -816,7 +838,9 @@ int atlas_cmd_devices(void)
             continue;
         }
 
-        printf("\n[%d] %s\n", d->alsa_card, c ? c->description : d->longname);
+        printf("\n[%d] %s\n", d->alsa_card, display);
+        if (strcmp(display, c ? c->description : d->longname))
+            printf("    Nombre PCI : %s\n", c ? c->description : d->longname);
         printf("    Identidad  : %s%s%s\n", d->stable_key, d->codec[0] ? " · códec " : "", d->codec);
         printf("    Driver     : %s · bus %s\n", d->driver[0] ? d->driver : "?", d->bus[0] ? d->bus : "?");
         if (c)

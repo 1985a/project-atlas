@@ -198,6 +198,11 @@ def dsp_apply(preset):
     return run("dsp", "apply", preset, json_out=False)
 
 
+def dsp_reset():
+    """Borra tus cambios sobre el perfil: vuelven los ajustes de fábrica."""
+    return run("dsp", "reset", json_out=False)
+
+
 def dsp_save(name):
     return run("dsp", "save", name, json_out=False)
 
@@ -315,6 +320,119 @@ def channel_tone(sink: str | None, channel: int, seconds=1.0, rate=48000):
             subprocess.run(cmd, input=bytes(buf), timeout=seconds + 6, check=False)
 
     threading.Thread(target=work, daemon=True).start()
+
+
+# --- prueba de sala --------------------------------------------------------
+
+ROOM_TONES = (40, 50, 63, 80, 100, 125, 160)   # notas graves donde suelen estar los modos de sala
+EE_SINK = "easyeffects_sink"
+
+
+def _sinks() -> set[str]:
+    p = _pactl("list", "short", "sinks")
+    return {line.split("\t")[1] for line in p.stdout.splitlines() if "\t" in line}
+
+
+def tone_target(default_sink: str | None) -> str | None:
+    """Por EasyEffects si está: se oye como la música, con la corrección que ya tengas."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if EE_SINK in _sinks():
+            return EE_SINK
+    return default_sink
+
+
+def _play_stereo(target: str | None, frames: bytes, seconds: float, rate: int, name: str):
+    cmd = ["pw-cat", "--playback", "--raw", "--rate", str(rate), "--channels", "2",
+           "--channel-map", "FL,FR", "--format", "s16", "-P", f'{{ media.name="{name}" }}']
+    if target:
+        cmd += ["--target", target]
+    cmd.append("-")
+    # la prueba es opcional: si pw-cat falla, no hay nada que avisar
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(cmd, input=frames, timeout=seconds + 6, check=False)
+
+
+def room_tone(default_sink: str | None, freq: float, seconds=2.5, rate=48000):
+    """Una nota grave igual en los dos lados, con entrada y salida suaves (sin golpe)."""
+    def work():
+        n = int(seconds * rate)
+        fade = rate // 10
+        buf = bytearray()
+        for i in range(n):
+            env = min(1.0, i / fade, (n - i) / fade)
+            v = int(math.sin(2 * math.pi * freq * i / rate) * 0.2 * env * 32767)
+            buf += struct.pack("<2h", v, v)
+        buf += bytes(4 * rate // 4)
+        _play_stereo(tone_target(default_sink), bytes(buf), seconds, rate, "Atlas prueba de sala")
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+# izquierda, centro, derecha, centro: el centro debe oírse justo delante
+CENTER_STEPS = ((1.0, 0.0, 1.2), (1.0, 1.0, 2.0), (0.0, 1.0, 1.2), (1.0, 1.0, 2.0))
+
+
+def center_test(default_sink: str | None, on_step=None, rate=48000):
+    """Ruido rosa por pasos (izquierda, centro, derecha, centro). on_step(i) se llama al empezar cada paso."""
+    from gi.repository import GLib
+
+    def work():
+        import random
+        rnd = random.Random(1)
+        b0 = b1 = b2 = 0.0
+        buf = bytearray()
+        starts = []
+        for left, right, secs in CENTER_STEPS:
+            starts.append(len(buf) // 4 / rate)
+            n = int(secs * rate)
+            fade = rate // 20
+            for i in range(n):
+                w = rnd.uniform(-1.0, 1.0)
+                # ruido rosa (filtro de Paul Kellet, versión ligera)
+                b0 = 0.99765 * b0 + w * 0.0990460
+                b1 = 0.96300 * b1 + w * 0.2965164
+                b2 = 0.57000 * b2 + w * 1.0526913
+                pink = (b0 + b1 + b2 + w * 0.1848) * 0.05
+                env = min(1.0, i / fade, (n - i) / fade)
+                v = max(-1.0, min(1.0, pink * env)) * 32767
+                buf += struct.pack("<2h", int(v * left), int(v * right))
+        if on_step:
+            for i, t in enumerate(starts):
+                GLib.timeout_add(int(t * 1000) + 150, lambda i=i: (on_step(i), False)[1])
+            GLib.timeout_add(int(len(buf) / 4 / rate * 1000) + 300, lambda: (on_step(-1), False)[1])
+        _play_stereo(tone_target(default_sink), bytes(buf), len(buf) / 4 / rate, rate, "Atlas prueba de centrado")
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+# --- ecualizador de EasyEffects: corrección y comparación ------------------
+
+def eq_status():
+    return run("eq", "status", timeout=15)
+
+
+def eq_room(points: list[str]):
+    return run("eq", "room", *(points or ["off"]), json_out=False, timeout=60)
+
+
+def eq_balance(value: float):
+    return run("eq", "balance", f"{value:g}", json_out=False, timeout=60)
+
+
+def hp_search(query: str):
+    return run("eq", "headphones", "search", query, timeout=90)
+
+
+def hp_set(name: str):
+    return run("eq", "headphones", "set", name, json_out=False, timeout=180)
+
+
+def hp_off():
+    return run("eq", "headphones", "off", json_out=False, timeout=60)
+
+
+def eq_compare(on: bool):
+    return run("eq", "compare", "on" if on else "off", json_out=False, timeout=15)
 
 
 # --- servicio y configuración --------------------------------------------

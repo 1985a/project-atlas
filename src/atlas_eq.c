@@ -9,6 +9,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -17,6 +18,7 @@
 #include "atlas_eq.h"
 #include "atlas_mpd.h"
 #include "atlas_nowplaying.h"
+#include "atlas_tune.h"
 #include "profile.h"
 
 #define EQ_SAMPLE_RATE      48000.0   /* EasyEffects trabaja a 48 kHz */
@@ -26,6 +28,10 @@
 #define EQ_PRESET_MAX_BYTES (4 * 1024 * 1024)
 #define EQ_FACTORY_BASE     "Atlas_Base"   /* presets/easyeffects/, si no hay el tuyo */
 #define EQ_ONLINE_WAIT_MS   (2 * 60 * 1000)   /* tras esto se deja de mirar la caché de internet */
+#define EQ_EE_REPLY_MS      1500              /* EasyEffects sano contesta en milisegundos */
+#define EQ_FIT_ROUNDS       6                 /* ajuste de la corrección (converge en 2-3) */
+#define EQ_FIT_PER_BAND     4                 /* puntos de la rejilla por banda */
+#define EQ_FIT_DAMPING      0.01              /* evita ganancias enormes que se anulan entre sí */
 
 /* ============================================================ familias */
 
@@ -154,7 +160,7 @@ double atlas_eq_curve_at(const AtlasEqFamily *f, double hz)
 /* ==================================================== nivel percibido */
 
 /* |H|² en dB de un filtro de campana RBJ (Audio EQ Cookbook) en f. */
-static double peaking_db(double f0, double gain_db, double q, double f)
+double atlas_eq_peaking_db(double f0, double gain_db, double q, double f)
 {
     double A = pow(10.0, gain_db / 40.0);
     double w0 = 2.0 * M_PI * f0 / EQ_SAMPLE_RATE, w = 2.0 * M_PI * f / EQ_SAMPLE_RATE;
@@ -190,7 +196,7 @@ double atlas_eq_level_db(const double *hz, const double *gain, const double *q, 
         double db = 0.0, w = a_weight(f);
         for (k = 0; k < n; k++)
             if (hz[k] > 0.0 && hz[k] < EQ_SAMPLE_RATE / 2.0 && q[k] > 0.0 && gain[k] != 0.0)
-                db += peaking_db(hz[k], gain[k], q[k], f);
+                db += atlas_eq_peaking_db(hz[k], gain[k], q[k], f);
         sum += w * pow(10.0, db / 10.0);
         wsum += w;
     }
@@ -232,33 +238,162 @@ static const char *find_equalizer(JsonObject *pipeline)
     return NULL;
 }
 
-/* Aplica la familia a un canal; guarda frecuencias y ganancias (antes y
- * después) para medir el nivel. -1 si falta alguna banda. */
-static int apply_channel(JsonObject *ch, int bands, const AtlasEqFamily *f,
-                         double *hz, double *g_old, double *g_new, double *q)
+/* Respuesta total (dB) en f de un banco de campanas. */
+static double bank_db(const double *hz, const double *g, const double *q, int n, double f)
 {
-    int i;
-    for (i = 0; i < bands; i++) {
-        char key[16];
-        JsonObject *b;
-        snprintf(key, sizeof(key), "band%d", i);
-        if (!json_object_has_member(ch, key))
+    double db = 0.0;
+    int k;
+    for (k = 0; k < n; k++)
+        if (hz[k] > 0.0 && hz[k] < EQ_SAMPLE_RATE / 2.0 && q[k] > 0.0 && g[k] != 0.0)
+            db += atlas_eq_peaking_db(hz[k], g[k], q[k], f);
+    return db;
+}
+
+/* Resuelve A x = b (n x n, A se destruye) por eliminación con pivote. 0 si OK. */
+static int solve_linear(double *A, double *b, double *x, int n)
+{
+    int i, j, k;
+
+    for (k = 0; k < n; k++) {
+        int piv = k;
+        for (i = k + 1; i < n; i++)
+            if (fabs(A[i * n + k]) > fabs(A[piv * n + k]))
+                piv = i;
+        if (fabs(A[piv * n + k]) < 1e-12)
             return -1;
-        b = json_object_get_object_member(ch, key);
-        if (!b || !json_object_has_member(b, "frequency"))
-            return -1;
-        hz[i] = member_double(b, "frequency", 0.0);
-        q[i] = member_double(b, "q", 1.0);
-        g_old[i] = member_double(b, "gain", 0.0);
-        g_new[i] = f->flat ? 0.0
-                           : round_to(clamp(g_old[i] + atlas_eq_curve_at(f, hz[i]),
-                                            -ATLAS_EQ_BAND_LIMIT_DB, ATLAS_EQ_BAND_LIMIT_DB), 0.01);
-        json_object_set_double_member(b, "gain", g_new[i]);
+        if (piv != k) {
+            for (j = 0; j < n; j++) {
+                double t = A[k * n + j];
+                A[k * n + j] = A[piv * n + j];
+                A[piv * n + j] = t;
+            }
+            {
+                double t = b[k];
+                b[k] = b[piv];
+                b[piv] = t;
+            }
+        }
+        for (i = k + 1; i < n; i++) {
+            double m = A[i * n + k] / A[k * n + k];
+            for (j = k; j < n; j++)
+                A[i * n + j] -= m * A[k * n + j];
+            b[i] -= m * b[k];
+        }
+    }
+    for (i = n - 1; i >= 0; i--) {
+        double sum = b[i];
+        for (j = i + 1; j < n; j++)
+            sum -= A[i * n + j] * x[j];
+        x[i] = sum / A[i * n + i];
     }
     return 0;
 }
 
-int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, char **out, double *comp_db)
+/* Suma la corrección a las ganancias g (n bandas). Las bandas de un
+ * ecualizador gráfico se solapan: copiar la curva banda a banda daría un
+ * corte más hondo y ancho de lo pedido (medido: -4 dB en 63 Hz salían
+ * -4.8, y -4.2 en 80 Hz en vez de -2.4). Se ajustan las ganancias por
+ * mínimos cuadrados sobre una rejilla fina (también entre bandas) hasta
+ * que la respuesta es la pedida. */
+static void fit_correction(const double *hz, const double *q, double *g, int n, const AtlasTuneCorrection *corr)
+{
+    double *mem, *f, *base, *target, *err, *J, *A, *rhs, *dx;
+    double lo = 1e30, hi = 0.0;
+    int m = EQ_FIT_PER_BAND * n + 1, i, j, k, it;
+
+    if (n <= 0 || !corr || (!corr->ncuts && corr->npoints < 2))
+        return;
+    mem = calloc((size_t)m * 4 + (size_t)m * n + (size_t)n * n + (size_t)n * 2, sizeof(double));
+    if (!mem)
+        return;
+    f = mem;
+    base = f + m;
+    target = base + m;
+    err = target + m;
+    J = err + m;
+    A = J + (size_t)m * n;
+    rhs = A + (size_t)n * n;
+    dx = rhs + n;
+    for (j = 0; j < n; j++)
+        if (hz[j] > 0.0 && hz[j] < EQ_SAMPLE_RATE / 2.0) {
+            lo = fmin(lo, hz[j]);
+            hi = fmax(hi, hz[j]);
+        }
+    if (hi <= lo)
+        goto out;
+    /* la rejilla cubre lo que las bandas pueden mover; fuera no hay nada que ajustar */
+    for (i = 0; i < m; i++) {
+        f[i] = lo * pow(hi / lo, (double)i / (m - 1));
+        base[i] = bank_db(hz, g, q, n, f[i]);
+        target[i] = atlas_tune_at(corr, f[i]);
+    }
+    for (it = 0; it < EQ_FIT_ROUNDS; it++) {
+        /* sensibilidad de cada punto a cada banda, alrededor de las ganancias actuales */
+        for (j = 0; j < n; j++)
+            for (i = 0; i < m; i++)
+                J[(size_t)i * n + j] = hz[j] > 0.0 && hz[j] < EQ_SAMPLE_RATE / 2.0 && q[j] > 0.0
+                                           ? atlas_eq_peaking_db(hz[j], g[j] + 0.5, q[j], f[i]) -
+                                                 atlas_eq_peaking_db(hz[j], g[j] - 0.5, q[j], f[i])
+                                           : 0.0;
+        /* lo que falta en cada punto */
+        for (i = 0; i < m; i++)
+            err[i] = target[i] - (bank_db(hz, g, q, n, f[i]) - base[i]);
+        for (j = 0; j < n; j++) {
+            double r = 0.0;
+            for (k = j; k < n; k++) {
+                double sum = 0.0;
+                for (i = 0; i < m; i++)
+                    sum += J[(size_t)i * n + j] * J[(size_t)i * n + k];
+                A[j * n + k] = A[k * n + j] = sum + (j == k ? EQ_FIT_DAMPING : 0.0);
+            }
+            for (i = 0; i < m; i++)
+                r += J[(size_t)i * n + j] * err[i];
+            rhs[j] = r;
+        }
+        if (solve_linear(A, rhs, dx, n) != 0)
+            break;
+        for (j = 0; j < n; j++)
+            g[j] = clamp(g[j] + dx[j], -ATLAS_EQ_BAND_LIMIT_DB, ATLAS_EQ_BAND_LIMIT_DB);
+    }
+out:
+    free(mem);
+}
+
+/* Aplica la familia y luego la corrección de sala o auriculares a un
+ * canal; guarda frecuencias y ganancias (antes y después) para medir el
+ * nivel. -1 si falta alguna banda. */
+static int apply_channel(JsonObject *ch, int bands, const AtlasEqFamily *f, const AtlasTuneCorrection *corr,
+                         double *hz, double *g_old, double *g_new, double *q)
+{
+    JsonObject *b[64];
+    int i;
+
+    for (i = 0; i < bands; i++) {
+        char key[16];
+        snprintf(key, sizeof(key), "band%d", i);
+        if (!json_object_has_member(ch, key))
+            return -1;
+        b[i] = json_object_get_object_member(ch, key);
+        if (!b[i] || !json_object_has_member(b[i], "frequency"))
+            return -1;
+        hz[i] = member_double(b[i], "frequency", 0.0);
+        q[i] = member_double(b[i], "q", 1.0);
+        g_old[i] = member_double(b[i], "gain", 0.0);
+        /* plano = fiel a la fuente; la sala y los auriculares se suman después */
+        g_new[i] = f->flat ? 0.0
+                           : clamp(g_old[i] + atlas_eq_curve_at(f, hz[i]), -ATLAS_EQ_BAND_LIMIT_DB,
+                                   ATLAS_EQ_BAND_LIMIT_DB);
+    }
+    fit_correction(hz, q, g_new, bands, corr);
+    for (i = 0; i < bands; i++) {
+        g_new[i] = round_to(g_new[i], 0.01);
+        json_object_set_double_member(b[i], "gain", g_new[i]);
+    }
+    return 0;
+}
+
+int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, const AtlasTuneCorrection *corr,
+                          char **out, double *comp_db)
 {
     JsonParser *p = NULL;
     JsonGenerator *g = NULL;
@@ -282,7 +417,11 @@ int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, char **
     if (!pipeline || !(eqkey = find_equalizer(pipeline)))
         goto out;
     eq = json_object_get_object_member(pipeline, eqkey);
-    bands = eq ? (int)member_double(eq, "num-bands", 0) : 0;
+    /* entero tal cual (json-glib convierte si viniera como 32.0) */
+    bands = eq && json_object_has_member(eq, "num-bands") &&
+                    JSON_NODE_HOLDS_VALUE(json_object_get_member(eq, "num-bands"))
+                ? (int)json_object_get_int_member(eq, "num-bands")
+                : 0;
     if (bands <= 0 || bands > 64 || !json_object_has_member(eq, "left") || !json_object_has_member(eq, "right"))
         goto out;
     left = json_object_get_object_member(eq, "left");
@@ -294,14 +433,18 @@ int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, char **
         double *hz = buf, *g_old = buf + bands, *g_new = buf + 2 * bands, *q = buf + 3 * bands;
         double *rhz = buf + 4 * bands, *rold = buf + 5 * bands, *rnew = buf + 6 * bands, *rq = buf + 7 * bands;
         double comp, out_gain;
-        if (apply_channel(left, bands, f, hz, g_old, g_new, q) != 0 ||
-            apply_channel(right, bands, f, rhz, rold, rnew, rq) != 0)
+        if (apply_channel(left, bands, f, corr, hz, g_old, g_new, q) != 0 ||
+            apply_channel(right, bands, f, corr, rhz, rold, rnew, rq) != 0)
             goto out;
         /* mismo volumen percibido que la base: lo que sube el ecualizador
          * se resta en su ganancia de salida */
         comp = round_to(atlas_eq_level_db(hz, g_old, q, bands) - atlas_eq_level_db(hz, g_new, q, bands), 0.1);
         out_gain = clamp(member_double(eq, "output-gain", 0.0) + comp, -EQ_OUTPUT_LIMIT_DB, EQ_OUTPUT_LIMIT_DB);
         json_object_set_double_member(eq, "output-gain", round_to(out_gain, 0.1));
+        if (corr && fabs(corr->balance) >= 0.05)
+            json_object_set_double_member(eq, "balance",
+                                          round_to(clamp(member_double(eq, "balance", 0.0) + corr->balance,
+                                                         -100.0, 100.0), 0.1));
         if (comp_db)
             *comp_db = comp;
     }
@@ -373,6 +516,12 @@ static long long mtime_ns(const char *path)
     return (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
 }
 
+char *atlas_eq_read_preset(const char *name)
+{
+    char path[PATH_MAX];
+    return preset_path(name, path, sizeof(path)) == 0 ? atlas_read_file(path, EQ_PRESET_MAX_BYTES) : NULL;
+}
+
 /* Copia presets/easyeffects/Atlas_Base.json a EasyEffects (si no está). */
 static int install_factory_base(int verbose)
 {
@@ -398,11 +547,16 @@ static int install_factory_base(int verbose)
 
 int atlas_eq_install(int force, int verbose)
 {
-    AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES];
+    AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES + 1];
+    AtlasTuneCorrection *corr = malloc(sizeof(*corr));
     char base_path[PATH_MAX], *base;
     const char *base_name = atlas_conf_get("eq.base_preset");
     long long base_mt;
     int n, i, written = 0;
+
+    if (!corr)
+        return -1;
+    atlas_tune_load(corr);
 
     if (preset_path(base_name, base_path, sizeof(base_path)) != 0 ||
         !(base = atlas_read_file(base_path, EQ_PRESET_MAX_BYTES))) {
@@ -413,15 +567,24 @@ int atlas_eq_install(int force, int verbose)
                 printf("No encuentro tu preset base «%s»: uso el de fábrica «%s».\n"
                        "(Para usar el tuyo: audio-profile eq base <preset>)\n", base_name, EQ_FACTORY_BASE);
             atlas_conf_set("eq.base_preset", EQ_FACTORY_BASE);
+            free(corr);
             return atlas_eq_install(force, verbose);
         }
         if (verbose)
             fprintf(stderr, "No encuentro el preset base de EasyEffects «%s» (%s).\n"
                             "Elige otro con: audio-profile eq base <preset>\n", base_name, base_path);
+        free(corr);
         return -1;
     }
     base_mt = mtime_ns(base_path);
     n = atlas_eq_families_load(fams, ATLAS_EQ_MAX_FAMILIES);
+    if (atlas_tune_active(corr)) {
+        /* tu base con la corrección: suena cuando lo que se oye no tiene familia */
+        memset(&fams[n], 0, sizeof(fams[n]));
+        snprintf(fams[n].family, sizeof(fams[n].family), "corregido");
+        snprintf(fams[n].preset, sizeof(fams[n].preset), "%s", ATLAS_EQ_CORRECTED);
+        n++;
+    }
     for (i = 0; i < n; i++) {
         char path[PATH_MAX], *json = NULL, *cur;
         double comp = 0.0;
@@ -431,11 +594,12 @@ int atlas_eq_install(int force, int verbose)
         mt = mtime_ns(path);
         if (!force && mt >= 0 && mt >= base_mt)
             continue;   /* al día (o retocado por ti en EasyEffects) */
-        if (atlas_eq_build_preset(base, &fams[i], &json, &comp) != 0) {
+        if (atlas_eq_build_preset(base, &fams[i], corr, &json, &comp) != 0) {
             if (verbose)
                 fprintf(stderr, "Tu preset base «%s» no tiene ecualizador: no puedo generar %s.\n",
                         base_name, fams[i].preset);
             free(base);
+            free(corr);
             return -1;
         }
         cur = atlas_read_file(path, EQ_PRESET_MAX_BYTES);
@@ -456,7 +620,17 @@ int atlas_eq_install(int force, int verbose)
         free(json);
     }
     free(base);
+    free(corr);
     return written;
+}
+
+const char *atlas_eq_effective_base(void)
+{
+    AtlasTuneCorrection *c = malloc(sizeof(*c));
+    int active = c && atlas_tune_load(c);
+
+    free(c);
+    return active ? ATLAS_EQ_CORRECTED : atlas_conf_get("eq.base_preset");
 }
 
 /* ============================================= hablar con EasyEffects */
@@ -495,15 +669,48 @@ static int ee_load_preset(const char *name)
     return r;
 }
 
+/* Pregunta algo a EasyEffects y espera la respuesta (solo la CLI: el
+ * daemon no espera). 0 si contestó. Si su hilo principal se bloquea, el
+ * núcleo sigue aceptando conexiones en el socket, pero nadie las lee: solo
+ * una pregunta con respuesta lo descubre. */
+static int ee_query(const char *cmd, char *reply, size_t n, int timeout_ms)
+{
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    char path[sizeof(sa.sun_path)];
+    struct timeval tv = { .tv_sec = timeout_ms / 1000, .tv_usec = (timeout_ms % 1000) * 1000 };
+    size_t len = strlen(cmd);
+    ssize_t got;
+    int fd, r = -1;
+
+    if (n)
+        reply[0] = '\0';
+    if (ee_socket_path(path, sizeof(path)) != 0 || n < 2)
+        return -1;
+    memcpy(sa.sun_path, path, strlen(path) + 1);
+    fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return -1;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0 && send(fd, cmd, len, MSG_NOSIGNAL) == (ssize_t)len &&
+        (got = recv(fd, reply, n - 1, 0)) > 0) {
+        reply[got] = '\0';
+        reply[strcspn(reply, "\r\n")] = '\0';
+        r = 0;
+    }
+    close(fd);
+    return r;
+}
+
 /* ===================================================== requisito */
 
 int atlas_eq_easyeffects_state(void)
 {
-    char path[PATH_MAX];
+    char path[PATH_MAX], reply[128];
     struct stat st;
 
     if (ee_socket_path(path, sizeof(path)) == 0 && stat(path, &st) == 0 && S_ISSOCK(st.st_mode))
-        return ATLAS_EE_RUNNING;
+        return ee_query("get_last_loaded_preset:output\n", reply, sizeof(reply), EQ_EE_REPLY_MS) == 0
+                   ? ATLAS_EE_RUNNING : ATLAS_EE_STUCK;
     return atlas_have_cmd("easyeffects") ? ATLAS_EE_CLOSED : ATLAS_EE_MISSING;
 }
 
@@ -514,6 +721,8 @@ const char *atlas_eq_easyeffects_text(int state)
         return "abierto";
     case ATLAS_EE_CLOSED:
         return "instalado pero cerrado (ábrelo o: easyeffects --service-mode -w)";
+    case ATLAS_EE_STUCK:
+        return "abierto pero NO responde (bloqueado: el audio pasa, pero no cambia de preset)";
     default:
         return "NO instalado: es necesario (paquete easyeffects)";
     }
@@ -571,6 +780,49 @@ static void state_save(const char *source)
     g_object_unref(b);
 }
 
+/* Preset que Atlas cargó por última vez (eq.json), o "". */
+static void state_get_preset(char *buf, size_t n)
+{
+    char path[PATH_MAX], *txt;
+    JsonParser *p = json_parser_new();
+
+    buf[0] = '\0';
+    state_path(path, sizeof(path));
+    txt = atlas_read_file(path, 65536);
+    if (txt && json_parser_load_from_data(p, txt, -1, NULL) && JSON_NODE_HOLDS_OBJECT(json_parser_get_root(p))) {
+        JsonObject *o = json_node_get_object(json_parser_get_root(p));
+        if (json_object_has_member(o, "preset") && JSON_NODE_HOLDS_VALUE(json_object_get_member(o, "preset")))
+            snprintf(buf, n, "%s", json_object_get_string_member(o, "preset"));
+    }
+    g_object_unref(p);
+    free(txt);
+}
+
+/* Cambia solo el preset de eq.json (la familia y el porqué siguen). */
+static void state_set_preset(const char *preset)
+{
+    char path[PATH_MAX], *txt;
+    JsonParser *p = json_parser_new();
+
+    if (eqs.preset[0])   /* en el daemon, su memoria también */
+        snprintf(eqs.preset, sizeof(eqs.preset), "%s", preset);
+    state_path(path, sizeof(path));
+    txt = atlas_read_file(path, 65536);
+    if (txt && json_parser_load_from_data(p, txt, -1, NULL) && JSON_NODE_HOLDS_OBJECT(json_parser_get_root(p))) {
+        JsonGenerator *g = json_generator_new();
+        gchar *out;
+        json_object_set_string_member(json_node_get_object(json_parser_get_root(p)), "preset", preset);
+        json_generator_set_root(g, json_parser_get_root(p));
+        json_generator_set_pretty(g, TRUE);
+        out = json_generator_to_data(g, NULL);
+        atlas_write_file_atomic(path, out);
+        g_free(out);
+        g_object_unref(g);
+    }
+    g_object_unref(p);
+    free(txt);
+}
+
 /* Genera el preset si falta o tu base cambió después (2 stat, nada más). */
 static void ensure_generated(const char *preset, const char *base)
 {
@@ -613,11 +865,12 @@ static void send_preset(const char *preset, const char *family, const char *why,
     state_save(source);
 }
 
-/* Familia → preset (o el base si la familia no tiene preset). */
+/* Familia → preset (o la base si la familia no tiene preset; la base
+ * corregida si hay corrección de sala o auriculares). */
 static void apply_family(const char *family, const char *why, const char *source)
 {
     AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES];
-    const char *base = atlas_conf_get("eq.base_preset");
+    const char *base = atlas_eq_effective_base();
     int n;
 
     /* misma familia y mismo base que la última vez: nada que leer ni enviar */
@@ -631,18 +884,20 @@ static void apply_family(const char *family, const char *why, const char *source
 }
 
 const char *atlas_eq_neutral_preset(const AtlasEqFamily *f, int n, const char *loaded, const char *base,
-                                    const char *profile_preset)
+                                    const char *effective, const char *profile_preset)
 {
-    int i;
+    int i, ours;
 
     if (profile_preset && *profile_preset)
         return profile_preset;
+    if (!loaded || !*loaded || !base || !effective || !strcmp(loaded, effective))
+        return NULL;
     /* solo se deshace lo que puso Atlas: un preset elegido a mano se respeta */
-    if (loaded && *loaded && base && strcmp(loaded, base))
-        for (i = 0; i < n; i++)
-            if (!strcmp(f[i].preset, loaded))
-                return base;
-    return NULL;
+    ours = !strcmp(loaded, base) || !strcmp(loaded, ATLAS_EQ_CORRECTED);
+    for (i = 0; i < n && !ours; i++)
+        if (!strcmp(f[i].preset, loaded))
+            ours = 1;
+    return ours ? effective : NULL;
 }
 
 /* Lo que suena no tiene familia (navegador, juego, consola de otra época). */
@@ -650,14 +905,14 @@ static void apply_neutral(const char *why, const char *source)
 {
     AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES];
     AudioProfile p;
-    const char *preset, *base = atlas_conf_get("eq.base_preset");
+    const char *preset, *base = atlas_conf_get("eq.base_preset"), *effective = atlas_eq_effective_base();
     int n = atlas_eq_families_load(fams, ATLAS_EQ_MAX_FAMILIES);
 
     memset(&p, 0, sizeof(p));
     if (!eqs.profile[0] || profile_load(eqs.profile, &p) != 0)
         p.easyeffects_preset[0] = '\0';
-    preset = atlas_eq_neutral_preset(fams, n, eqs.preset, base, p.easyeffects_preset);
-    snprintf(eqs.base, sizeof(eqs.base), "%s", base);
+    preset = atlas_eq_neutral_preset(fams, n, eqs.preset, base, effective, p.easyeffects_preset);
+    snprintf(eqs.base, sizeof(eqs.base), "%s", effective);
     if (preset && atlas_safe_name(preset)) {
         send_preset(preset, "", why, source);
         if (!eqs.retry)
@@ -750,6 +1005,79 @@ int atlas_eq_wants_mpd(void)
     return eqs.have_winner && eqs.kind == ATLAS_EQ_SRC_MPD && atlas_conf_bool("eq.enabled");
 }
 
+/* ===================================================== corrección */
+
+/* Qué volver a cargar tras regenerar: la base (corregida o no) si lo que
+ * suena es la base, el mismo preset si es de una familia; nada si lo
+ * eligió el usuario. */
+static const char *reload_target(const char *loaded, const AtlasEqFamily *f, int n, const char *effective)
+{
+    const char *base = atlas_conf_get("eq.base_preset");
+    int i;
+
+    if (!loaded[0] || !strcmp(loaded, base) || !strcmp(loaded, ATLAS_EQ_CORRECTED))
+        return effective;
+    for (i = 0; i < n; i++)
+        if (!strcmp(f[i].preset, loaded))
+            return loaded;
+    return NULL;
+}
+
+int atlas_eq_correction_changed(int verbose)
+{
+    AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES];
+    char loaded[64];
+    const char *target, *effective;
+    int w, n;
+
+    /* todos los presets llevan la corrección: se rehacen aunque los hayas retocado */
+    w = atlas_eq_install(1, 0);
+    if (w < 0) {
+        if (verbose)
+            fprintf(stderr, "No pude regenerar los presets (falta tu preset base «%s»).\n",
+                    atlas_conf_get("eq.base_preset"));
+        return -1;
+    }
+    if (!atlas_conf_bool("eq.enabled"))
+        return w;
+    n = atlas_eq_families_load(fams, ATLAS_EQ_MAX_FAMILIES);
+    effective = atlas_eq_effective_base();
+    state_get_preset(loaded, sizeof(loaded));
+    target = reload_target(loaded, fams, n, effective);
+    /* EasyEffects lee el archivo al cargar: hay que pedírselo aunque el nombre no cambie */
+    if (target && ee_load_preset(target) == 0) {
+        if (strcmp(target, loaded))
+            state_set_preset(target);
+        if (verbose)
+            printf("EasyEffects: cargado %s.\n", target);
+    } else if (target && verbose) {
+        printf("EasyEffects no está abierto: se aplicará al abrirlo.\n");
+    }
+    return w;
+}
+
+/* Mantener pulsado para comparar: tu base (al mismo volumen) y vuelta. */
+static int cmd_compare(int on)
+{
+    char loaded[64];
+    const char *effective = atlas_eq_effective_base(), *target;
+
+    state_get_preset(loaded, sizeof(loaded));
+    target = on ? effective : loaded;
+    if (!target[0] || (on && !strcmp(loaded, effective))) {
+        if (!atlas_json_mode)
+            printf("Ya suena tu base: no hay nada que comparar.\n");
+        return 0;
+    }
+    if (!atlas_safe_name(target) || ee_load_preset(target) != 0) {
+        fprintf(stderr, "EasyEffects no está abierto.\n");
+        return 1;
+    }
+    if (!atlas_json_mode)
+        printf("%s %s\n", on ? "Comparando con" : "De vuelta a", target);
+    return 0;
+}
+
 /* ============================================================ comando */
 
 static void print_status(void)
@@ -779,8 +1107,14 @@ static void print_status(void)
         atlas_json_kv_str(b, "why", why);
         atlas_json_kv_str(b, "source", source);
         atlas_json_kv_str(b, "updated", updated);
-        atlas_json_kv_str(b, "easyeffects", atlas_eq_easyeffects_state() == ATLAS_EE_RUNNING ? "running"
-                                            : atlas_eq_easyeffects_state() == ATLAS_EE_CLOSED ? "closed" : "missing");
+        {
+            int ee = atlas_eq_easyeffects_state();
+            atlas_json_kv_str(b, "easyeffects", ee == ATLAS_EE_RUNNING  ? "running"
+                                                : ee == ATLAS_EE_STUCK  ? "stuck"
+                                                : ee == ATLAS_EE_CLOSED ? "closed" : "missing");
+        }
+        atlas_json_kv_str(b, "effective_base", atlas_eq_effective_base());
+        atlas_tune_status(b);
         json_builder_end_object(b);
         atlas_json_print(b);
     } else {
@@ -792,6 +1126,7 @@ static void print_status(void)
         printf("Actualizado            : %s\n", updated[0] ? updated : "-");
         printf("Búsqueda en internet   : %s\n", atlas_conf_bool("eq.online_lookup") ? "sí (solo el nombre del artista)" : "no");
         printf("EasyEffects            : %s\n", atlas_eq_easyeffects_text(atlas_eq_easyeffects_state()));
+        atlas_tune_status(NULL);
     }
     g_object_unref(p);
     free(txt);
@@ -806,7 +1141,12 @@ static void usage(void)
          "  base <preset>       usar otro preset de EasyEffects como base\n"
          "  online on|off       buscar en internet el género de artistas desconocidos\n"
          "  why <archivo>       qué familia daría una canción de la biblioteca de MPD\n"
-         "  families            familias y presets definidos");
+         "  families            familias y presets definidos\n"
+         "  compare on|off      comparar con tu base al mismo volumen (y volver)\n"
+         "  room [<Hz>:<dB>...|off]  cortes de sala en los graves que retumban (altavoces)\n"
+         "  balance [<-50..50>] balance izquierda/derecha (altavoces; 0 = centro)\n"
+         "  headphones [search <texto> | set <modelo> | off]\n"
+         "                      corrección de auriculares de AutoEq (con auriculares)");
 }
 
 int atlas_cmd_eq(int argc, char **argv)
@@ -822,8 +1162,9 @@ int atlas_cmd_eq(int argc, char **argv)
         if (atlas_conf_set("eq.enabled", on ? "yes" : "no") != 0)
             return 1;
         if (!on) {
-            /* al apagarlo se vuelve a tu preset base */
-            const char *base = atlas_conf_get("eq.base_preset");
+            /* al apagarlo se vuelve a tu preset base (con la corrección de sala o
+             * auriculares, si la hay: no depende de lo que suena) */
+            const char *base = atlas_eq_effective_base();
             if (ee_load_preset(base) == 0)
                 printf("Ecualizador automático desactivado; cargado tu preset base «%s».\n", base);
             else
@@ -873,6 +1214,14 @@ int atlas_cmd_eq(int argc, char **argv)
                r == ATLAS_NP_FAMILY ? fam : r == ATLAS_NP_PENDING ? "(consultando internet)" : "(base)", why);
         return 0;
     }
+    if (!strcmp(sub, "compare") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off")))
+        return cmd_compare(!strcmp(argv[1], "on"));
+    if (!strcmp(sub, "room"))
+        return atlas_cmd_tune_room(argc - 1, argv + 1);
+    if (!strcmp(sub, "balance"))
+        return atlas_cmd_tune_balance(argc - 1, argv + 1);
+    if (!strcmp(sub, "headphones"))
+        return atlas_cmd_tune_headphones(argc - 1, argv + 1);
     if (!strcmp(sub, "families")) {
         AtlasEqFamily f[ATLAS_EQ_MAX_FAMILIES];
         int n = atlas_eq_families_load(f, ATLAS_EQ_MAX_FAMILIES), i;

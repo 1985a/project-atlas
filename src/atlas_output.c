@@ -10,8 +10,10 @@
 #include "atlas_audio.h"
 #include "atlas_auto.h"
 #include "atlas_dsp.h"
+#include "atlas_eq.h"
 #include "atlas_health.h"
 #include "atlas_output.h"
+#include "atlas_tune.h"
 
 typedef struct {
     int card;
@@ -199,6 +201,10 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
         atlas_apply_profile_id(cur, 1);
     else
         ppm_dsp_apply("volumes");
+    /* la corrección de sala vale para los altavoces y la de AutoEq para los
+     * auriculares: los presets de EasyEffects se rehacen con la del modo nuevo */
+    if (atlas_tune_configured())
+        atlas_eq_correction_changed(0);
 
     if (!atlas_json_mode)
         printf("Salida: %s%s\n", m == ATLAS_OUT_HEADPHONES ? "auriculares" : "altavoces",

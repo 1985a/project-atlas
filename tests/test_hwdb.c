@@ -239,6 +239,34 @@ static void test_matcher_score(void)
     TEST_ASSERT_EQ_INT(0, atlas_matcher_score(&m, &d));          /* un campo distinto anula */
 }
 
+static void test_display_name(void)
+{
+    const char *pci = "CA0132 Sound Core3D [Sound Blaster Recon3D / Z-Series / Sound BlasterX AE-5 Plus] "
+                      "(SB1570 SB Audigy Fx)";
+    char out[160];
+
+    /* la Hardware DB manda */
+    atlas_hwdb_display_name("Creative Sound Blaster Z", "Creative Sound Blaster Z", pci, out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Creative Sound Blaster Z", out);
+    /* sin ficha: el códec del driver, porque el nombre PCI vale para varios modelos */
+    atlas_hwdb_display_name("", "Sound Blaster AE-5", pci, out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Sound Blaster AE-5", out);
+    /* nombre PCI claro: se queda como estaba (el códec es solo el chip) */
+    atlas_hwdb_display_name("", "Realtek ALC1220", "Starship/Matisse HD Audio Controller", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Starship/Matisse HD Audio Controller", out);
+    atlas_hwdb_display_name(NULL, "Nvidia GPU 9a HDMI/DP", "GA102 High Definition Audio Controller", out,
+                            sizeof(out));
+    TEST_ASSERT_EQ_STR("GA102 High Definition Audio Controller", out);
+    /* ambiguo pero sin códec: lo de siempre */
+    atlas_hwdb_display_name("", "", pci, out, sizeof(out));
+    TEST_ASSERT_EQ_STR(pci, out);
+    /* corchetes sin "/" (un solo modelo): lo de siempre */
+    atlas_hwdb_display_name("", "X", "Chip [Modelo Uno]", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Chip [Modelo Uno]", out);
+    atlas_hwdb_display_name("", "X", NULL, out, sizeof(out));
+    TEST_ASSERT_EQ_STR("", out);
+}
+
 int main(void)
 {
     /* sin pactl real durante las pruebas */
@@ -250,5 +278,6 @@ int main(void)
     test_register_no_duplicates();
     test_matcher_score();
     fx_teardown();
+    test_display_name();
     return test_summary();
 }

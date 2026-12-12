@@ -4,12 +4,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "atlas.h"
 #include "atlas_audio.h"
 #include "atlas_dsp.h"
 #include "atlas_hwdb.h"
 #include "atlas_output.h"
+#include "atlas_auto.h"
+#include "atlas_health.h"
 
 /* ============================================================ parsers */
 
@@ -239,14 +242,24 @@ const char *atlas_effects_preset(const char *profile_preset, const char *hw_id)
     return atlas_file_exists(path) ? "personal" : profile_preset;
 }
 
+/* Con los efectos de cada perfil (no «Mi sonido»), lo que el usuario cambia a
+ * mano va a una capa propia que se aplica encima: tweaks.conf con altavoces,
+ * tweaks.hp.conf con auriculares. Quitarla devuelve los ajustes de fábrica. */
+const char *atlas_dsp_tweaks_layer(const char *hw_id)
+{
+    if (!hw_id || !hw_id[0] || !strcmp(atlas_effects_preset("x", hw_id), "personal"))
+        return NULL;
+    return atlas_output_mode() == ATLAS_OUT_HEADPHONES ? "tweaks.hp" : "tweaks";
+}
+
 /* Archivos que componen un preset, en orden de aplicación:
- * base (altavoces) -> volumes (base de volumen) -> [headphones] -> preset. */
+ * base (altavoces) -> volumes (base de volumen) -> [headphones] -> preset -> [tweaks]. */
 int atlas_dsp_layer_files(const char *preset, const char *hw_id, const char *hw_dir,
                           char files[][PATH_MAX], int max, int *missing_preset)
 {
-    const char *layers[4];
+    const char *layers[ATLAS_DSP_MAX_LAYERS], *tweaks = NULL;
     char hp_preset[80];
-    int nl = 0, i, n = 0, hp = atlas_output_mode() == ATLAS_OUT_HEADPHONES;
+    int nl = 0, i, n = 0, hp = atlas_output_mode() == ATLAS_OUT_HEADPHONES, preset_at = -1;
 
     if (missing_preset)
         *missing_preset = 0;
@@ -258,12 +271,16 @@ int atlas_dsp_layer_files(const char *preset, const char *hw_id, const char *hw_
         layers[nl++] = "headphones";
     if (strcmp(preset, "base") && strcmp(preset, "volumes")) {
         snprintf(hp_preset, sizeof(hp_preset), "%s.hp", preset);
+        preset_at = nl;
         layers[nl++] = (hp && find_preset(hw_id, hw_dir, hp_preset, files[0], PATH_MAX) == 0)
                            ? hp_preset : preset;
     }
+    /* tus cambios, solo en tu carpeta (no hay tweaks de fábrica) */
+    if (strcmp(preset, "base") && (tweaks = atlas_dsp_tweaks_layer(hw_id)) != NULL)
+        layers[nl++] = tweaks;
     for (i = 0; i < nl && n < max; i++) {
         if (find_preset(hw_id, hw_dir, layers[i], files[n], PATH_MAX) != 0) {
-            if (i == nl - 1 && strcmp(layers[i], "base") && strcmp(layers[i], "volumes") && missing_preset)
+            if (i == preset_at && missing_preset)
                 *missing_preset = 1;
             continue;
         }
@@ -274,8 +291,8 @@ int atlas_dsp_layer_files(const char *preset, const char *hw_id, const char *hw_
 
 static int dsp_apply_layers(const char *preset, const char *requested)
 {
-    char hw_id[64], hw_dir[PATH_MAX], files[4][PATH_MAX];
-    int card, ok, bad, tot_ok = 0, tot_bad = 0, nf, i, missing, have_volumes = 0;
+    char hw_id[64], hw_dir[PATH_MAX], files[ATLAS_DSP_MAX_LAYERS][PATH_MAX];
+    int card, ok, bad, tot_ok = 0, tot_bad = 0, nf, i, missing, have_volumes = 0, have_tweaks = 0;
     int hp = atlas_output_mode() == ATLAS_OUT_HEADPHONES;
 
     if (!preset || !atlas_safe_name(preset)) {
@@ -293,18 +310,21 @@ static int dsp_apply_layers(const char *preset, const char *requested)
     }
     if (requested)
         preset = atlas_effects_preset(preset, hw_id);
-    nf = atlas_dsp_layer_files(preset, hw_id, hw_dir, files, 4, &missing);
+    nf = atlas_dsp_layer_files(preset, hw_id, hw_dir, files, ATLAS_DSP_MAX_LAYERS, &missing);
     if (missing)
         printf("[*] %-28s %s no existe para %s (omitido)\n", "DSP", preset, hw_id);
     for (i = 0; i < nf; i++) {
         if (strstr(files[i], "/volumes.conf"))
             have_volumes = 1;
+        if (strstr(files[i], "/tweaks."))
+            have_tweaks = 1;
         atlas_dsp_apply_file(card, files[i], &ok, &bad);
         tot_ok += ok;
         tot_bad += bad;
     }
-    printf("[*] %-28s %s/%s · %d controles%s%s%s%s%s\n", "DSP", hw_id, preset, tot_ok,
+    printf("[*] %-28s %s/%s · %d controles%s%s%s%s%s%s\n", "DSP", hw_id, preset, tot_ok,
            have_volumes ? " · con tu base de volumen" : "", hp ? " · auriculares" : "",
+           have_tweaks ? " · con tus cambios" : "",
            requested && strcmp(requested, preset) && strcmp(requested, "volumes") ? " · tus efectos (no los de " : "",
            requested && strcmp(requested, preset) && strcmp(requested, "volumes") ? requested : "",
            requested && strcmp(requested, preset) && strcmp(requested, "volumes") ? ")" : "");
@@ -406,16 +426,52 @@ int atlas_cmd_dsp(int argc, char **argv)
         snprintf(namearg, sizeof(namearg), "name=%s", argv[1]);
         if (atlas_runl(NULL, 3000, "amixer", "-c", cards, "-q", "cset", namearg, argv[2], NULL) != 0)
             return 1;
-        /* Con efectos personales, lo que ajustas (GUI o CLI) pasa a ser tu
-         * sonido: si no, el daemon lo devolvería al valor guardado. */
-        if (hw_id[0] && !strcmp(atlas_effects_preset("x", hw_id), "personal") &&
-            (!strncmp(argv[1], "FX: ", 4) || !strncmp(argv[1], "EQ Band", 7) ||
-             !strcmp(argv[1], "Enable OutFX Playback Switch")) && !strstr(argv[1], "Capture")) {
-            char path[PATH_MAX];
-            snprintf(path, sizeof(path), "%s/hardware/%s/dsp/personal.conf", atlas_config_dir(), hw_id);
-            if (atlas_dsp_store_value(path, argv[1], argv[2]) != 0)
+        /* Lo que ajustas (GUI o CLI) se guarda: en «Mi sonido» (personal.conf)
+         * o, con los efectos de cada perfil, en tu capa de cambios encima del
+         * perfil. Si no, el daemon lo devolvería al valor guardado. */
+        if (hw_id[0] && (!strncmp(argv[1], "FX: ", 4) || !strncmp(argv[1], "EQ Band", 7) ||
+                         !strcmp(argv[1], "Enable OutFX Playback Switch")) && !strstr(argv[1], "Capture") &&
+            /* va con los altavoces (base.conf): se guarda con «base save» */
+            strcmp(argv[1], "FX: X-Bass Crossover Playback Volume")) {
+            const char *tweaks = atlas_dsp_tweaks_layer(hw_id);
+            char dir[PATH_MAX], path[PATH_MAX];
+            snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw_id);
+            /* Smart Volume va con tu volumen (todos los perfiles, los dos modos) */
+            snprintf(path, sizeof(path), "%s/%s.conf", dir,
+                     !strncmp(argv[1], "FX: Smart Volume", 16) ? "volumes" : tweaks ? tweaks : "personal");
+            if (atlas_mkdirs(dir) != 0 || atlas_dsp_store_value(path, argv[1], argv[2]) != 0)
                 fprintf(stderr, "Aviso: no pude guardar %s en %s\n", argv[1], path);
         }
+        return 0;
+    }
+
+    if (!strcmp(sub, "reset")) {
+        /* vuelve a los ajustes de fábrica del perfil: borra tus cambios */
+        char hw[64], dir[PATH_MAX], path[PATH_MAX], cur[64];
+        const char *names[] = { "tweaks", "tweaks.hp" };
+        int removed = 0;
+        if (atlas_dsp_target(&card, hw, sizeof(hw), hw_dir, sizeof(hw_dir)) != 0 || !hw[0]) {
+            fprintf(stderr, "La tarjeta no está en la Hardware DB.\n");
+            return 1;
+        }
+        snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw);
+        for (i = 0; i < 2; i++) {
+            snprintf(path, sizeof(path), "%s/%s.conf", dir, names[i]);
+            if (atlas_file_exists(path) && unlink(path) == 0)
+                removed++;
+        }
+        atlas_current_profile(cur, sizeof(cur));
+        if (strcmp(cur, "ninguno"))
+            atlas_apply_profile_id(cur, 1);
+        else
+            ppm_dsp_apply("volumes");
+        if (!atlas_dsp_tweaks_layer(hw))
+            puts("Usas «Mi sonido» (personal.conf): los perfiles no cambian tus efectos, así que no hay "
+                 "ajustes de fábrica que restaurar. Se volvió a aplicar tu sonido.");
+        else
+            printf("%s\n", removed ? "Ajustes de fábrica restaurados (tus cambios se borraron; tu volumen "
+                                     "y Smart Volume se mantienen)."
+                                   : "No había cambios tuyos: ya suenan los ajustes de fábrica.");
         return 0;
     }
 
@@ -487,6 +543,14 @@ int atlas_cmd_dsp(int argc, char **argv)
         json_builder_begin_object(b);
         atlas_json_kv_int(b, "card", s.card);
         atlas_json_kv_str(b, "hw_id", s.hw_id);
+        if (s.hw_id[0]) {
+            /* de dónde salen los efectos: «Mi sonido» o los del perfil (+ tus cambios) */
+            const char *tw = atlas_dsp_tweaks_layer(s.hw_id);
+            char tp[PATH_MAX];
+            snprintf(tp, sizeof(tp), "%s/hardware/%s/dsp/%s.conf", atlas_config_dir(), s.hw_id, tw ? tw : "-");
+            atlas_json_kv_str(b, "effects", tw ? "profile" : "personal");
+            atlas_json_kv_bool(b, "tweaks", tw && atlas_file_exists(tp));
+        }
         json_builder_set_member_name(b, "controls");
         json_builder_begin_array(b);
         for (i = 0; i < s.n; i++) {

@@ -129,10 +129,12 @@ static int has_prefix(const char *s, const char *p)
 
 AtlasCtlClass atlas_ctl_classify(const AtlasStateCtl *c)
 {
+    /* El crossover de X-Bass va con los altavoces: el driver ca0132 lo usa como
+     * crossover de la redirección de graves cada vez que cambia la salida. */
     static const char *speaker[] = {
         "Output Select", "Surround Channel Config", "Full-Range Front Speakers",
         "Full-Range Rear Speakers", "Bass Redirection", "Bass Redirection Crossover",
-        "HP/Speaker Auto Detect Playback Switch", NULL };
+        "FX: X-Bass Crossover Playback Volume", "HP/Speaker Auto Detect Playback Switch", NULL };
     /* lado de captura: estable, no depende del perfil */
     static const char *capture[] = {
         "FX: Voice Focus Capture Switch", "FX: Mic SVM Capture Switch",
@@ -153,6 +155,10 @@ AtlasCtlClass atlas_ctl_classify(const AtlasStateCtl *c)
     for (i = 0; capture[i]; i++)
         if (!strcmp(c->name, capture[i]))
             return ATLAS_CTL_VOLUME;
+    /* Smart Volume es parte de tu volumen (iguala lo que suena), no del perfil:
+     * ningún perfil lo enciende ni lo apaga y «dsp reset» no lo toca. */
+    if (has_prefix(c->name, "FX: Smart Volume"))
+        return ATLAS_CTL_VOLUME;
     if (has_prefix(c->name, "FX: ") || has_prefix(c->name, "EQ Band") ||
         !strcmp(c->name, "Enable OutFX Playback Switch"))
         return ATLAS_CTL_EFFECT;
@@ -365,7 +371,7 @@ int atlas_base_enforce(char *log, size_t logn)
     static char names[ATLAS_DSP_MAX_CTL * 4][128], values[ATLAS_DSP_MAX_CTL * 4][128];
     static char strikes_name[32][128];
     static int strikes[32], nstrikes;
-    char hw_id[64], hw_dir[PATH_MAX], files[4][PATH_MAX], cards[16], namearg[160];
+    char hw_id[64], hw_dir[PATH_MAX], files[ATLAS_DSP_MAX_LAYERS][PATH_MAX], cards[16], namearg[160];
     const char *preset;
     int card, nf, i, n = 0, nd, fixed = 0, diff[ATLAS_DSP_MAX_CTL * 4];
     size_t used = 0;
@@ -389,7 +395,7 @@ int atlas_base_enforce(char *log, size_t logn)
     snprintf(hw_id, sizeof(hw_id), "%s", c_hw_id);
     snprintf(hw_dir, sizeof(hw_dir), "%s", c_hw_dir);
     preset = atlas_effects_preset("volumes", hw_id);   /* personal o solo volumes */
-    nf = atlas_dsp_layer_files(preset, hw_id, hw_dir, files, 4, NULL);
+    nf = atlas_dsp_layer_files(preset, hw_id, hw_dir, files, ATLAS_DSP_MAX_LAYERS, NULL);
     for (i = 0; i < nf; i++) {
         char *t = atlas_read_file(files[i], 1 << 16);
         if (t) {

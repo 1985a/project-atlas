@@ -71,6 +71,7 @@ Guía para quien abre el código por primera vez. Para usar el programa, mira el
 | `atlas_auto.c` | Perfiles automáticos: qué suena, qué regla gana, pausa manual. |
 | `atlas_steam.c` | Género de juegos de Steam (con caché; en el daemon, en segundo plano). |
 | `atlas_eq.c` | Ecualizador según lo que suena: genera los presets `Atlas_*` desde tu preset base de EasyEffects (curvas de `presets/eq/families.conf`, volumen igualado) y los carga por el socket de EasyEffects solo cuando cambia la familia. |
+| `atlas_tune.c` | Corrección de sala (cortes en graves, balance) y de auriculares (AutoEq: índice, búsqueda tolerante a erratas, promedio de mediciones). La suma `atlas_eq` al generar los presets. |
 | `atlas_nowplaying.c` | Qué familia suena: canción de MPD (ruta → etiqueta → artista → carpeta → internet) o consola retro (núcleo de RetroArch, emulador, extensión del juego). |
 | `atlas_genre.c` | Funciones puras: normalizar y clasificar géneros (`rules/genres.map`), votar por artista o carpeta. |
 | `atlas_mpd.c` | Cliente mínimo del protocolo de MPD (sin bloquear: plazos de 300 ms; `idle` para avisos). |
@@ -93,8 +94,9 @@ código; los módulos nuevos no deberían depender de ella.
 1. `profile.c` lee `profiles/video/profile.conf`.
 2. `profile_apply.c` fija rate/quantum en PipeWire.
 3. `atlas_dsp.c` aplica las capas de la tarjeta, en este orden:
-   `base` (altavoces) → `volumes` (tu volumen) → `headphones` (si hay
-   auriculares) → efectos.
+   `base` (altavoces) → `volumes` (tu volumen, Smart Volume incluido) →
+   `headphones` (si hay auriculares) → efectos → `tweaks` (tus cambios sobre el
+   perfil; solo con los efectos de cada perfil).
 4. Los efectos son **los tuyos** (`personal.conf`), salvo que en `atlas.conf`
    pongas `profiles.effects=profile`.
 5. Si lo pediste tú (no el automático), `atlas_auto.c` pausa el modo automático
@@ -150,6 +152,19 @@ El preset se envía a `$XDG_RUNTIME_DIR/EasyEffectsServer`
 abierto se reintenta en la siguiente pasada. Estado en
 `~/.local/state/audio-profile/eq.json` (`audio-profile eq status`).
 
+**Corrección** (`atlas_tune.c`): sala (`tune.room`, `tune.balance`) con altavoces,
+AutoEq (`tune.headphones` + `headphones-eq.txt`) con auriculares. `atlas_eq_build_preset`
+la suma después de la curva de la familia; como las 32 bandas se solapan, las ganancias
+se ajustan por mínimos cuadrados sobre una rejilla fina (`fit_correction`, ~0.1 s para
+todos los presets). Con corrección, la base que toca es `Atlas_Corregido`
+(`atlas_eq_effective_base`). Al cambiar la corrección o el modo de salida
+(`atlas_output_set`), `atlas_eq_correction_changed` rehace los presets y recarga el que
+suena: EasyEffects relee el archivo aunque el nombre no cambie (medido).
+
+El socket de EasyEffects acepta conexiones aunque su hilo principal esté bloqueado (visto
+en 8.3.3: el audio pasa, pero los presets no cambian). Solo la CLI lo comprueba, con una
+pregunta que espera respuesta (`get_last_loaded_preset`, 1,5 s); el daemon no espera.
+
 ## Archivos del usuario
 
 | Ruta | Qué guarda |
@@ -161,4 +176,6 @@ abierto se reintenta en la siguiente pasada. Estado en
 | `~/.cache/audio-profile/steam/` | Géneros de juegos ya consultados. |
 | `~/.cache/audio-profile/genres/` | Familia de artistas consultados en internet (90 días; «no encontrado», 7). |
 | `~/.config/audio-profile/{eq-families.conf,retro.map,genres.map}` | Tus curvas, consolas y géneros (mandan sobre los de fábrica). |
+| `~/.config/audio-profile/headphones-eq.txt` | Corrección de auriculares (curva `GraphicEQ` de AutoEq, ya promediada). |
+| `~/.local/state/audio-profile/autoeq-index.md` | Índice de AutoEq (se renueva cada semana). |
 | `~/.local/share/easyeffects/output/Atlas_*.json` | Presets generados por `eq install` (se rehacen solos si tu preset base cambia). |

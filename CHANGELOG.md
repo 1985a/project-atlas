@@ -2,6 +2,48 @@
 
 ## Sin publicar
 
+### Corrección de sala y auriculares, comparar y nombre real de la tarjeta (2026-12-12)
+- `audio-profile eq room`: cortes en las notas graves que retumban en tu habitación. En la
+  GUI, Altavoces → Prueba de sala: 7 notas (40–160 Hz) que marcas de oído, sin micrófono.
+- `audio-profile eq balance` y prueba de centrado (izquierda, centro, derecha, centro).
+- `audio-profile eq headphones search|set|off`: corrección de auriculares con mediciones de
+  AutoEq hacia la curva Harman; varias mediciones del mismo modelo se promedian. Búsqueda
+  tolerante a erratas y espacios («hd600», «sennhieser hd 600»).
+- La corrección se suma a todos los presets `Atlas_*` y a `Atlas_Corregido` (tu base
+  corregida). Solo vale la del modo de salida actual; al cambiar entre altavoces y
+  auriculares los presets se rehacen solos.
+- Las bandas del ecualizador se solapan: copiar la curva banda a banda daba cortes más
+  hondos y anchos de lo pedido (-4 dB salían -4.8, y -4.2 a un tercio de octava en vez de
+  -2.4). Ahora se ajustan por mínimos cuadrados: error medio 0.15 dB con auriculares.
+- `audio-profile eq compare on|off` y botón «Mantén para oír tu base» en la GUI: comparación
+  al mismo volumen.
+- `doctor`: aviso de graves reforzados dos veces (X-Bass + Bass Loudness/Enhancer) y de
+  EasyEffects bloqueado (el socket acepta, pero no contesta).
+- Nombre real de la tarjeta en la GUI y en `devices` (p. ej. «Creative Sound Blaster Z» en vez
+  de «CA0132 Sound Core3D [...]»): primero la Hardware DB; si no, el códec del driver cuando
+  el nombre PCI vale para varios modelos; si no, como antes.
+- Nuevo módulo `atlas_tune.c` con sus pruebas (`tests/test_tune.c`).
+
+### Ajustes de fábrica para Sound Blaster Z + Logitech X-530 (2026-12-12)
+- `base.conf` de fábrica con gestión de graves: satélites (2") como no full-range y
+  redirección al subwoofer por debajo de 120 Hz. Sin esto la música estéreo no llegaba al
+  subwoofer (EasyEffects solo envía FL/FR).
+- Escala del crossover corregida: el driver usa valor v = (v+1) × 10 Hz (el «80 Hz» de
+  antes era 90). El driver reutiliza el crossover de X-Bass para la redirección al cambiar
+  de salida o al reanudar: los dos llevan siempre el mismo valor y el de X-Bass pasa a ser
+  parte de los altavoces.
+- Perfiles de altavoces sin X-Bass (el driver lo apaga en 5.1) y sin refuerzo a 31 Hz (el
+  subwoofer de 5,25" no llega); las curvas por género tampoco suben por debajo de 40 Hz.
+- Smart Volume ya no es de ningún perfil: va con tu volumen (`volumes.conf`). Antes el
+  perfil `music` lo apagaba y, con un sistema que dependía de él, la música bajaba ~25 dB
+  (medido con la captura «What U Hear» de la tarjeta).
+- Tus cambios sobre un perfil se guardan aparte (`tweaks.conf` / `tweaks.hp.conf`) y
+  `audio-profile dsp reset` (o «Restablecer ajustes de fábrica» en Efectos) los borra.
+- `doctor`: «Graves al subwoofer» (frontales full-range, redirección apagada, crossover
+  fuera de 80–150 Hz o distinto del de X-Bass); el aviso de graves dobles solo cuenta X-Bass
+  cuando actúa (auriculares o 2.0/4.0).
+- GUI: crossover en Hz correctos; el deslizador mueve los dos crossovers.
+
 ### Interfaz renovada (2026-12-07)
 - Solo la parte gráfica de Atlas Audio; la lógica no cambia.
 - 14 iconos simbólicos propios (servicios, conexión, hardware, acústica, latencia,
