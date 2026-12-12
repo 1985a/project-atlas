@@ -13,6 +13,7 @@
 #include <gio/gunixfdlist.h>
 
 #include "atlas.h"
+#include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
 #include "atlas_base.h"
@@ -595,11 +596,13 @@ static void pulse_events_start(void)
     g_child_watch_add(pactl_pid, on_pactl_exit, NULL);
 }
 
+static char self_exe[PATH_MAX];
+
 /* Temporizador de respaldo: lo que no avisa con eventos. */
 static gboolean auto_tick(gpointer data)
 {
     static int elapsed;
-    int base_every, auto_every = pactl_pid ? AUTO_POLL_SLOW_S : AUTO_POLL_FAST_S;
+    int base_every, ee_every = atlas_conf_int("ee.watchdog_seconds"), auto_every = pactl_pid ? AUTO_POLL_SLOW_S : AUTO_POLL_FAST_S;
     (void)data;
     if (sleeping)
         return G_SOURCE_CONTINUE;
@@ -615,6 +618,9 @@ static gboolean auto_tick(gpointer data)
         run_enforce();
     if (!ctl && elapsed % 60 == 0)
         ctl_open();   /* reintentar la suscripción */
+    /* EasyEffects bloqueado no cambia de preset: se reinicia solo */
+    if (ee_every > 0 && elapsed % (ee_every < 30 ? 30 : ee_every) < 2)
+        atlas_ee_watchdog(self_exe);
     return G_SOURCE_CONTINUE;
 }
 
@@ -644,6 +650,7 @@ int atlas_cmd_watch(int argc, char **argv)
         ssize_t l = readlink("/proc/self/exe", self, sizeof(self) - 1);
         if (l > 0) {
             self[l] = '\0';
+            snprintf(self_exe, sizeof(self_exe), "%s", self);
             atlas_steam_set_background_lookups(self);
             atlas_np_set_background_lookups(self);
         }

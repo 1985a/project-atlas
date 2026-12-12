@@ -225,6 +225,86 @@ audio-profile auto assign racing steam=244210
 audio-profile auto on|off          # aplicar a mano pausa el modo automático
 ```
 
+## Opciones
+
+Todo está también en la GUI, en la página **Opciones** (y el asistente de niveles en **Altavoces**).
+
+### EasyEffects sin bloqueos
+
+```bash
+audio-profile ee status            # abierto/bloqueado, servicio, salida, excluidos
+audio-profile ee autostart on      # abrirlo al iniciar sesión (atlas-easyeffects.service)
+audio-profile ee restart           # reiniciarlo ya
+audio-profile ee watchdog on|off   # el daemon lo reinicia solo si se bloquea (por defecto, sí)
+audio-profile ee launcher on       # que el acceso directo del menú también lo abra así
+```
+
+EasyEffects 8 (Qt Quick) se bloquea en Wayland cuando su ventana no se ve: el audio sigue,
+pero no cambia de preset. Atlas lo arranca con `QSG_RENDER_LOOP=basic`, que lo evita.
+
+### Música en todos los altavoces
+
+`audio-profile upmix on|off`: la música estéreo suena también por el central (más suave) y los
+traseros (unos 8 dB por debajo, con más ambiente y 12 ms de retraso). Es un filtro de PipeWire
+(`atlas-upmix.service`) entre EasyEffects y la tarjeta; con auriculares se aparta solo.
+
+### 5.1 directo para vídeo y juegos
+
+EasyEffects trabaja en estéreo: una película 5.1 que pasa por él llega mezclada a dos canales.
+`audio-profile surround on` saca de EasyEffects los reproductores de vídeo (mpv, VLC,
+Celluloid, Kodi…), que van directos a la tarjeta con sus 6 canales.
+`surround add|remove <programa>` cambia la lista.
+
+### Bajar la música con vídeos y llamadas
+
+`audio-profile duck on|off` y `duck level <5-90>`: mientras suena un vídeo (un reproductor
+que dice por MPRIS que está reproduciendo) o una llamada (rol `phone` o un programa de
+`duck.call_apps`), la música de MPD baja a ese % de su volumen y luego vuelve. Es opcional:
+Smart Volume de la tarjeta hace algo parecido para todo.
+
+### Noche por horario
+
+`audio-profile night on|off` y `night hours 23:00 07:00`: en ese horario el modo automático
+usa el perfil Noche para música, vídeo y navegación; los juegos conservan el suyo.
+
+### Asistente de altavoces
+
+```bash
+audio-profile speakers test fl|fr|fc|lfe|rl|rr|all   # ruido rosa por un altavoz
+audio-profile speakers level                         # niveles respecto a los frontales
+audio-profile speakers level center -2               # y se guarda en tu base de volumen
+audio-profile speakers sweep                         # barrido 40-250 Hz: el paso al subwoofer
+```
+
+El ruido de los satélites va de 500 Hz a 2 kHz y el del subwoofer de 30 a 100 Hz, para que la
+redirección de graves no se mezcle en la comparación.
+
+### Crossfeed para auriculares
+
+`audio-profile eq crossfeed on|off`: añade a los presets de Atlas un crossfeed suave (700 Hz,
+6 dB). Solo con auriculares.
+
+### Bandeja, atajos y móvil
+
+- `audio-profile tray on`: icono en la bandeja. Clic izquierdo: abre Atlas Audio; clic
+  derecho: perfil, salida y estas opciones; rueda: volumen.
+- sway, modo Audio (`$mod+Shift+a`): `u` 5 altavoces, `d` 5.1 directo, `b` bajar música,
+  `z` noche, `k` reiniciar EasyEffects.
+- `audio-profile remote on`: una página para el móvil en tu red local (puerto 8765) con
+  volumen, música, salida, perfiles y opciones. Cada petición lleva una clave de 128 bits que
+  va en el fragmento del enlace (`#…`), así que no viaja en la URL que ve el servidor.
+  `remote new-key` invalida el enlace anterior.
+
+### Llevar tus ajustes a otro PC
+
+```bash
+audio-profile settings export atlas-ajustes.tar.gz   # tu configuración + presets de EasyEffects
+audio-profile settings import atlas-ajustes.tar.gz   # guarda antes los de ahora
+```
+
+Al importar solo se aceptan esas dos carpetas (nada de rutas absolutas ni `..`). La clave del
+móvil no se exporta.
+
 ## Hardware DB
 
 ```bash
@@ -252,7 +332,8 @@ datos de pacman, extrae solo los plugins y declara `LV2_PATH`, `LADSPA_PATH`, et
 
 | Ruta | Contenido |
 |---|---|
-| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`) |
+| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`, `upmix.*`, `surround.*`, `duck.*`, `night.*`, `ee.*`, `remote.*`) |
+| `~/.config/audio-profile/remote.key` | clave del control desde el móvil (solo tu usuario) |
 | `~/.config/audio-profile/headphones-eq.txt` | curva de corrección de tus auriculares (AutoEq) |
 | `~/.config/audio-profile/{profiles,hardware,presets,snapshots}` | datos del usuario |
 | `~/.local/state/audio-profile/` | historial, informes, copias ALSA, estado |

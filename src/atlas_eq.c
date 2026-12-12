@@ -21,6 +21,9 @@
 #include "atlas_tune.h"
 #include "profile.h"
 
+/* crossfeed «Chu Moy» de bs2b: 700 Hz y 6 dB, suave y natural */
+#define EQ_CROSSFEED_HZ 700
+#define EQ_CROSSFEED_DB 6.0
 #define EQ_SAMPLE_RATE      48000.0   /* EasyEffects trabaja a 48 kHz */
 #define EQ_LEVEL_POINTS     240       /* muestras log entre 20 Hz y 20 kHz */
 #define EQ_OUTPUT_LIMIT_DB  24.0
@@ -392,6 +395,35 @@ static int apply_channel(JsonObject *ch, int bands, const AtlasEqFamily *f, cons
     return 0;
 }
 
+/* Crossfeed detrás del ecualizador (si el preset no lo trae ya). */
+static void add_crossfeed(JsonObject *pipeline, const char *eqkey)
+{
+    JsonArray *order = json_object_get_array_member(pipeline, "plugins_order"), *next;
+    JsonObject *cf;
+    guint i;
+
+    for (i = 0; i < json_array_get_length(order); i++) {
+        const char *s = json_array_get_string_element(order, i);
+        if (s && !strncmp(s, "crossfeed#", 10))
+            return;
+    }
+    next = json_array_new();
+    for (i = 0; i < json_array_get_length(order); i++) {
+        const char *s = json_array_get_string_element(order, i);
+        json_array_add_string_element(next, s);
+        if (s && !strcmp(s, eqkey))
+            json_array_add_string_element(next, "crossfeed#0");
+    }
+    json_object_set_array_member(pipeline, "plugins_order", next);
+    cf = json_object_new();
+    json_object_set_boolean_member(cf, "bypass", FALSE);
+    json_object_set_double_member(cf, "input-gain", 0.0);
+    json_object_set_double_member(cf, "output-gain", 0.0);
+    json_object_set_int_member(cf, "fcut", EQ_CROSSFEED_HZ);
+    json_object_set_double_member(cf, "feed", EQ_CROSSFEED_DB);
+    json_object_set_object_member(pipeline, "crossfeed#0", cf);
+}
+
 int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, const AtlasTuneCorrection *corr,
                           char **out, double *comp_db)
 {
@@ -448,6 +480,8 @@ int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, const A
         if (comp_db)
             *comp_db = comp;
     }
+    if (corr && corr->crossfeed)
+        add_crossfeed(pipeline, eqkey);
     g = json_generator_new();
     json_generator_set_root(g, json_parser_get_root(p));
     json_generator_set_pretty(g, TRUE);
@@ -720,7 +754,7 @@ const char *atlas_eq_easyeffects_text(int state)
     case ATLAS_EE_RUNNING:
         return "abierto";
     case ATLAS_EE_CLOSED:
-        return "instalado pero cerrado (ábrelo o: easyeffects --service-mode -w)";
+        return "instalado pero cerrado (ábrelo o: audio-profile ee start)";
     case ATLAS_EE_STUCK:
         return "abierto pero NO responde (bloqueado: el audio pasa, pero no cambia de preset)";
     default:
@@ -1146,7 +1180,8 @@ static void usage(void)
          "  room [<Hz>:<dB>...|off]  cortes de sala en los graves que retumban (altavoces)\n"
          "  balance [<-50..50>] balance izquierda/derecha (altavoces; 0 = centro)\n"
          "  headphones [search <texto> | set <modelo> | off]\n"
-         "                      corrección de auriculares de AutoEq (con auriculares)");
+         "                      corrección de auriculares de AutoEq (con auriculares)\n"
+         "  crossfeed [on|off]  auriculares: sonido menos «dentro de la cabeza»");
 }
 
 int atlas_cmd_eq(int argc, char **argv)
@@ -1220,6 +1255,8 @@ int atlas_cmd_eq(int argc, char **argv)
         return atlas_cmd_tune_room(argc - 1, argv + 1);
     if (!strcmp(sub, "balance"))
         return atlas_cmd_tune_balance(argc - 1, argv + 1);
+    if (!strcmp(sub, "crossfeed"))
+        return atlas_cmd_tune_crossfeed(argc - 1, argv + 1);
     if (!strcmp(sub, "headphones"))
         return atlas_cmd_tune_headphones(argc - 1, argv + 1);
     if (!strcmp(sub, "families")) {

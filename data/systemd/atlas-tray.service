@@ -1,0 +1,12 @@
+[Unit]
+Description=Project Atlas: icono de Atlas Audio en la bandeja
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=@BINDIR@/atlas-audio --tray
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

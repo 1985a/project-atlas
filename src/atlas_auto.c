@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "atlas.h"
@@ -479,6 +480,25 @@ static int player_matches(const Player *p, const AtlasAutoStream *s)
     return s->app[0] && strcasestr(s->app, prog) != NULL;
 }
 
+/* Volumen del primer canal en % ("volume": {"front-left": {"value_percent": "80%"}}). */
+static int stream_volume(JsonObject *o)
+{
+    JsonObject *v = json_object_has_member(o, "volume") ? json_object_get_object_member(o, "volume") : NULL;
+    GList *keys;
+    int pct = -1;
+
+    if (!v)
+        return -1;
+    keys = json_object_get_members(v);
+    if (keys) {
+        JsonObject *ch = json_object_get_object_member(v, keys->data);
+        if (ch && json_object_has_member(ch, "value_percent"))
+            pct = atoi(json_object_get_string_member(ch, "value_percent"));
+    }
+    g_list_free(keys);
+    return pct;
+}
+
 int atlas_auto_streams(AtlasAutoStream *out, int max)
 {
     char *json = NULL;
@@ -528,6 +548,8 @@ int atlas_auto_streams(AtlasAutoStream *out, int max)
         snprintf(s->role, sizeof(s->role), "%s", pstr(props, "media.role"));
         s->pid = atoi(pstr(props, "application.process.id"));
         s->corked = json_object_has_member(o, "corked") && json_object_get_boolean_member(o, "corked");
+        s->index = json_object_has_member(o, "index") ? (int)json_object_get_int_member(o, "index") : -1;
+        s->volume = stream_volume(o);
         steam_appid(s->pid, s->steam_appid, sizeof(s->steam_appid));
         if (s->steam_appid[0])
             atlas_steam_genre(s->steam_appid, s->genre, sizeof(s->genre));
@@ -624,6 +646,147 @@ int atlas_auto_assign(const char *profile, const char *conds)
     return r;
 }
 
+/* ============================================= noche y bajar la música */
+
+int atlas_hhmm_parse(const char *s)
+{
+    int h, m;
+    char end;
+
+    if (!s || sscanf(s, "%d:%d%c", &h, &m, &end) != 2 || h < 0 || h > 23 || m < 0 || m > 59)
+        return -1;
+    return h * 60 + m;
+}
+
+int atlas_night_window(int now_min, int start_min, int end_min)
+{
+    if (start_min < 0 || end_min < 0 || start_min == end_min)
+        return 0;
+    if (start_min < end_min)
+        return now_min >= start_min && now_min < end_min;
+    return now_min >= start_min || now_min < end_min;   /* cruza la medianoche */
+}
+
+int atlas_night_replaces(const char *profile)
+{
+    static const char *const games[] = { "fps", "racing", "adventure", "gaming", "retro", "night", NULL };
+    int i;
+
+    if (!profile || !*profile)
+        return 0;
+    for (i = 0; games[i]; i++)
+        if (!strcmp(profile, games[i]))
+            return 0;
+    return 1;
+}
+
+static int night_now(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+
+    if (!atlas_conf_bool("night.auto") || !localtime_r(&t, &tm))
+        return 0;
+    return atlas_night_window(tm.tm_hour * 60 + tm.tm_min, atlas_hhmm_parse(atlas_conf_get("night.start")),
+                              atlas_hhmm_parse(atlas_conf_get("night.end")));
+}
+
+/* ¿item está en la lista separada por comas? (sin mayúsculas ni espacios de los lados) */
+static int in_list(const char *list, const char *item)
+{
+    char buf[512], *tok, *save = NULL;
+
+    if (!item || !*item)
+        return 0;
+    snprintf(buf, sizeof(buf), "%s", list ? list : "");
+    for (tok = strtok_r(buf, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        char *end;
+        while (*tok == ' ')
+            tok++;
+        end = tok + strlen(tok);
+        while (end > tok && end[-1] == ' ')
+            *--end = '\0';
+        if (*tok && !strcasecmp(tok, item))
+            return 1;
+    }
+    return 0;
+}
+
+/* Por programa o por nombre de aplicación (MPD con salida PipeWire no dice
+ * su programa, solo «Music Player Daemon»). */
+static int stream_in_list(const char *list, const AtlasAutoStream *s)
+{
+    return in_list(list, s->binary) || in_list(list, s->app);
+}
+
+int atlas_duck_is_music(const AtlasAutoStream *s, const char *music_apps)
+{
+    return !s->corked && s->index >= 0 && stream_in_list(music_apps, s);
+}
+
+int atlas_duck_is_voice(const AtlasAutoStream *s, const char *music_apps, const char *call_apps)
+{
+    if (s->corked || stream_in_list(music_apps, s))
+        return 0;
+    /* llamadas: por rol o por programa */
+    if (!strcmp(s->role, "phone") || !strcmp(s->role, "communication") || stream_in_list(call_apps, s))
+        return 1;
+    /* vídeo: un reproductor que dice por MPRIS que está sonando (una
+     * pestaña en pausa no cuenta, aunque su stream siga abierto) */
+    return s->mpris[0] != '\0';
+}
+
+int atlas_duck_volume(int original, int pct)
+{
+    int v = original * pct / 100;
+    return v < 1 ? 1 : v;
+}
+
+/* Baja el stream de la música mientras suena una voz y lo devuelve después. */
+static void duck_pass(const AtlasAutoStream *st, int n)
+{
+    static int ducked_index = -1, saved_volume = -1;
+    const char *music = atlas_conf_get("duck.music_apps"), *calls = atlas_conf_get("duck.call_apps");
+    int i, voice = 0, music_i = -1;
+    char idx[16], vol[16];
+
+    for (i = 0; i < n; i++) {
+        if (music_i < 0 && atlas_duck_is_music(&st[i], music))
+            music_i = i;
+        voice |= atlas_duck_is_voice(&st[i], music, calls);
+    }
+    /* el stream bajado ya no existe (canción nueva, MPD reiniciado) */
+    if (ducked_index >= 0 && (music_i < 0 || st[music_i].index != ducked_index)) {
+        int alive = 0;
+        for (i = 0; i < n; i++)
+            alive |= st[i].index == ducked_index;
+        if (alive && saved_volume > 0) {
+            snprintf(idx, sizeof(idx), "%d", ducked_index);
+            snprintf(vol, sizeof(vol), "%d%%", saved_volume);
+            atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
+        }
+        ducked_index = -1;
+    }
+    if (music_i < 0)
+        return;
+    snprintf(idx, sizeof(idx), "%d", st[music_i].index);
+    if (voice && atlas_conf_bool("duck.enabled") && ducked_index < 0 && st[music_i].volume > 0) {
+        int pct = atlas_conf_int("duck.level");
+        saved_volume = st[music_i].volume;
+        ducked_index = st[music_i].index;
+        snprintf(vol, sizeof(vol), "%d%%", atlas_duck_volume(saved_volume, pct > 0 && pct < 100 ? pct : 30));
+        atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
+        printf("música bajada mientras suena otra cosa\n");
+        fflush(stdout);
+    } else if ((!voice || !atlas_conf_bool("duck.enabled")) && ducked_index == st[music_i].index) {
+        snprintf(vol, sizeof(vol), "%d%%", saved_volume);
+        atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
+        ducked_index = -1;
+        printf("música devuelta a su volumen\n");
+        fflush(stdout);
+    }
+}
+
 /* ================================================================ tick */
 
 #define AUTO_SETTLE_MS 3000   /* el ganador debe mantenerse este tiempo */
@@ -637,10 +800,16 @@ int atlas_auto_tick(void)
     char winner[64], reason[256];
     int n, released = 0;
 
+    const char *apply;
+    char night_reason[300];
+
     atlas_auto_state_load(&s);
-    if (!s.enabled)
+    if (!s.enabled && !atlas_conf_bool("duck.enabled"))
         return 0;   /* modo manual */
     n = atlas_auto_streams(st, ATLAS_AUTO_MAX_STREAMS);
+    duck_pass(st, n > 0 ? n : 0);
+    if (!s.enabled)
+        return 0;
     if (n <= 0 || atlas_auto_evaluate(st, n, winner, sizeof(winner), reason, sizeof(reason)) != 0)
         return 0;   /* nada sonando: se mantiene el perfil actual */
     if (strcmp(winner, candidate)) {
@@ -669,7 +838,15 @@ int atlas_auto_tick(void)
         s.lock_winner[0] = '\0';
         released = 1;
     }
-    if (!strcmp(winner, s.current)) {
+    /* de noche (por horario) todo lo que no es un juego usa el perfil nocturno;
+     * el bloqueo manual sigue comparando con lo que sonaría de día */
+    apply = winner;
+    if (night_now() && atlas_night_replaces(winner)) {
+        apply = "night";
+        snprintf(night_reason, sizeof(night_reason), "%s (horario de noche → night)", reason);
+        snprintf(reason, sizeof(reason), "%.*s", (int)sizeof(reason) - 1, night_reason);
+    }
+    if (!strcmp(apply, s.current)) {
         if (released) {
             snprintf(s.reason, sizeof(s.reason), "%s", reason);
             atlas_timestamp(s.updated, sizeof(s.updated), 0);
@@ -680,8 +857,8 @@ int atlas_auto_tick(void)
 
     printf("auto: %s\n", reason);
     fflush(stdout);
-    if (atlas_apply_profile_id(winner, 1) == 0) {
-        snprintf(s.current, sizeof(s.current), "%s", winner);
+    if (atlas_apply_profile_id(apply, 1) == 0) {
+        snprintf(s.current, sizeof(s.current), "%s", apply);
         snprintf(s.reason, sizeof(s.reason), "%s", reason);
         atlas_timestamp(s.updated, sizeof(s.updated), 0);
         atlas_auto_state_save(&s);
@@ -833,4 +1010,88 @@ int atlas_cmd_auto(int argc, char **argv)
     if (!n)
         puts("  (ninguno)");
     return 0;
+}
+
+/* ====================================================== duck y night */
+
+int atlas_cmd_duck(int argc, char **argv)
+{
+    const char *sub = argc > 0 ? argv[0] : "status";
+
+    if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
+        atlas_conf_set("duck.enabled", !strcmp(sub, "on") ? "yes" : "no");
+        printf("Bajar la música mientras suena un vídeo o una llamada: %s\n", !strcmp(sub, "on") ? "sí" : "no");
+        return 0;
+    }
+    if (!strcmp(sub, "level") && argc > 1) {
+        char *end;
+        long v = strtol(argv[1], &end, 10);
+        if (end == argv[1] || *end || v < 5 || v > 90) {
+            fprintf(stderr, "El nivel va de 5 a 90 (%% del volumen que tenía la música).\n");
+            return 2;
+        }
+        atlas_conf_set("duck.level", argv[1]);
+        printf("La música baja al %ld%% de su volumen.\n", v);
+        return 0;
+    }
+    if (!strcmp(sub, "status")) {
+        if (atlas_json_mode) {
+            JsonBuilder *b = json_builder_new();
+            json_builder_begin_object(b);
+            atlas_json_kv_bool(b, "enabled", atlas_conf_bool("duck.enabled"));
+            atlas_json_kv_int(b, "level", atlas_conf_int("duck.level"));
+            atlas_json_kv_str(b, "music_apps", atlas_conf_get("duck.music_apps"));
+            atlas_json_kv_str(b, "call_apps", atlas_conf_get("duck.call_apps"));
+            json_builder_end_object(b);
+            atlas_json_print(b);
+            return 0;
+        }
+        printf("Bajar la música : %s\nNivel           : %d%%\nMúsica          : %s\nLlamadas        : %s\n",
+               atlas_conf_bool("duck.enabled") ? "sí" : "no", atlas_conf_int("duck.level"),
+               atlas_conf_get("duck.music_apps"), atlas_conf_get("duck.call_apps"));
+        return 0;
+    }
+    fprintf(stderr, "Uso: audio-profile duck [status|on|off|level <5-90>]\n");
+    return 2;
+}
+
+int atlas_cmd_night(int argc, char **argv)
+{
+    const char *sub = argc > 0 ? argv[0] : "status";
+
+    if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
+        atlas_conf_set("night.auto", !strcmp(sub, "on") ? "yes" : "no");
+        printf("Perfil de noche por horario (%s a %s): %s\n", atlas_conf_get("night.start"),
+               atlas_conf_get("night.end"), !strcmp(sub, "on") ? "sí" : "no");
+        return 0;
+    }
+    if (!strcmp(sub, "hours") && argc > 2) {
+        if (atlas_hhmm_parse(argv[1]) < 0 || atlas_hhmm_parse(argv[2]) < 0 ||
+            atlas_hhmm_parse(argv[1]) == atlas_hhmm_parse(argv[2])) {
+            fprintf(stderr, "Horas en formato HH:MM, distintas (p. ej. 23:00 07:00).\n");
+            return 2;
+        }
+        atlas_conf_set("night.start", argv[1]);
+        atlas_conf_set("night.end", argv[2]);
+        printf("Horario de noche: de %s a %s\n", argv[1], argv[2]);
+        return 0;
+    }
+    if (!strcmp(sub, "status")) {
+        if (atlas_json_mode) {
+            JsonBuilder *b = json_builder_new();
+            json_builder_begin_object(b);
+            atlas_json_kv_bool(b, "enabled", atlas_conf_bool("night.auto"));
+            atlas_json_kv_str(b, "start", atlas_conf_get("night.start"));
+            atlas_json_kv_str(b, "end", atlas_conf_get("night.end"));
+            atlas_json_kv_bool(b, "now", night_now());
+            json_builder_end_object(b);
+            atlas_json_print(b);
+            return 0;
+        }
+        printf("Perfil de noche por horario: %s (de %s a %s)%s\n", atlas_conf_bool("night.auto") ? "sí" : "no",
+               atlas_conf_get("night.start"), atlas_conf_get("night.end"), night_now() ? " · ahora es de noche" : "");
+        return 0;
+    }
+    fprintf(stderr, "Uso: audio-profile night [status|on|off|hours <HH:MM> <HH:MM>]\n");
+    return 2;
 }

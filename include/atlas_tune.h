@@ -42,6 +42,7 @@ typedef struct {
     double hz[ATLAS_TUNE_MAX_POINTS];      /* crecientes */
     double db[ATLAS_TUNE_MAX_POINTS];
     double balance;                        /* -50..50; 0 = centro */
+    int crossfeed;                         /* auriculares: mezcla un poco cada canal en el otro */
 } AtlasTuneCorrection;
 
 /* Una línea del índice de AutoEq (results/INDEX.md). */
@@ -107,6 +108,7 @@ int atlas_tune_load(AtlasTuneCorrection *c);
 /* ¿Hay corrección guardada para algún modo? (para no regenerar en balde) */
 int atlas_tune_configured(void);
 
+int atlas_cmd_tune_crossfeed(int argc, char **argv);
 int atlas_cmd_tune_room(int argc, char **argv);
 int atlas_cmd_tune_balance(int argc, char **argv);
 int atlas_cmd_tune_headphones(int argc, char **argv);

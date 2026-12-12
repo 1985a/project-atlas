@@ -58,3 +58,4 @@ tests/test_steam
 tests/test_conf
 __pycache__/
 *.pyc
+tests/test_extras

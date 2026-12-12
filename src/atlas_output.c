@@ -7,6 +7,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
 #include "atlas_dsp.h"
@@ -205,6 +206,8 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
      * auriculares: los presets de EasyEffects se rehacen con la del modo nuevo */
     if (atlas_tune_configured())
         atlas_eq_correction_changed(0);
+    /* la música en 5 altavoces solo tiene sentido con los altavoces */
+    atlas_upmix_output_changed(m);
 
     if (!atlas_json_mode)
         printf("Salida: %s%s\n", m == ATLAS_OUT_HEADPHONES ? "auriculares" : "altavoces",

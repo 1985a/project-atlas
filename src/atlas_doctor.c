@@ -141,9 +141,9 @@ static void check_eq(void)
     if (ee == ATLAS_EE_MISSING)
         snprintf(c->fix, sizeof(c->fix), "sudo pacman -S easyeffects && audio-profile eq install");
     else if (ee == ATLAS_EE_CLOSED)
-        snprintf(c->fix, sizeof(c->fix), "easyeffects --service-mode -w &");
+        snprintf(c->fix, sizeof(c->fix), "audio-profile ee autostart on");
     else if (ee == ATLAS_EE_STUCK)
-        snprintf(c->fix, sizeof(c->fix), "pkill -KILL -x easyeffects; sleep 1; easyeffects --service-mode -w &");
+        snprintf(c->fix, sizeof(c->fix), "audio-profile ee restart");
 }
 
 /* Graves reforzados dos veces: X-Bass en el DSP de la tarjeta y un refuerzo

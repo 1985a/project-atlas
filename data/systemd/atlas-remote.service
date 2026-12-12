@@ -1,0 +1,15 @@
+[Unit]
+Description=Project Atlas: control de Atlas Audio desde el móvil (red local)
+After=network-online.target pipewire-pulse.service
+
+[Service]
+ExecStart=@BINDIR@/atlas-audio --remote
+Restart=on-failure
+RestartSec=5
+# el sistema (/usr, /etc) de solo lectura: solo toca tus ajustes de audio
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=default.target

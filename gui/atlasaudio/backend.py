@@ -483,3 +483,76 @@ def conf_set(key: str, value: str):
     tmp = path.with_suffix(".tmp")
     tmp.write_text("\n".join(out) + "\n")
     tmp.replace(path)
+
+
+# --- extras: EasyEffects, altavoces, música, noche, bandeja, móvil y ajustes --------------------------
+
+def feature_status(cmd: str) -> dict:
+    """Estado JSON de ee, upmix, surround, duck, night, tray o remote ({} si falla)."""
+    try:
+        r = run(cmd, "status", timeout=15)
+        return r if isinstance(r, dict) else {}
+    except (CliError, ValueError):
+        return {}
+
+
+def feature_set(cmd: str, on: bool):
+    # upmix y surround reinician EasyEffects: unos segundos
+    return run(cmd, "on" if on else "off", json_out=False, timeout=90)
+
+
+def ee_restart():
+    return run("ee", "restart", json_out=False, timeout=60)
+
+
+def ee_autostart(on: bool):
+    return run("ee", "autostart", "on" if on else "off", json_out=False, timeout=60)
+
+
+def ee_watchdog(on: bool):
+    return run("ee", "watchdog", "on" if on else "off", json_out=False)
+
+
+def duck_level(pct: int):
+    return run("duck", "level", str(int(pct)), json_out=False)
+
+
+def night_hours(start: str, end: str):
+    return run("night", "hours", start, end, json_out=False)
+
+
+def crossfeed(on: bool):
+    return run("eq", "crossfeed", "on" if on else "off", json_out=False, timeout=60)
+
+
+def remote_new_key():
+    return run("remote", "new-key", json_out=False, timeout=30)
+
+
+def speakers_test(channel: str, seconds: int = 3):
+    return run("speakers", "test", channel, str(seconds), json_out=False, timeout=seconds * 6 + 20)
+
+
+def speakers_sweep():
+    return run("speakers", "sweep", json_out=False, timeout=30)
+
+
+def speakers_levels() -> dict:
+    try:
+        r = run("speakers", "level", timeout=15)
+        return r if isinstance(r, dict) else {}
+    except (CliError, ValueError):
+        return {}
+
+
+def speakers_level_set(group: str, db: float):
+    return run("speakers", "level", group, f"{db:.1f}", json_out=False, timeout=30)
+
+
+def settings_export(path: str, with_ee: bool = True):
+    args = ["settings", "export", path] + ([] if with_ee else ["--no-easyeffects"])
+    return run(*args, json_out=False, timeout=90)
+
+
+def settings_import(path: str):
+    return run("settings", "import", path, json_out=False, timeout=120)

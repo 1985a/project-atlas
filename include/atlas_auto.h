@@ -39,6 +39,8 @@ typedef struct {
     char mpris[256];        /* títulos MPRIS en reproducción del mismo proceso */
     char profile[64];       /* perfil elegido por las reglas ("" = ninguno) */
     char rule[256];
+    int index;              /* sink-input de PulseAudio (para bajarle el volumen) */
+    int volume;             /* volumen del stream en % (el del primer canal) */
 } AtlasAutoStream;
 
 typedef struct {
@@ -63,6 +65,20 @@ const char *atlas_auto_mode(const AtlasAutoState *s);
 int atlas_auto_rule_matches(const char *conds, const AtlasAutoStream *st);
 
 int atlas_auto_streams(AtlasAutoStream *out, int max);
+
+/* --- modo noche por horario y bajar la música (puras, con pruebas) --- */
+/* "23:30" -> minutos desde medianoche; -1 si no es válido. */
+int atlas_hhmm_parse(const char *s);
+/* ¿now está dentro de [start, end)? Cruza la medianoche si start > end. */
+int atlas_night_window(int now_min, int start_min, int end_min);
+/* Los juegos conservan su perfil de noche; el resto pasa a "night". */
+int atlas_night_replaces(const char *profile);
+/* ¿Este stream es una voz que debe bajar la música? (vídeo o llamada que suena) */
+int atlas_duck_is_voice(const AtlasAutoStream *s, const char *music_apps, const char *call_apps);
+/* ¿Es la música que se baja? */
+int atlas_duck_is_music(const AtlasAutoStream *s, const char *music_apps);
+/* Volumen bajado: pct % del volumen que tenía (mínimo 1). */
+int atlas_duck_volume(int original, int pct);
 /* Evalúa y devuelve el perfil ganador ("" si no hay streams). */
 int atlas_auto_evaluate(AtlasAutoStream *streams, int n, char *winner, size_t wn,
                         char *reason, size_t rn);
@@ -74,6 +90,8 @@ int atlas_auto_assign(const char *profile, const char *conds);
 int atlas_auto_tick(void);
 
 int atlas_cmd_auto(int argc, char **argv);
+int atlas_cmd_duck(int argc, char **argv);
+int atlas_cmd_night(int argc, char **argv);
 
 /* Aplica un perfil por id. by_auto=1 no activa el bloqueo manual. */
 int atlas_apply_profile_id(const char *id, int by_auto);

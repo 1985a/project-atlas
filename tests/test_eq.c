@@ -241,6 +241,38 @@ static double response_delta(const char *a_json, const char *b_json, double f)
     return r[1] - r[0];
 }
 
+/* Crossfeed (auriculares): detrás del ecualizador, una sola vez. */
+static void test_crossfeed(void)
+{
+    AtlasTuneCorrection c;
+    char *out = NULL, *again = NULL;
+    const char *p;
+
+    memset(&c, 0, sizeof(c));
+    c.crossfeed = 1;
+    TEST_ASSERT(atlas_tune_active(&c));
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[0], &c, &out, NULL), 0);
+    TEST_ASSERT(out && strstr(out, "\"crossfeed#0\""));
+    p = out ? strstr(out, "\"equalizer#0\",") : NULL;
+    TEST_ASSERT(p && strstr(p, "\"crossfeed#0\"") != NULL);   /* en plugins_order, tras el ecualizador */
+    TEST_ASSERT(out && strstr(out, "\"fcut\" : 700"));
+    /* sobre un preset que ya lo trae: no se duplica */
+    TEST_ASSERT_EQ(atlas_eq_build_preset(out, &fams[0], &c, &again, NULL), 0);
+    if (again) {
+        int count = 0;
+        for (p = again; (p = strstr(p, "crossfeed#0")); p++)
+            count++;
+        TEST_ASSERT_EQ_INT(2, count);   /* en plugins_order y como objeto */
+    }
+    /* sin crossfeed: nada */
+    free(out);
+    c.crossfeed = 0;
+    TEST_ASSERT_EQ(atlas_eq_build_preset(BASE, &fams[0], &c, &out, NULL), 0);
+    TEST_ASSERT(out && !strstr(out, "crossfeed"));
+    free(out);
+    free(again);
+}
+
 static void test_build_corrected(void)
 {
     AtlasTuneCorrection c;
@@ -370,6 +402,7 @@ int main(void)
     test_level();
     test_build();
     test_build_corrected();
+    test_crossfeed();
     test_clamp();
     test_factory();
     return test_summary();

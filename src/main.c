@@ -10,6 +10,9 @@
 #include "atlas_eq.h"
 #include "atlas_nowplaying.h"
 #include "atlas_dsp.h"
+#include "atlas_ee.h"
+#include "atlas_speakers.h"
+#include "atlas_transfer.h"
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
 #include "atlas_recover.h"
@@ -62,6 +65,16 @@ static void usage(void)
     puts("  eq [status|on|off|install|base|online|why|families]   ecualizador según lo que suena");
     puts("  genre-lookup <artista>    género de un artista en internet (MusicBrainz/iTunes)");
     puts("  output [status|speakers|headphones|toggle]   altavoces 5.1 / auriculares");
+    puts("  speakers test <fl|fr|fc|lfe|rl|rr|all> · sweep · level [rear|center|lfe <dB>]");
+    puts("                            asistente de altavoces: ruido por altavoz y niveles");
+    puts("  upmix [status|on|off]     música en los 5 altavoces (no solo frontales y sub)");
+    puts("  surround [status|on|off|add|remove <programa>]   5.1 directo para vídeo y juegos");
+    puts("  duck [status|on|off|level <%>]   bajar la música mientras suena un vídeo o una llamada");
+    puts("  night [status|on|off|hours <inicio> <fin>]   perfil de noche por horario");
+    puts("  ee [status|check|restart|autostart|launcher|watchdog]   EasyEffects (arranque y vigilancia)");
+    puts("  remote [status|on|off|new-key]   control desde el móvil (red local, con clave)");
+    puts("  tray [status|on|off]      icono en la bandeja");
+    puts("  settings export|import <archivo.tar.gz>   llevar tus ajustes a otro PC");
     puts("  save <nombre> | load <nombre>   instantáneas completas del usuario");
     puts("");
     puts("Base de volumen (se mantiene con todos los perfiles)");
@@ -232,6 +245,24 @@ int main(int argc, char **argv)
         return atlas_cmd_base(argc - 2, argv + 2);
     if (!strcmp(cmd, "output"))
         return atlas_cmd_output(argc - 2, argv + 2);
+    if (!strcmp(cmd, "speakers"))
+        return atlas_cmd_speakers(argc - 2, argv + 2);
+    if (!strcmp(cmd, "upmix"))
+        return atlas_cmd_upmix(argc - 2, argv + 2);
+    if (!strcmp(cmd, "surround"))
+        return atlas_cmd_surround(argc - 2, argv + 2);
+    if (!strcmp(cmd, "ee"))
+        return atlas_cmd_ee(argc - 2, argv + 2);
+    if (!strcmp(cmd, "duck"))
+        return atlas_cmd_duck(argc - 2, argv + 2);
+    if (!strcmp(cmd, "night"))
+        return atlas_cmd_night(argc - 2, argv + 2);
+    if (!strcmp(cmd, "tray"))
+        return atlas_cmd_tray(argc - 2, argv + 2);
+    if (!strcmp(cmd, "remote"))
+        return atlas_cmd_remote(argc - 2, argv + 2);
+    if (!strcmp(cmd, "settings"))
+        return atlas_cmd_settings(argc - 2, argv + 2);
     if (!strcmp(cmd, "steam-genre"))
         return atlas_cmd_steam_genre(argc - 2, argv + 2);
     if (!strcmp(cmd, "eq"))

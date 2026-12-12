@@ -48,6 +48,7 @@ run_test test_mpd
 run_test test_eq
 run_test test_nowplaying
 run_test test_tune
+run_test test_extras
 
 echo
 echo "=========================="

@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_ee.h"
 
 int atlas_json_mode = 0;
 int atlas_quiet = 0;
@@ -595,6 +596,23 @@ static const char *conf_defaults[][2] = {
     { "eq.mpd", "" },                          /* vacío = $MPD_HOST, socket de usuario o 127.0.0.1:6600 */
     /* salida */
     { "output.follow_jack", "yes" },           /* cambiar al enchufar/desenchufar auriculares */
+    { "upmix.enabled", "no" },                 /* música en los 5 altavoces */
+    { "surround.enabled", "no" },              /* reproductores de vídeo directos a la tarjeta (5.1) */
+    { "surround.apps", ATLAS_SURROUND_APPS_DEFAULT },
+    /* bajar la música mientras suena otra cosa */
+    { "duck.enabled", "no" },
+    { "duck.level", "30" },                    /* % del volumen que tenía */
+    { "duck.music_apps", "mpd, Music Player Daemon" },
+    { "duck.call_apps", "discord,zoom,teams,teams-for-linux,skypeforlinux,signal-desktop,telegram-desktop,mumble,jitsi-meet" },
+    /* perfil de noche por horario */
+    { "night.auto", "no" },
+    { "night.start", "23:00" },
+    { "night.end", "07:00" },
+    /* EasyEffects */
+    { "ee.watchdog_seconds", "120" },          /* 0 = sin vigilancia */
+    /* control desde el móvil */
+    { "remote.port", "8765" },
+    { "tune.crossfeed", "no" },
     /* recuperación */
     { "recover.max_level", "3" },
     { "recover.portal_units", "xdg-desktop-portal-wlr.service" },
@@ -605,7 +623,7 @@ static const char *conf_defaults[][2] = {
     { NULL, NULL }
 };
 
-#define CONF_MAX 64
+#define CONF_MAX 96
 static char conf_keys[CONF_MAX][64];
 static char conf_vals[CONF_MAX][256];
 static int conf_n = -1;

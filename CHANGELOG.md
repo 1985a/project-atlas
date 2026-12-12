@@ -2,6 +2,27 @@
 
 ## Sin publicar
 
+### EasyEffects sin bloqueos, 5.1 de verdad, asistente de altavoces y más (2026-12-12)
+- `audio-profile ee`: EasyEffects como servicio (`atlas-easyeffects.service`) con
+  `QSG_RENDER_LOOP=basic`, que evita su bloqueo en Wayland; arranque al iniciar sesión,
+  reinicio y vigilancia: el daemon lo reinicia solo si deja de responder.
+- `audio-profile upmix`: música en los 5 altavoces con un filtro de PipeWire
+  (`atlas-upmix.service`); se aparta solo con auriculares.
+- `audio-profile surround`: los reproductores de vídeo van directos a la tarjeta (5.1 real)
+  sin pasar por EasyEffects.
+- `audio-profile duck`: baja la música de MPD mientras suena un vídeo o una llamada.
+- `audio-profile night`: perfil Noche por horario (los juegos conservan el suyo).
+- `audio-profile speakers`: ruido rosa por altavoz, niveles respecto a los frontales
+  (guardados en la base de volumen) y barrido de graves para el paso al subwoofer.
+- `audio-profile eq crossfeed`: crossfeed para auriculares en los presets de Atlas.
+- Icono en la bandeja (`audio-profile tray`: clic izquierdo abre la app, derecho el menú, rueda
+  el volumen), atajos nuevos en el modo Audio de sway y control
+  desde el móvil en la red local con clave (`audio-profile remote`).
+- `audio-profile settings export|import`: tus ajustes y presets en un `.tar.gz`; al importar
+  solo entran esas carpetas y antes se guarda lo de ahora.
+- GUI: página Opciones, «Igualar niveles» en Altavoces y el preset que suena en Inicio.
+- doctor: los arreglos de EasyEffects usan `audio-profile ee`.
+
 ### Corrección de sala y auriculares, comparar y nombre real de la tarjeta (2026-12-12)
 - `audio-profile eq room`: cortes en las notas graves que retumban en tu habitación. En la
   GUI, Altavoces → Prueba de sala: 7 notas (40–160 Hz) que marcas de oído, sin micrófono.

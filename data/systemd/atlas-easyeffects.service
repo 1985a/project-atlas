@@ -1,0 +1,17 @@
+[Unit]
+Description=EasyEffects para Project Atlas (sin el bloqueo de Qt Quick en Wayland)
+After=graphical-session.target pipewire-pulse.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+# Qt Quick con su hilo de render se bloquea en Wayland cuando la ventana no se
+# ve (otro escritorio, pantalla apagada): el audio pasa, pero no cambia de
+# preset. Dibujar en el hilo principal lo evita.
+Environment=QSG_RENDER_LOOP=basic
+Environment=QT_LOGGING_RULES=default.warning=false
+ExecStart=/usr/bin/easyeffects --service-mode -w
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

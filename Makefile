@@ -30,6 +30,7 @@ SRC = \
 	src/atlas_util.c src/atlas_audio.c src/atlas_probe.c src/atlas_health.c \
 	src/atlas_doctor.c src/atlas_recover.c src/atlas_hwdb.c src/atlas_dsp.c \
 	src/atlas_auto.c src/atlas_watch.c src/atlas_base.c src/atlas_steam.c src/atlas_genre.c src/atlas_mpd.c src/atlas_eq.c src/atlas_nowplaying.c src/atlas_output.c src/atlas_tune.c \
+	src/atlas_ee.c src/atlas_speakers.c src/atlas_transfer.c \
 	src/profile.c src/profile_apply.c \
 	src/pipewire_cmd.c \
 	src/status.c \
@@ -103,6 +104,13 @@ install: audio-profile
 	sed -i 's|@BINDIR@|$(PREFIX)/bin|g' $(SHAREDIR)/sway/atlas-audio.conf
 	install -Dm644 data/audio-profile-watch.service $(UNITDIR)/audio-profile-watch.service
 	sed -i 's|@BINDIR@|$(PREFIX)/bin|' $(UNITDIR)/audio-profile-watch.service
+	install -Dm644 data/pipewire/atlas-upmix.conf $(SHAREDIR)/pipewire/atlas-upmix.conf
+	install -Dm644 data/systemd/atlas-upmix.service $(UNITDIR)/atlas-upmix.service
+	sed -i 's|@SHAREDIR@|$(PREFIX)/share/audio-profile|' $(UNITDIR)/atlas-upmix.service
+	install -Dm644 data/systemd/atlas-easyeffects.service $(UNITDIR)/atlas-easyeffects.service
+	install -Dm644 data/systemd/atlas-tray.service $(UNITDIR)/atlas-tray.service
+	install -Dm644 data/systemd/atlas-remote.service $(UNITDIR)/atlas-remote.service
+	sed -i 's|@BINDIR@|$(PREFIX)/bin|' $(UNITDIR)/atlas-tray.service $(UNITDIR)/atlas-remote.service
 	$(MAKE) install-gui
 
 install-gui:
@@ -118,7 +126,8 @@ install-gui:
 uninstall:
 	rm -f $(BINDIR)/audio-profile $(BINDIR)/atlas-audio
 	rm -rf $(SHAREDIR) $(LIBDIR)
-	rm -f $(UNITDIR)/audio-profile-watch.service
+	rm -f $(UNITDIR)/audio-profile-watch.service $(UNITDIR)/atlas-upmix.service $(UNITDIR)/atlas-easyeffects.service \
+		$(UNITDIR)/atlas-tray.service $(UNITDIR)/atlas-remote.service
 	rm -f $(APPSDIR)/org.atlas.AudioControl.desktop $(ICONDIR)/org.atlas.AudioControl.svg
 
 run-gui: audio-profile

@@ -11,6 +11,12 @@ for path in (here, lib, os.path.expanduser("~/.local/lib/audio-profile"), "/usr/
         sys.path.insert(0, path)
         break
 
-from atlasaudio.app import main  # noqa: E402
+# --tray: icono en la bandeja (GTK 3) · --remote: control desde el móvil (sin GTK)
+if len(sys.argv) > 1 and sys.argv[1] == "--tray":
+    from atlasaudio.tray import main
+elif len(sys.argv) > 1 and sys.argv[1] == "--remote":
+    from atlasaudio.remote import main
+else:
+    from atlasaudio.app import main
 
 sys.exit(main(sys.argv))

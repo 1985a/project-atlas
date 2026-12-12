@@ -239,7 +239,7 @@ double atlas_tune_at(const AtlasTuneCorrection *c, double hz)
 
 int atlas_tune_active(const AtlasTuneCorrection *c)
 {
-    return c && (c->ncuts > 0 || c->npoints >= 2 || fabs(c->balance) >= 0.05);
+    return c && (c->ncuts > 0 || c->npoints >= 2 || fabs(c->balance) >= 0.05 || c->crossfeed);
 }
 
 /* ===================================================== índice de AutoEq */
@@ -539,8 +539,9 @@ int atlas_tune_load(AtlasTuneCorrection *c)
     if (atlas_output_mode() == ATLAS_OUT_HEADPHONES) {
         char path[PATH_MAX], *txt;
         int n;
+        c->crossfeed = atlas_conf_bool("tune.crossfeed");
         if (!*atlas_conf_get("tune.headphones") || hp_file(path, sizeof(path)) != 0)
-            return 0;
+            return atlas_tune_active(c);
         txt = atlas_read_file(path, TUNE_CURVE_MAX_BYTES);
         n = atlas_tune_graphic_parse(txt, c->hz, c->db, ATLAS_TUNE_MAX_POINTS);
         free(txt);
@@ -565,6 +566,8 @@ int atlas_tune_configured(void)
         return 1;
     if (atlas_tune_balance_parse(atlas_conf_get("tune.balance"), &c.balance) == 0 && fabs(c.balance) >= 0.05)
         return 1;
+    if (atlas_conf_bool("tune.crossfeed"))
+        return 1;
     return *atlas_conf_get("tune.headphones") && hp_file(path, sizeof(path)) == 0 && atlas_file_exists(path);
 }
 
@@ -583,6 +586,23 @@ static int after_change(const char *what, AtlasOutputMode only_mode)
                                          ? " Se aplicará al pasar a auriculares."
                                          : " Se aplicará al volver a los altavoces.");
     return 0;
+}
+
+int atlas_cmd_tune_crossfeed(int argc, char **argv)
+{
+    if (argc == 0) {
+        printf("Crossfeed (auriculares): %s\n", atlas_conf_bool("tune.crossfeed") ? "sí" : "no");
+        return 0;
+    }
+    if (strcmp(argv[0], "on") && strcmp(argv[0], "off")) {
+        fprintf(stderr, "Uso: audio-profile eq crossfeed [on|off]\n");
+        return 2;
+    }
+    atlas_conf_set("tune.crossfeed", !strcmp(argv[0], "on") ? "yes" : "no");
+    return after_change(!strcmp(argv[0], "on")
+                            ? "Crossfeed activado: la música deja de sonar «dentro de la cabeza» con auriculares."
+                            : "Crossfeed apagado.",
+                        ATLAS_OUT_HEADPHONES);
 }
 
 int atlas_cmd_tune_room(int argc, char **argv)
@@ -931,6 +951,7 @@ void atlas_tune_status(JsonBuilder *b)
         atlas_json_kv_str(b, "room", cuts);
         atlas_json_kv_double(b, "balance", bal);
         atlas_json_kv_str(b, "headphones", hp);
+        atlas_json_kv_bool(b, "crossfeed", atlas_conf_bool("tune.crossfeed"));
         atlas_json_kv_bool(b, "active", active);
         json_builder_end_object(b);
         return;
