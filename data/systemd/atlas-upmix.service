@@ -4,7 +4,8 @@ After=pipewire.service pipewire-pulse.service wireplumber.service
 PartOf=pipewire.service
 
 [Service]
-ExecStart=/usr/bin/pipewire -c @SHAREDIR@/pipewire/atlas-upmix.conf
+# %S/audio-profile/upmix.conf: enlace al modo elegido (audio-profile upmix mode)
+ExecStart=/usr/bin/pipewire -c %S/audio-profile/upmix.conf
 Restart=on-failure
 RestartSec=3
 

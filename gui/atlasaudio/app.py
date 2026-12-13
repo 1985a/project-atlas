@@ -2402,12 +2402,22 @@ class OptionsPage(Gtk.Box):
 
         spk = panel("Altavoces y vídeo", icon_name="audio-speakers-symbolic")
         self._row(spk, "upmix", "Música en todos los altavoces",
-                  "La música estéreo suena también por el central (suave) y los traseros (ambiente, un poco "
-                  "más bajos). Para fiestas o música de fondo. Solo con los altavoces.",
+                  "Lo que suena igual en los dos canales (la voz) va al central y el ambiente a los traseros, "
+                  "como un decodificador Pro Logic II. Solo con los altavoces; activarlo reinicia EasyEffects.",
                   lambda on: self._run(be.feature_set, "Reiniciando EasyEffects…", "upmix", on))
-        self._row(spk, "surround", "5.1 directo para vídeo",
-                  "Los reproductores de vídeo (mpv, VLC, Celluloid, Kodi…) van a la tarjeta sin pasar por "
-                  "EasyEffects: el 5.1 de una película llega con sus 6 canales en vez de mezclado a estéreo.",
+        mr = Gtk.Box(spacing=10)
+        mr.append(lbl("Modo", ["dim"]))
+        self.up_mode = Gtk.DropDown.new_from_strings(["Suave: voz delante y ambiente discreto detrás",
+                                                      "Fiesta: los traseros casi al nivel de los frontales"])
+        self.up_mode.set_hexpand(True)
+        self.up_mode.connect("notify::selected", lambda d, _p: None if self._upd else self._run(
+            be.upmix_mode, None, "fiesta" if d.get_selected() == 1 else "suave"))
+        mr.append(self.up_mode)
+        spk.append(mr)
+        self._row(spk, "surround", "5.1 directo para vídeo y juegos",
+                  "Los reproductores de vídeo (mpv, VLC, Kodi…) y los juegos de Wine/Proton van a la tarjeta sin "
+                  "pasar por EasyEffects: el 5.1 de una película o de un juego llega con sus 6 canales en vez de "
+                  "mezclado a estéreo.",
                   lambda on: self._run(be.feature_set, "Reiniciando EasyEffects…", "surround", on))
         self.sur_apps = lbl("", ["dim", "small"], wrap=True)
         spk.append(self.sur_apps)
@@ -2543,6 +2553,7 @@ class OptionsPage(Gtk.Box):
             self.sw["ee_watch"].set_active(bool(ee.get("watchdog")))
             for k in ("upmix", "surround", "duck", "night", "tray", "remote"):
                 self.sw[k].set_active(bool(st[k].get("enabled")))
+            self.up_mode.set_selected(1 if st["upmix"].get("mode") == "fiesta" else 0)
             self.sur_apps.set_label("Programas: " + st["surround"].get("apps", "").replace(",", ", "))
             self.duck_sc.set_value(st["duck"].get("level") or 30)
             self.duck_val.set_label(f"{int(self.duck_sc.get_value())} %")

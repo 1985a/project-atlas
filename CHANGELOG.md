@@ -2,6 +2,22 @@
 
 ## Sin publicar
 
+### Mezcla a 5 altavoces estilo Pro Logic II (2026-12-12)
+- `upmix`: el central lleva lo común a los dos canales y se resta de los frontales; los
+  traseros llevan el ambiente (decodificador pasivo de Pro Logic II, desfase de 90°, sin
+  agudos altos y con retraso).
+- `upmix mode suave|fiesta`, también en Opciones y en el menú de la bandeja.
+- Corregido: una salida del filtro que además alimentaba a otro nodo dejaba todo en silencio.
+
+### Juegos con más pegada (2026-12-12)
+- Los perfiles de juegos (fps, racing, adventure, gaming, retro) apagan Smart Volume: es un
+  compresor y aplanaba el motor y las explosiones. Al salir del juego vuelve el de tu base, y
+  el daemon ya no lo vuelve a encender mientras dura el perfil (respeta lo que fija el perfil).
+- «Juegos» recupera +2 dB en 31 Hz.
+- «5.1 directo» incluye los juegos de Wine/Proton. Como PipeWire no anuncia su binario a
+  EasyEffects, Atlas añade el nombre del stream de cada juego nuevo a la lista de excluidos
+  (`surround learn`, lo hace el daemon cada 10 s) y lo pasa a la tarjeta con sus 6 canales.
+
 ### EasyEffects sin bloqueos, 5.1 de verdad, asistente de altavoces y más (2026-12-12)
 - `audio-profile ee`: EasyEffects como servicio (`atlas-easyeffects.service`) con
   `QSG_RENDER_LOOP=basic`, que evita su bloqueo en Wayland; arranque al iniciar sesión,

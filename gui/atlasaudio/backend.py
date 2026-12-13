@@ -501,6 +501,10 @@ def feature_set(cmd: str, on: bool):
     return run(cmd, "on" if on else "off", json_out=False, timeout=90)
 
 
+def upmix_mode(mode: str):
+    return run("upmix", "mode", mode, json_out=False, timeout=30)
+
+
 def ee_restart():
     return run("ee", "restart", json_out=False, timeout=60)
 

@@ -28,7 +28,7 @@ ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 WATCHER = "org.kde.StatusNotifierWatcher"
 TOGGLES = (("upmix", "Música en todos los altavoces"), ("duck", "Bajar la música con vídeos y llamadas"),
-           ("night", "Perfil de noche por horario"), ("surround", "5.1 directo para vídeo"))
+           ("night", "Perfil de noche por horario"), ("surround", "5.1 directo para vídeo y juegos"))
 
 SNI_XML = """
 <node>
@@ -150,6 +150,8 @@ class Tray:
         for key, label in TOGGLES:
             self.toggles[key] = self._item(root, label, Dbusmenu.MENUITEM_TOGGLE_CHECK,
                                            lambda k=key: self._cli(k, "off" if self._on(self.toggles[k]) else "on"))
+        self.fiesta = self._item(root, "Modo fiesta (traseros fuertes)", Dbusmenu.MENUITEM_TOGGLE_CHECK,
+                                 lambda: self._cli("upmix", "mode", "suave" if self._on(self.fiesta) else "fiesta"))
         self._item(root, sep=True)
         self._item(root, "Silencio", on_click=lambda: self._bg(["amixer", "-q", "set", "Master", "toggle"]))
         self._item(root, "Reiniciar EasyEffects", on_click=lambda: self._cli("ee", "restart"))
@@ -213,6 +215,7 @@ class Tray:
         self.out.property_set(Dbusmenu.MENUITEM_PROP_LABEL, "Pasar a los altavoces" if hp else "Pasar a auriculares")
         for k, item in self.toggles.items():
             self._set(item, bool(s[k].get("enabled")))
+        self._set(self.fiesta, s["upmix"].get("mode") == "fiesta")
         tip = f"Perfil: {name}{now}" + (" · auriculares" if hp else "")
         if tip != self.tooltip:
             self.tooltip = tip

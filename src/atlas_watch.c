@@ -621,6 +621,8 @@ static gboolean auto_tick(gpointer data)
     /* EasyEffects bloqueado no cambia de preset: se reinicia solo */
     if (ee_every > 0 && elapsed % (ee_every < 30 ? 30 : ee_every) < 2)
         atlas_ee_watchdog(self_exe);
+    if (elapsed % 10 == 0)
+        atlas_surround_watch(self_exe);
     return G_SOURCE_CONTINUE;
 }
 

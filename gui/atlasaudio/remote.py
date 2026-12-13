@@ -66,7 +66,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:36px}
 <button data-tog="upmix" id="t-upmix">Música en todos los altavoces</button>
 <button data-tog="duck" id="t-duck">Bajar la música con vídeos</button>
 <button data-tog="night" id="t-night">Noche por horario</button>
-<button data-tog="surround" id="t-surround">5.1 directo</button></div></section>
+<button data-tog="surround" id="t-surround">5.1 directo (vídeo y juegos)</button></div></section>
 <script>
 const key = location.hash.slice(1);
 const err = document.getElementById("err");

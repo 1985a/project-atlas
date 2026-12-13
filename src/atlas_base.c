@@ -13,6 +13,7 @@
 #include "atlas_health.h"
 #include "atlas_dsp.h"
 #include "atlas_hwdb.h"
+#include "profile.h"
 
 /* ============================================================== parser */
 
@@ -358,6 +359,40 @@ int atlas_base_diff(char names[][128], char values[][128], int n, const AtlasSta
     return nd;
 }
 
+/* Lo que fija el perfil activo manda sobre la base: los juegos apagan Smart
+ * Volume aunque tu base lo tenga encendido, y el daemon no debe volver a
+ * encenderlo. Se vigilan los mismos controles, con el valor final del perfil. */
+static void profile_overrides(const char *hw_id, const char *hw_dir, const char *base_preset,
+                              char names[][128], char values[][128], int n)
+{
+    static char pn[ATLAS_DSP_MAX_CTL * 4][128], pv[ATLAS_DSP_MAX_CTL * 4][128];
+    char cur[128], files[ATLAS_DSP_MAX_LAYERS][PATH_MAX];
+    const char *preset;
+    AudioProfile p;
+    int nf, np = 0, i, j;
+
+    atlas_current_profile(cur, sizeof(cur));
+    if (!strcmp(cur, "ninguno") || profile_load(cur, &p) != 0 || !p.dsp_preset[0])
+        return;
+    preset = atlas_effects_preset(p.dsp_preset, hw_id);
+    if (!preset || !strcmp(preset, base_preset))
+        return;
+    nf = atlas_dsp_layer_files(preset, hw_id, hw_dir, files, ATLAS_DSP_MAX_LAYERS, NULL);
+    for (i = 0; i < nf; i++) {
+        char *t = atlas_read_file(files[i], 1 << 16);
+        if (t) {
+            np += atlas_dsp_parse_preset(t, pn + np, pv + np, ATLAS_DSP_MAX_CTL * 4 - np);
+            free(t);
+        }
+    }
+    for (i = 0; i < n; i++)
+        for (j = np - 1; j >= 0; j--)   /* la última capa gana */
+            if (!strcmp(names[i], pn[j])) {
+                snprintf(values[i], sizeof(values[i]), "%s", pv[j]);
+                break;
+            }
+}
+
 /*
  * Llamado periódicamente por el daemon: compara la tarjeta con tu base
  * (altavoces + volúmenes + [auriculares] + efectos si son los tuyos) y
@@ -403,7 +438,10 @@ int atlas_base_enforce(char *log, size_t logn)
             free(t);
         }
     }
-    if (!n || live_state(card, &live) != 0)
+    if (!n)
+        return 0;
+    profile_overrides(hw_id, hw_dir, preset, names, values, n);
+    if (live_state(card, &live) != 0)
         return 0;
     nd = atlas_base_diff(names, values, n, &live, diff);
     snprintf(cards, sizeof(cards), "%d", card);

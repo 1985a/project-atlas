@@ -244,9 +244,20 @@ pero no cambia de preset. Atlas lo arranca con `QSG_RENDER_LOOP=basic`, que lo e
 
 ### Música en todos los altavoces
 
-`audio-profile upmix on|off`: la música estéreo suena también por el central (más suave) y los
-traseros (unos 8 dB por debajo, con más ambiente y 12 ms de retraso). Es un filtro de PipeWire
-(`atlas-upmix.service`) entre EasyEffects y la tarjeta; con auriculares se aparta solo.
+`audio-profile upmix on|off` reparte la música estéreo por los 5 altavoces, como un
+decodificador pasivo de Pro Logic II:
+
+- **central**: lo que suena igual en los dos canales (normalmente la voz), que se resta en
+  parte de los frontales para que no suene repetido y el estéreo se abra;
+- **traseros**: sobre todo el ambiente (0,866·L − 0,5·R y 0,5·L − 0,866·R), desfasados 90°,
+  sin agudos altos y con un retraso de 10–12 ms;
+- **graves**: los sigue mandando la tarjeta al subwoofer.
+
+`upmix mode suave|fiesta`: **suave** deja la voz delante y el ambiente discreto detrás (medido:
+la voz llega a los traseros 19 dB más baja); **fiesta** pone los traseros casi al nivel de los
+frontales para llenar la sala. Es un filtro de PipeWire (`atlas-upmix.service`) entre
+EasyEffects y la tarjeta; con auriculares se aparta solo. Todo lo que pasa por EasyEffects
+(también los juegos) se reparte igual.
 
 ### 5.1 directo para vídeo y juegos
 
@@ -254,6 +265,13 @@ EasyEffects trabaja en estéreo: una película 5.1 que pasa por él llega mezcla
 `audio-profile surround on` saca de EasyEffects los reproductores de vídeo (mpv, VLC,
 Celluloid, Kodi…), que van directos a la tarjeta con sus 6 canales.
 `surround add|remove <programa>` cambia la lista.
+
+También van directos los juegos de Wine/Proton (casi todos los de Steam). Esos juegos solo se
+identifican ante EasyEffects por el nombre de su stream, así que Atlas lo añade a la lista la
+primera vez que suena cada juego (EasyEffects se reinicia una vez, unos 3 segundos) y desde ahí
+llega a la tarjeta con sus 6 canales: el motor por el central y los graves por el subwoofer.
+Los efectos de la tarjeta (el perfil del juego) se siguen aplicando; el ecualizador de
+EasyEffects no.
 
 ### Bajar la música con vídeos y llamadas
 

@@ -67,7 +67,7 @@ static void usage(void)
     puts("  output [status|speakers|headphones|toggle]   altavoces 5.1 / auriculares");
     puts("  speakers test <fl|fr|fc|lfe|rl|rr|all> · sweep · level [rear|center|lfe <dB>]");
     puts("                            asistente de altavoces: ruido por altavoz y niveles");
-    puts("  upmix [status|on|off]     música en los 5 altavoces (no solo frontales y sub)");
+    puts("  upmix [status|on|off|mode suave|fiesta]   música en los 5 altavoces");
     puts("  surround [status|on|off|add|remove <programa>]   5.1 directo para vídeo y juegos");
     puts("  duck [status|on|off|level <%>]   bajar la música mientras suena un vídeo o una llamada");
     puts("  night [status|on|off|hours <inicio> <fin>]   perfil de noche por horario");

@@ -20,8 +20,10 @@
 #define ATLAS_EE_UNIT "atlas-easyeffects.service"
 #define ATLAS_UPMIX_UNIT "atlas-upmix.service"
 #define ATLAS_UPMIX_SINK "atlas_upmix"
-/* reproductores que van directos a la tarjeta (5.1 de verdad) */
-#define ATLAS_SURROUND_APPS_DEFAULT "mpv,vlc,celluloid,haruna,kodi,totem,smplayer,mplayer,showtime"
+/* programas que van directos a la tarjeta (5.1 de verdad) */
+/* vídeo y juegos: Wine/Proton (casi todos los juegos de Steam) y los camiones nativos */
+#define ATLAS_SURROUND_APPS_DEFAULT "mpv,vlc,celluloid,haruna,kodi,totem,smplayer,mplayer,showtime," \
+    "wine64-preloader,wine-preloader,amtrucks,eurotrucks2"
 
 /* --- funciones puras (con pruebas) --- */
 /* Valor de group/key en un archivo INI de KConfig; 0 si existe. */
@@ -37,6 +39,8 @@ int atlas_list_remove(char *list, size_t n, const char *item);   /* 1 si cambió
 int atlas_ee_restart(void);
 /* Pasada del daemon: lanza en segundo plano `ee check --repair` (no espera). */
 void atlas_ee_watchdog(const char *self_exe);
+/* 5.1 directo: añade los juegos nuevos (en otro proceso, cada 10 s) */
+void atlas_surround_watch(const char *self_exe);
 /* El modo de salida cambió: la mezcla a 5 altavoces solo vale con altavoces. */
 void atlas_upmix_output_changed(AtlasOutputMode m);
 

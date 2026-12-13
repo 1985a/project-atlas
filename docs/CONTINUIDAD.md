@@ -40,6 +40,31 @@ Estado al pausar el trabajo. Rama `feature/atlas-0.2`, sin push ni merge.
 - Falta: probarlo con un juego retro de verdad (cubierto por pruebas, no en vivo);
   la GUI aún no muestra la familia (`audio-profile eq status`).
 
+## 2026-12-12: 11 funciones nuevas, mezcla Pro Logic II y juegos
+- Subido a main: ajustes de fábrica SBZ + X-530 (8ce0482) y 11 funciones (a548334): `ee`
+  (servicio con QSG_RENDER_LOOP=basic, vigilancia), `upmix`, `surround`, `duck`, `night`,
+  `speakers`, `eq crossfeed`, bandeja (SNI propio: Ayatana no atiende el clic izquierdo),
+  `remote`, `settings export|import`, página Opciones en la GUI.
+- **Sin commit** (instalado y probado):
+  - `upmix` estilo Pro Logic II: central = lo común a L y R (restado de los frontales),
+    traseros = decodificador pasivo PLII (hilbert 90°, paso bajo, retraso); modos
+    `upmix mode suave|fiesta` (enlace `%S/audio-profile/upmix.conf`), selector en Opciones
+    y en la bandeja. Medido con un null-sink propio: suave deja la voz 19 dB más baja atrás.
+    Lección: en filter-chain una salida del grafo que además alimenta a otro nodo deja todo
+    en silencio (el central sale por un `copy` aparte).
+  - Juegos: los perfiles de juegos apagan Smart Volume (es un compresor; aplanaba el motor
+    de ATS) y `base enforce` respeta lo que fija el perfil activo; «Juegos» +2 dB en 31 Hz.
+  - «5.1 directo» incluye Wine/Proton. PipeWire no anuncia el binario de los clientes de
+    pipewire-pulse a EasyEffects (solo `node.name`), así que `surround learn` (el daemon,
+    cada 10 s, en otro proceso) añade el nombre del stream a la lista de excluidos y lo mueve
+    a la tarjeta. ATS y ETS2 ya van directos con 6 canales. Valores de atlas.conf hasta 1024.
+- Estado en vivo: surround ON, upmix OFF (modo suave), duck/night/remote OFF, bandeja ON.
+- Avisos inocuos: lilv «duplicate version» de los Zam (están en /usr/lib/lv2 y en
+  /mnt/disco16t/plugins_audio/lv2); un «link failed» de WirePlumber al reiniciar EasyEffects.
+- Falta: que el usuario confirme cómo suena el motor en ATS/ETS2 y pruebe `upmix` (suave y
+  fiesta); decidir commit/push; capturas de docs sin la página Opciones; quizá igualar el
+  volumen de los juegos ahora que no pasan por EasyEffects.
+
 ## Pendiente
 1. ~~Cerrar BUG-001~~ — cerrado el 2026-11-04 (ver `docs/BUG-001.md`).
 2. Probar auriculares enchufando de verdad (el jack de la SBZ siempre marca "on";

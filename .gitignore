@@ -59,3 +59,8 @@ tests/test_conf
 __pycache__/
 *.pyc
 tests/test_extras
+tests/test_eq
+tests/test_genre
+tests/test_mpd
+tests/test_nowplaying
+tests/test_tune

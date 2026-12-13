@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <glib.h>
+#include <json-glib/json-glib.h>
 
 #include "atlas.h"
 #include "atlas_ee.h"
@@ -492,12 +493,114 @@ void atlas_ee_watchdog(const char *self_exe)
     g_spawn_async(NULL, argv, NULL, G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, NULL, NULL);
 }
 
+/* ¿Algún elemento de la lista separada por comas es principio de value?
+ * (EasyEffects compara así su lista de excluidos.) */
+static int prefix_listed(const char *list, const char *value)
+{
+    char *copy = g_strdup(list), *tok, *save = NULL;
+    int hit = 0;
+
+    for (tok = strtok_r(copy, ",", &save); tok && !hit; tok = strtok_r(NULL, ",", &save)) {
+        tok = g_strstrip(tok);
+        hit = *tok && !strncmp(value, tok, strlen(tok));
+    }
+    g_free(copy);
+    return hit;
+}
+
+/* Recorre los streams de los programas de la lista (por binario).
+ * - learn: nombres de stream que EasyEffects no reconocería. Los juegos de
+ *   Wine/Proton entran por pipewire-pulse y PipeWire no anuncia su binario,
+ *   solo el nombre («American Truck Simulator»), que es lo único que mira
+ *   EasyEffects al decidir si lo excluye.
+ * - move: los manda a la tarjeta (WirePlumber recuerda su última salida y
+ *   seguirían en EasyEffects aunque ya estén excluidos). */
+static void scan_listed(const char *apps, const char *bl, char *learn, size_t ln, int move)
+{
+    char dev[256] = "", *json = NULL;
+    JsonParser *p;
+    guint i;
+
+    if (learn && ln)
+        learn[0] = '\0';
+    ee_config_get("StreamOutputs", "outputDevice", dev, sizeof(dev));
+    if ((move && (!dev[0] || !strcmp(dev, ATLAS_UPMIX_SINK))) ||
+        atlas_runl(&json, 4000, "pactl", "-f", "json", "list", "sink-inputs", NULL) != 0 || !json) {
+        free(json);
+        return;
+    }
+    p = json_parser_new();
+    if (json_parser_load_from_data(p, json, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) {
+        JsonArray *a = json_node_get_array(json_parser_get_root(p));
+        for (i = 0; i < json_array_get_length(a); i++) {
+            JsonObject *o = json_array_get_object_element(a, i), *pr;
+            const char *bin, *name;
+            char idx[24];
+            if (!json_object_has_member(o, "properties"))
+                continue;
+            pr = json_object_get_object_member(o, "properties");
+            bin = json_object_has_member(pr, "application.process.binary")
+                      ? json_object_get_string_member(pr, "application.process.binary") : NULL;
+            name = json_object_has_member(pr, "node.name") ? json_object_get_string_member(pr, "node.name") : NULL;
+            if (!bin || !prefix_listed(apps, bin))
+                continue;
+            if (learn && name && *name && !strchr(name, ',') && strlen(name) < 128 &&
+                !prefix_listed(bl, name))
+                atlas_list_add(learn, ln, name);
+            if (move) {
+                snprintf(idx, sizeof(idx), "%" G_GINT64_FORMAT, json_object_get_int_member(o, "index"));
+                atlas_runl(NULL, 3000, "pactl", "move-sink-input", idx, dev, NULL);
+            }
+        }
+    }
+    g_object_unref(p);
+    free(json);
+}
+
+/* Con el 5.1 directo encendido: aprende los nombres de stream que hagan falta
+ * (reinicia EasyEffects solo si hay alguno nuevo) y manda los programas de la
+ * lista a la tarjeta. Devuelve cuántos nombres aprendió, o -1 si falló. */
+static int surround_sync(void)
+{
+    char apps[1024], bl[2048] = "", learn[512], *tok, *save = NULL;
+    int n = 0;
+
+    snprintf(apps, sizeof(apps), "%s", atlas_conf_get("surround.apps"));
+    ee_config_get("StreamOutputs", "blocklist", bl, sizeof(bl));
+    scan_listed(apps, bl, learn, sizeof(learn), 0);
+    for (tok = strtok_r(learn, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        tok = g_strstrip(tok);
+        if (*tok && atlas_list_add(bl, sizeof(bl), tok)) {
+            atlas_list_add(apps, sizeof(apps), tok);   /* «off» lo quita igual que los demás */
+            n++;
+        }
+    }
+    if (n) {
+        const char *k[] = { "blocklist", NULL }, *v[] = { bl, NULL };
+        atlas_conf_set("surround.apps", apps);
+        if (ee_config_set_outputs(k, v) != 0)
+            return -1;
+    }
+    scan_listed(apps, bl, NULL, 0, 1);
+    return n;
+}
+
+void atlas_surround_watch(const char *self_exe)
+{
+    char *argv[] = { (char *)self_exe, "surround", "learn", NULL };
+
+    if (!self_exe || !*self_exe || !atlas_conf_bool("surround.enabled") || !ee_running())
+        return;
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
+                  NULL, NULL, NULL, NULL);
+}
+
 /* ===================================================== surround (5.1) */
 
 int atlas_cmd_surround(int argc, char **argv)
 {
     const char *sub = argc > 0 ? argv[0] : "status";
-    char apps[512], bl[2048] = "", *tok, *save = NULL, *copy;
+    char apps[1024], bl[2048] = "", *tok, *save = NULL, *copy;
     int changed = 0;
 
     snprintf(apps, sizeof(apps), "%s", atlas_conf_get("surround.apps"));
@@ -520,6 +623,8 @@ int atlas_cmd_surround(int argc, char **argv)
             if (ee_config_set_outputs(k, v) != 0)
                 return 1;
         }
+        if (!strcmp(sub, "add") && atlas_conf_bool("surround.enabled"))
+            surround_sync();
         printf("Programas con 5.1 directo: %s\n", apps);
         return 0;
     }
@@ -537,9 +642,17 @@ int atlas_cmd_surround(int argc, char **argv)
             }
         }
         atlas_conf_set("surround.enabled", on ? "yes" : "no");
-        printf("%s\n", on ? "5.1 directo: los reproductores de vídeo van a la tarjeta sin pasar por EasyEffects."
+        if (on)
+            surround_sync();
+        printf("%s\n", on ? "5.1 directo: vídeo y juegos van a la tarjeta sin pasar por EasyEffects."
                           : "5.1 directo apagado: todo pasa por EasyEffects (en estéreo).");
         return 0;
+    }
+    if (!strcmp(sub, "learn")) {   /* lo llama el daemon */
+        int n = atlas_conf_bool("surround.enabled") ? surround_sync() : 0;
+        if (n > 0)
+            printf("5.1 directo: %d programa(s) nuevo(s) en la lista.\n", n);
+        return n < 0;
     }
     if (!strcmp(sub, "status")) {
         if (atlas_json_mode) {
@@ -563,6 +676,30 @@ int atlas_cmd_surround(int argc, char **argv)
 static void upmix_saved_path(char *buf, size_t n)
 {
     snprintf(buf, n, "%s/upmix-saved-output", atlas_state_dir());
+}
+
+/* Modo de la mezcla: "suave" o "fiesta". */
+static const char *upmix_mode(void)
+{
+    return !strcmp(atlas_conf_get("upmix.mode"), "fiesta") ? "fiesta" : "suave";
+}
+
+/* El servicio lee %S/audio-profile/upmix.conf: un enlace al filtro del modo. */
+static int upmix_link(void)
+{
+    char src[PATH_MAX], dst[PATH_MAX];
+
+    snprintf(src, sizeof(src), "%s/pipewire/atlas-upmix-%s.conf", atlas_data_dir(), upmix_mode());
+    if (!atlas_file_exists(src))   /* árbol de desarrollo: data/pipewire */
+        snprintf(src, sizeof(src), "%s/data/pipewire/atlas-upmix-%s.conf", atlas_data_dir(), upmix_mode());
+    if (!atlas_file_exists(src)) {
+        fprintf(stderr, "Falta %s (make install).\n", src);
+        return -1;
+    }
+    atlas_mkdirs(atlas_state_dir());
+    snprintf(dst, sizeof(dst), "%s/upmix.conf", atlas_state_dir());
+    unlink(dst);
+    return symlink(src, dst) == 0 ? 0 : -1;
 }
 
 static int sink_exists(const char *name)
@@ -592,6 +729,8 @@ static int upmix_route(int on, int stop_unit)
     upmix_saved_path(saved, sizeof(saved));
     if (on) {
         long long deadline;
+        if (upmix_link() != 0)
+            return -1;
         /* enable: tras reiniciar el PC la mezcla vuelve a estar ahí antes que EasyEffects */
         if (atlas_runl(NULL, 8000, "systemctl", "--user", "enable", "--now", ATLAS_UPMIX_UNIT, NULL) != 0)
             return -1;
@@ -665,7 +804,21 @@ int atlas_cmd_upmix(int argc, char **argv)
             }
             return 1;
         }
-        printf("Música en todos los altavoces: %s\n", on ? "sí (frontales, centro suave y ambiente atrás)" : "no");
+        printf("Música en todos los altavoces: %s\n", on ? "sí" : "no");
+        return 0;
+    }
+    if (!strcmp(sub, "mode") && argc > 1) {
+        if (strcmp(argv[1], "suave") && strcmp(argv[1], "fiesta")) {
+            fprintf(stderr, "Modos: suave (ambiente discreto) o fiesta (llenar la sala).\n");
+            return 2;
+        }
+        atlas_conf_set("upmix.mode", argv[1]);
+        if (upmix_link() != 0)
+            return 1;
+        /* el sink se llama igual: EasyEffects vuelve a él solo, sin reiniciarlo */
+        if (atlas_runl(NULL, 3000, "systemctl", "--user", "is-active", "--quiet", ATLAS_UPMIX_UNIT, NULL) == 0)
+            atlas_runl(NULL, 8000, "systemctl", "--user", "restart", ATLAS_UPMIX_UNIT, NULL);
+        printf("Música en todos los altavoces, modo %s.\n", argv[1]);
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -675,15 +828,16 @@ int atlas_cmd_upmix(int argc, char **argv)
             json_builder_begin_object(b);
             atlas_json_kv_bool(b, "enabled", on);
             atlas_json_kv_bool(b, "active", live);
+            atlas_json_kv_str(b, "mode", upmix_mode());
             json_builder_end_object(b);
             atlas_json_print(b);
             return 0;
         }
-        printf("Música en todos los altavoces: %s%s\n", on ? "sí" : "no",
-               on && !live ? " (ahora no: auriculares o servicio parado)" : "");
+        printf("Música en todos los altavoces: %s%s (modo %s)\n", on ? "sí" : "no",
+               on && !live ? " (ahora no: auriculares o servicio parado)" : "", upmix_mode());
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile upmix [status|on|off]\n");
+    fprintf(stderr, "Uso: audio-profile upmix [status|on|off|mode suave|fiesta]\n");
     return 2;
 }
 

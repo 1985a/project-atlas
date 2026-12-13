@@ -597,6 +597,7 @@ static const char *conf_defaults[][2] = {
     /* salida */
     { "output.follow_jack", "yes" },           /* cambiar al enchufar/desenchufar auriculares */
     { "upmix.enabled", "no" },                 /* música en los 5 altavoces */
+    { "upmix.mode", "suave" },                 /* suave | fiesta */
     { "surround.enabled", "no" },              /* reproductores de vídeo directos a la tarjeta (5.1) */
     { "surround.apps", ATLAS_SURROUND_APPS_DEFAULT },
     /* bajar la música mientras suena otra cosa */
@@ -625,7 +626,7 @@ static const char *conf_defaults[][2] = {
 
 #define CONF_MAX 96
 static char conf_keys[CONF_MAX][64];
-static char conf_vals[CONF_MAX][256];
+static char conf_vals[CONF_MAX][1024];
 static int conf_n = -1;
 /* Firma del archivo cargado: el daemon `watch` vive horas y debe ver los
  * cambios de la GUI, la CLI o una edición a mano sin reiniciarse. */
@@ -651,7 +652,7 @@ static void conf_load(void)
 {
     char path[PATH_MAX];
     FILE *f;
-    char line[512];
+    char line[1280];
 
     if (atlas_path_join(path, sizeof(path), atlas_config_dir(), "atlas.conf") != 0) {
         conf_n = 0;

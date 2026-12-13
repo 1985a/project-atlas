@@ -104,9 +104,9 @@ install: audio-profile
 	sed -i 's|@BINDIR@|$(PREFIX)/bin|g' $(SHAREDIR)/sway/atlas-audio.conf
 	install -Dm644 data/audio-profile-watch.service $(UNITDIR)/audio-profile-watch.service
 	sed -i 's|@BINDIR@|$(PREFIX)/bin|' $(UNITDIR)/audio-profile-watch.service
-	install -Dm644 data/pipewire/atlas-upmix.conf $(SHAREDIR)/pipewire/atlas-upmix.conf
+	install -Dm644 -t $(SHAREDIR)/pipewire data/pipewire/atlas-upmix-suave.conf data/pipewire/atlas-upmix-fiesta.conf
+	rm -f $(SHAREDIR)/pipewire/atlas-upmix.conf
 	install -Dm644 data/systemd/atlas-upmix.service $(UNITDIR)/atlas-upmix.service
-	sed -i 's|@SHAREDIR@|$(PREFIX)/share/audio-profile|' $(UNITDIR)/atlas-upmix.service
 	install -Dm644 data/systemd/atlas-easyeffects.service $(UNITDIR)/atlas-easyeffects.service
 	install -Dm644 data/systemd/atlas-tray.service $(UNITDIR)/atlas-tray.service
 	install -Dm644 data/systemd/atlas-remote.service $(UNITDIR)/atlas-remote.service
