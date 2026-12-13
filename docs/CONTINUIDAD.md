@@ -65,6 +65,32 @@ Estado al pausar el trabajo. Rama `feature/atlas-0.2`, sin push ni merge.
   fiesta); decidir commit/push; capturas de docs sin la página Opciones; quizá igualar el
   volumen de los juegos ahora que no pasan por EasyEffects.
 
+## 2026-12-13: la tarjeta volvió muda de la VM → `card-check` / `card-reset`
+- Síntoma: «EasyEffects no suena». No era EasyEffects: la máquina virtual (passthrough de la SBZ,
+  0000:27:00.0) se apagó a las 15:34 y la tarjeta volvió a Linux como **card 1** (la HDMI de
+  la NVIDIA quedó como 0) con el DSP «running» y hw_ptr avanzando, pero **silencio digital**.
+  `doctor` y `recover` decían OK. La radio de MPD además estaba colgada (URL con 302).
+- Medir: los monitores de PipeWire (`parec -d X.monitor`) dan siempre −inf en este equipo;
+  lo fiable es la captura **What U Hear** (`hw:<card>,2`): −inf con el chip mudo, −16 dBFS sano.
+- No llegó a D3cold con `power/control=auto`. Lo arregló: unbind `snd_hda_intel` → `echo 1 >
+  /sys/bus/pci/devices/0000:27:00.0/reset` (bus) → bind. La escritura del DSP del perfil
+  `music` NO tiene la culpa (se reaplicó tras el reset y siguió sonando).
+- Hecho (**sin commit**): módulo `atlas_silence` (+ `tests/test_silence.c`, 38 asserts),
+  `card-check [--json] [--auto]`, `card-reset [--yes]`, doctor «Sonido real en la salida»,
+  daemon: al volver la tarjeta lanza `card-check --auto` (abre kitty con `card-reset` si está
+  muda; enfriamiento de 10 min), ayudante root `data/root/atlas-card-reset` + polkit
+  `org.atlas.card-reset` (`sudo make install-root`), opción `card.auto_check`.
+  - El usuario eligió «Atlas pide contraseña» (pkexec) y NO arrancar agente de polkit (miedo
+    a perder la sesión de Brave): pkexec pregunta en la terminal que abre Atlas.
+  - CA0132: `snd_pcm_set_params()` hace que la captura dé EIO; hay que usar hw_params a mano.
+  - Tono de prueba: −70 dBFS (Smart Volume lo sube ~28 dB: a −50 dBFS se oía).
+- Medido: make test/test-asan/lint limpios (19 suites). CPU del daemon 0,48 % en reposo
+  (la referencia de noviembre era 0,19 %; el cambio no añade temporizadores: sospecha de
+  `surround learn` cada 10 s, sin comprobar).
+- Visto de paso: la sonda hw_ptr marcó ✓ con «avanza 0 frames en 400 ms» (revisar).
+- `sudo make install-root` HECHO (16:07; validaciones del ayudante probadas). Falta probar `card-reset` con pkexec de punta a punta;
+  commit/push de esto y de lo del 12-12.
+
 ## Pendiente
 1. ~~Cerrar BUG-001~~ — cerrado el 2026-11-04 (ver `docs/BUG-001.md`).
 2. Probar auriculares enchufando de verdad (el jack de la SBZ siempre marca "on";

@@ -44,6 +44,7 @@ fi
 
 echo "== Shell: shellcheck"
 mapfile -t scripts < <(git ls-files '*.sh')
+scripts+=(data/root/atlas-card-reset)   # corre como root vía pkexec: sin extensión .sh
 if command -v shellcheck >/dev/null; then shellcheck "${scripts[@]}" || status=1
 elif command -v uvx >/dev/null; then uvx --from shellcheck-py shellcheck "${scripts[@]}" || status=1
 else echo "   (omitido: instala shellcheck o uv)"; fi

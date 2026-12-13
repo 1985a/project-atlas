@@ -60,10 +60,20 @@ audio-profile status [--probe]   # servicios · conexión · hardware · acústi
 audio-profile doctor             # diagnóstico completo con comando de arreglo
 audio-profile recover            # escalera verificada (ver docs/BUG-001.md)
 audio-profile test-tone          # ¿se oye?
+audio-profile card-check         # ¿sale sonido de verdad? (What U Hear de la tarjeta)
+audio-profile card-reset         # reiniciar la tarjeta que quedó muda (pide contraseña)
 audio-profile history            # cada reanudación/recuperación registrada
 ```
 
-Flujo ante "no se oye": `status` → `recover` → `test-tone`.
+Flujo ante "no se oye": `status` → `card-check` → `recover` → `test-tone`.
+
+**Tarjeta muda al volver de una máquina virtual.** Si prestas la Sound Blaster a una VM
+(passthrough PCI), puede volver a Linux reproduciendo pero sacando silencio digital: la
+tarjeta «funciona» y no se oye nada. El daemon lo detecta cuando la tarjeta vuelve
+(escucha su captura What U Hear y, si hace falta, un tono de −70 dBFS) y abre una terminal
+que pide tu contraseña para reiniciarla (reset PCI y recarga del driver). El ayudante root
+se instala una vez con `sudo make install-root`; se desactiva con
+`card.auto_check=no` en `~/.config/audio-profile/atlas.conf`.
 
 ## Perfiles
 
@@ -350,7 +360,7 @@ datos de pacman, extrae solo los plugins y declara `LV2_PATH`, `LADSPA_PATH`, et
 
 | Ruta | Contenido |
 |---|---|
-| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`, `upmix.*`, `surround.*`, `duck.*`, `night.*`, `ee.*`, `remote.*`) |
+| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`, `upmix.*`, `surround.*`, `duck.*`, `night.*`, `ee.*`, `remote.*`, `card.*`) |
 | `~/.config/audio-profile/remote.key` | clave del control desde el móvil (solo tu usuario) |
 | `~/.config/audio-profile/headphones-eq.txt` | curva de corrección de tus auriculares (AutoEq) |
 | `~/.config/audio-profile/{profiles,hardware,presets,snapshots}` | datos del usuario |

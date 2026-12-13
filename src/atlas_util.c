@@ -582,6 +582,7 @@ static const char *conf_defaults[][2] = {
     { "watch.auto_recover", "yes" },
     { "watch.settle_ms", "2500" },
     { "watch.notify", "yes" },
+    { "card.auto_check", "yes" },              /* al volver la tarjeta (VM), comprobar que suena */
     { "watch.reapply_profile", "yes" },        /* rate/quantum/DSP tras reanudar */
     { "watch.apply_on_start", "yes" },         /* base de volumen + perfil al iniciar sesión */
     { "base.include_master", "yes" },          /* Master forma parte de tu base (asound.state) */

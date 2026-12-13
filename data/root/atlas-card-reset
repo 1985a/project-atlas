@@ -1,0 +1,64 @@
+#!/bin/bash
+# Atlas: reinicia una tarjeta de sonido PCI que quedó muda.
+#
+# Lo ejecuta `audio-profile card-reset` con pkexec (pide la contraseña).
+# Suelta el driver snd_hda_intel, hace un reset de bus PCI y lo vuelve a
+# cargar; el driver recarga el firmware del DSP (CA0132). Es lo que arregló
+# la Sound Blaster Z el 13-12-2026 al volver de la VM: llegar a D3cold no
+# fue posible y sin reset el chip sacaba silencio digital.
+#
+# Corre como root: solo acepta una dirección PCI bien formada de un
+# dispositivo de audio (clase 0x0403) atado a snd_hda_intel o sin driver.
+set -euo pipefail
+
+DRIVER=snd_hda_intel
+DRV_DIR=/sys/bus/pci/drivers/$DRIVER
+RETURN_WAIT_S=10
+
+die() { echo "atlas-card-reset: $*" >&2; exit 1; }
+
+[[ $# -eq 1 ]] || die "uso: atlas-card-reset 0000:bb:dd.f"
+BDF=$1
+[[ $BDF =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ ]] || die "dirección PCI no válida: $BDF"
+DEV=/sys/bus/pci/devices/$BDF
+[[ -d $DEV ]] || die "no existe el dispositivo $BDF"
+CLASS=$(<"$DEV/class")
+[[ $CLASS == 0x0403* ]] || die "$BDF no es un dispositivo de audio HDA (clase $CLASS)"
+
+CURRENT=""
+[[ -e $DEV/driver ]] && CURRENT=$(basename "$(readlink -f "$DEV/driver")")
+case $CURRENT in
+    "$DRIVER"|"") ;;
+    *) die "$BDF está en manos de '$CURRENT' (¿la VM sigue encendida?); no se toca" ;;
+esac
+
+# despierto y sin suspensión durante el reset
+echo on > "$DEV/power/control"
+
+if [[ $CURRENT == "$DRIVER" ]]; then
+    echo "Soltando $BDF de $DRIVER…"
+    echo "$BDF" > "$DRV_DIR/unbind"
+    sleep 1
+fi
+
+if [[ -w $DEV/reset ]]; then
+    echo "Reset de bus PCI ($(cat "$DEV/reset_method" 2>/dev/null || echo '?'))…"
+    echo 1 > "$DEV/reset"
+    sleep 2
+else
+    echo "Aviso: $BDF no admite reset; solo se recarga el driver" >&2
+fi
+
+echo "Cargando $DRIVER de nuevo…"
+echo "$BDF" > "$DRV_DIR/bind"
+
+# esperar a que reaparezca la tarjeta ALSA
+for _ in $(seq 1 "$RETURN_WAIT_S"); do
+    if compgen -G "$DEV/sound/card*" > /dev/null; then
+        card=$(basename "$(compgen -G "$DEV/sound/card*" | head -1)")
+        echo "Tarjeta de vuelta como ${card#card} (${card})."
+        exit 0
+    fi
+    sleep 1
+done
+die "la tarjeta no reapareció tras recargar el driver"

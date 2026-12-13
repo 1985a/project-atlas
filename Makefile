@@ -30,7 +30,7 @@ SRC = \
 	src/atlas_util.c src/atlas_audio.c src/atlas_probe.c src/atlas_health.c \
 	src/atlas_doctor.c src/atlas_recover.c src/atlas_hwdb.c src/atlas_dsp.c \
 	src/atlas_auto.c src/atlas_watch.c src/atlas_base.c src/atlas_steam.c src/atlas_genre.c src/atlas_mpd.c src/atlas_eq.c src/atlas_nowplaying.c src/atlas_output.c src/atlas_tune.c \
-	src/atlas_ee.c src/atlas_speakers.c src/atlas_transfer.c \
+	src/atlas_ee.c src/atlas_speakers.c src/atlas_transfer.c src/atlas_silence.c \
 	src/profile.c src/profile_apply.c \
 	src/pipewire_cmd.c \
 	src/status.c \
@@ -65,7 +65,7 @@ OBJ = $(SRC:.c=.o)
 DEP = $(OBJ:.o=.d)
 
 .DEFAULT_GOAL := all
-.PHONY: all clean test test-asan lint install install-gui uninstall run-gui print-src
+.PHONY: all clean test test-asan lint install install-gui install-root uninstall uninstall-root run-gui print-src
 
 print-src:
 	@echo $(SRC)
@@ -129,6 +129,18 @@ uninstall:
 	rm -f $(UNITDIR)/audio-profile-watch.service $(UNITDIR)/atlas-upmix.service $(UNITDIR)/atlas-easyeffects.service \
 		$(UNITDIR)/atlas-tray.service $(UNITDIR)/atlas-remote.service
 	rm -f $(APPSDIR)/org.atlas.AudioControl.desktop $(ICONDIR)/org.atlas.AudioControl.svg
+
+# Ayudante root de `audio-profile card-reset` (reset PCI de la tarjeta muda).
+# Se instala aparte y con sudo: pkexec solo lo ejecuta si es de root.
+#   sudo make install-root
+ROOT_HELPER = /usr/local/libexec/atlas-card-reset
+POLKIT_DIR  = /usr/share/polkit-1/actions
+install-root:
+	install -Dm755 -o root -g root data/root/atlas-card-reset $(ROOT_HELPER)
+	install -Dm644 -o root -g root data/root/org.atlas.card-reset.policy $(POLKIT_DIR)/org.atlas.card-reset.policy
+
+uninstall-root:
+	rm -f $(ROOT_HELPER) $(POLKIT_DIR)/org.atlas.card-reset.policy
 
 run-gui: audio-profile
 	ATLAS_CLI=./audio-profile ./gui/bin/atlas-audio

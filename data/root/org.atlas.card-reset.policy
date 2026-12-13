@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Atlas: mensaje propio para `audio-profile card-reset`. Siempre pide la
+     contraseña de administrador (auth_admin, sin recordarla). -->
+<policyconfig>
+  <vendor>Project Atlas</vendor>
+  <action id="org.atlas.card-reset">
+    <description>Reiniciar la tarjeta de sonido</description>
+    <message>Atlas quiere reiniciar la tarjeta de sonido, que quedó muda (reset PCI y recarga del driver)</message>
+    <icon_name>audio-card</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/atlas-card-reset</annotate>
+  </action>
+</policyconfig>

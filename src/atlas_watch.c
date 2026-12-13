@@ -22,6 +22,7 @@
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
 #include "atlas_recover.h"
+#include "atlas_silence.h"
 #include "atlas_steam.h"
 #include "atlas_eq.h"
 #include "atlas_nowplaying.h"
@@ -348,6 +349,10 @@ static void on_prepare_for_sleep(GDBusConnection *c, const gchar *sender, const 
  */
 static snd_ctl_t *ctl;
 static guint ctl_src, enforce_src;
+/* La tarjeta desapareció (passthrough a la VM, recarga del driver): cuando
+ * vuelva hay que comprobar que suena, porque puede volver muda. */
+static int card_lost;
+static char self_exe[PATH_MAX];   /* esta CLI, para lanzar comprobaciones aparte */
 
 static void run_enforce(void)
 {
@@ -393,6 +398,7 @@ static gboolean on_ctl(gint fd, GIOCondition cond, gpointer data)
 
     if (cond & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) {
         logm("eventos ALSA: la tarjeta se cerró; vuelvo al sondeo");
+        card_lost = 1;
         ctl_src = 0;
         snd_ctl_close(ctl);
         ctl = NULL;
@@ -422,8 +428,10 @@ static void ctl_open(void)
     int card;
 
     ctl_close();
-    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0 || card < 0)
+    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0 || card < 0) {
+        card_lost = 1;
         return;
+    }
     snprintf(dev, sizeof(dev), "hw:%d", card);
     if (snd_ctl_open(&ctl, dev, SND_CTL_NONBLOCK) < 0) {
         ctl = NULL;
@@ -436,6 +444,11 @@ static void ctl_open(void)
     }
     ctl_src = g_unix_fd_add(pfd.fd, G_IO_IN | G_IO_ERR | G_IO_HUP, on_ctl, NULL);
     logm("eventos ALSA: escuchando la tarjeta %s (sin sondeo)", dev);
+    if (card_lost) {
+        card_lost = 0;
+        logm("la tarjeta volvió: compruebo que suena (card-check --auto)");
+        atlas_silence_after_card_return(self_exe);
+    }
 }
 
 /* ================================== qué suena: eventos de pipewire-pulse */
@@ -595,8 +608,6 @@ static void pulse_events_start(void)
     pactl_out_src = g_io_add_watch(pactl_out, G_IO_IN | G_IO_HUP | G_IO_ERR, on_pactl_line, NULL);
     g_child_watch_add(pactl_pid, on_pactl_exit, NULL);
 }
-
-static char self_exe[PATH_MAX];
 
 /* Temporizador de respaldo: lo que no avisa con eventos. */
 static gboolean auto_tick(gpointer data)

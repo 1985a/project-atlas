@@ -16,6 +16,7 @@
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
 #include "atlas_recover.h"
+#include "atlas_silence.h"
 #include "atlas_watch.h"
 
 #include "backup.h"
@@ -51,6 +52,8 @@ static void usage(void)
     puts("  recover [--dry-run] [--force] [--confirm] [--max-level 1-3]");
     puts("                            recuperación escalonada y verificada");
     puts("  test-tone [--sink S]      tono suave para confirmar que se oye");
+    puts("  card-check [--json]       ¿sale sonido de verdad? (What U Hear; detecta el chip mudo)");
+    puts("  card-reset [--yes]        reiniciar la tarjeta muda (reset PCI; pide contraseña)");
     puts("  report                    informe de evidencia");
     puts("  history [-n N]            historial de recuperaciones/reanudaciones");
     puts("  watch [--simulate-resume] daemon: protección al suspender + perfiles automáticos");
@@ -202,6 +205,10 @@ int main(int argc, char **argv)
         return atlas_cmd_doctor();
     if (!strcmp(cmd, "recover"))
         return atlas_cmd_recover(argc - 2, argv + 2);
+    if (!strcmp(cmd, "card-check"))
+        return atlas_cmd_card_check(argc - 2, argv + 2);
+    if (!strcmp(cmd, "card-reset"))
+        return atlas_cmd_card_reset(argc - 2, argv + 2);
     if (!strcmp(cmd, "test-tone"))
         return atlas_cmd_test_tone(argc - 2, argv + 2);
     if (!strcmp(cmd, "report"))

@@ -56,6 +56,7 @@ Guía para quien abre el código por primera vez. Para usar el programa, mira el
 |---|---|
 | `atlas_audio.c` | Foto del estado de audio (tarjetas, sinks, streams) vía `pactl -f json`. |
 | `atlas_health.c`, `atlas_probe.c` | ¿Funciona el audio? Por niveles, hasta mirar si la tarjeta consume muestras de verdad. |
+| `atlas_silence.c` | ¿Sale sonido de verdad? Escucha la captura What U Hear (y un tono de −70 dBFS si hay silencio) para detectar el chip mudo; `card-check`, `card-reset` (pkexec → `data/root/atlas-card-reset`). |
 | `atlas_recover.c` | Recuperación escalonada: reabrir la tarjeta, reiniciar pipewire-pulse, reiniciar PipeWire. |
 | `atlas_doctor.c` | Diagnóstico completo (`audio-profile doctor`). |
 | `atlas_output.c` | Altavoces o auriculares (sigue el jack). |

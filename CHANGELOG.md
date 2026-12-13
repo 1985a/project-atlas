@@ -2,6 +2,20 @@
 
 ## Sin publicar
 
+### Tarjeta muda al volver de la VM (2026-12-13)
+- `card-check`: mide si sale sonido de verdad con la captura What U Hear de la tarjeta. Si hay
+  silencio, prueba con un tono de −70 dBFS. Distingue «chip mudo» de «no suena nada» y de
+  «volumen a 0». El doctor lo usa en vez de la antigua línea «Audibilidad: no medible».
+- `card-reset`: para el audio, reinicia la tarjeta con pkexec (soltar driver, reset de bus PCI,
+  recargar driver y firmware del DSP) y lo vuelve a arrancar. El ayudante root
+  (`sudo make install-root`) solo acepta dispositivos de audio HDA.
+- El daemon, cuando la tarjeta desaparece (passthrough) y vuelve, lanza `card-check --auto`
+  en otro proceso. Si el chip está mudo, avisa y abre una terminal con `card-reset` para
+  que pongas la contraseña (no hace falta agente gráfico de polkit). Opción
+  `card.auto_check`.
+- Motivo: el 13-12 la Sound Blaster volvió de la VM con el DSP «running» y hw_ptr avanzando,
+  pero sacando silencio digital; doctor y recover decían que todo estaba bien.
+
 ### Mezcla a 5 altavoces estilo Pro Logic II (2026-12-12)
 - `upmix`: el central lleva lo común a los dos canales y se resta de los frontales; los
   traseros llevan el ambiente (decodificador pasivo de Pro Logic II, desfase de 90°, sin

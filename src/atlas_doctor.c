@@ -9,6 +9,7 @@
 #include "atlas_eq.h"
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
+#include "atlas_silence.h"
 
 /* Doctor: comprobaciones con nivel, detalle y comando de arreglo. */
 
@@ -389,6 +390,30 @@ static void check_failed_units(void)
     free(out);
 }
 
+/*
+ * hw_ptr avanzando no basta: la tarjeta puede reproducir y sacar silencio
+ * digital (chip mudo al volver de la VM, 13-12-2026). Se escucha What U Hear;
+ * el tono de prueba solo se usa si algo debería estar sonando y no suena.
+ */
+static void check_real_output(const AtlasHealth *h)
+{
+    static const AtlasLevel level_of[] = {
+        [ATLAS_OUT_SOUND] = ATLAS_OK,          [ATLAS_OUT_MUTE_CHIP] = ATLAS_FAIL,
+        [ATLAS_OUT_QUIET] = ATLAS_UNKNOWN,     [ATLAS_OUT_VOLUME_ZERO] = ATLAS_WARN,
+        [ATLAS_OUT_UNMEASURABLE] = ATLAS_UNKNOWN,
+    };
+    AtlasOutputCheck r;
+    Check *c;
+
+    atlas_output_check(h->audio.playback_streams_active > 0, &r);
+    c = add("audio", level_of[r.verdict], "Sonido real en la salida (What U Hear)");
+    snprintf(c->detail, sizeof(c->detail), "%s", r.detail);
+    if (r.verdict == ATLAS_OUT_MUTE_CHIP)
+        snprintf(c->fix, sizeof(c->fix), "audio-profile card-reset");
+    else if (r.verdict != ATLAS_OUT_SOUND)
+        snprintf(c->fix, sizeof(c->fix), "audio-profile card-check   (o test-tone para oírlo tú)");
+}
+
 int atlas_cmd_doctor(void)
 {
     AtlasHealth *h = malloc(sizeof(*h));
@@ -430,9 +455,7 @@ int atlas_cmd_doctor(void)
     if (h->hardware == ATLAS_FAIL)
         snprintf(c->fix, sizeof(c->fix), "audio-profile recover");
 
-    c = add("audio", ATLAS_UNKNOWN, "Audibilidad");
-    snprintf(c->detail, sizeof(c->detail), "no medible automáticamente (cables, amplificador, volumen físico)");
-    snprintf(c->fix, sizeof(c->fix), "audio-profile test-tone");
+    check_real_output(h);
 
     check_hwlock();
     check_clock();

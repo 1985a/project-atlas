@@ -11,6 +11,7 @@ Dependencias (Arch): `pipewire`, `wireplumber`, `json-glib`, `glib2`, `alsa-lib`
 ```bash
 make                 # compila ./audio-profile
 make install         # CLI, GUI y servicio en ~/.local (sin root)
+sudo make install-root  # una vez: ayudante root de `card-reset` + mensaje de polkit
 systemctl --user daemon-reload
 systemctl --user restart audio-profile-watch.service
 make run-gui         # la GUI contra el binario del repositorio
