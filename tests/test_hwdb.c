@@ -34,7 +34,7 @@ static void make_sysfs(void)
     /* card3: webcam USB (el device de ALSA es la interfaz; IDs en el padre) */
     fx_write("sys/devices/usb1/1-2/idVendor", "046d\n");
     fx_write("sys/devices/usb1/1-2/idProduct", "08e5\n");
-    fx_write("sys/devices/usb1/1-2/serial", "1EBF8ADF\n");
+    fx_write("sys/devices/usb1/1-2/serial", "0A1B2C3D\n");
     fx_write("sys/devices/usb1/1-2/product", "HD Pro Webcam C920\n");
     fx_mkdirs("sys/devices/usb1/1-2/1-2:1.2");
     fx_path(t, sizeof(t), "sys/bus/usb");
@@ -101,7 +101,7 @@ static void test_discover(void)
     TEST_ASSERT_EQ_STR("usb", d[1].bus);
     TEST_ASSERT_EQ_STR("0x046d", d[1].vendor);   /* normalizado */
     TEST_ASSERT_EQ_STR("0x08e5", d[1].device);
-    TEST_ASSERT_EQ_STR("usb:046d:08e5:1EBF8ADF", d[1].stable_key);
+    TEST_ASSERT_EQ_STR("usb:046d:08e5:0A1B2C3D", d[1].stable_key);
 }
 
 static void test_match_cases(void)
