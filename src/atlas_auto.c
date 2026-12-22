@@ -16,6 +16,7 @@
 
 #include "atlas_auto.h"
 #include "atlas_eq.h"
+#include "atlas_nowplaying.h"
 #include "atlas_steam.h"
 #include "profile.h"
 #include "profile_apply.h"
@@ -200,6 +201,14 @@ int atlas_auto_rule_matches(const char *conds, const AtlasAutoStream *st)
                     return 0;
             } else if (!strcmp(tok, "genre")) {
                 if (!st->genre[0] || strcasecmp(val, st->genre) != 0)
+                    return 0;
+            } else if (!strcmp(tok, "era")) {
+                /* consola del emulador (retro.map). Va detrás de binary=/app~
+                 * en las reglas: así solo se mira /proc de los emuladores. */
+                char fam[32], why[256];
+                int r = atlas_np_retro_family(st->pid, st->binary, st->title, fam, sizeof(fam), why, sizeof(why));
+                if (!strcasecmp(val, "modern") ? r != ATLAS_NP_MODERN
+                    : !strcasecmp(val, "retro") ? r != ATLAS_NP_FAMILY : 1)
                     return 0;
             } else {
                 return 0;   /* condición desconocida: nunca coincide */
@@ -499,8 +508,50 @@ static int stream_volume(JsonObject *o)
     return pct;
 }
 
+/*
+ * Streams nativos de PipeWire (SDL, como el port de Super Metroid): el stream
+ * no dice su programa ni su pid; los tiene el cliente. Se pregunta solo si
+ * algún stream los necesita.
+ */
+static void client_info(JsonArray *clients, int client, char *binary, size_t bn, int *pid)
+{
+    guint i;
+
+    if (!clients || client < 0)
+        return;
+    for (i = 0; i < json_array_get_length(clients); i++) {
+        JsonObject *c = json_array_get_object_element(clients, i);
+        JsonObject *props;
+        if (!json_object_has_member(c, "index") || json_object_get_int_member(c, "index") != client)
+            continue;
+        props = json_object_has_member(c, "properties") ? json_object_get_object_member(c, "properties") : NULL;
+        if (!binary[0])
+            snprintf(binary, bn, "%s", pstr(props, "application.process.binary"));
+        if (*pid <= 0)
+            *pid = atoi(pstr(props, "application.process.id"));
+        return;
+    }
+}
+
+static int stream_client(JsonObject *o)
+{
+    JsonNode *n = json_object_has_member(o, "client") ? json_object_get_member(o, "client") : NULL;
+    const char *c;
+    if (!n || !JSON_NODE_HOLDS_VALUE(n))   /* null en streams sin cliente */
+        return -1;
+    if (json_node_get_value_type(n) == G_TYPE_INT64)
+        return (int)json_node_get_int(n);
+    if (json_node_get_value_type(n) != G_TYPE_STRING)
+        return -1;
+    c = json_node_get_string(n);
+    return c && *c ? atoi(c) : -1;
+}
+
 int atlas_auto_streams(AtlasAutoStream *out, int max)
 {
+    JsonParser *cp = NULL;
+    JsonArray *clients = NULL;
+    int clients_tried = 0;
     char *json = NULL;
     JsonParser *p;
     JsonArray *arr;
@@ -547,6 +598,19 @@ int atlas_auto_streams(AtlasAutoStream *out, int max)
         snprintf(s->app, sizeof(s->app), "%s", pstr(props, "application.name"));
         snprintf(s->role, sizeof(s->role), "%s", pstr(props, "media.role"));
         s->pid = atoi(pstr(props, "application.process.id"));
+        if ((!s->binary[0] || s->pid <= 0) && stream_client(o) >= 0) {
+            if (!clients_tried) {
+                char *cj = NULL;
+                clients_tried = 1;
+                if (atlas_runl(&cj, 4000, "pactl", "-f", "json", "list", "clients", NULL) == 0) {
+                    cp = json_parser_new();
+                    if (json_parser_load_from_data(cp, cj, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(cp)))
+                        clients = json_node_get_array(json_parser_get_root(cp));
+                }
+                free(cj);
+            }
+            client_info(clients, stream_client(o), s->binary, sizeof(s->binary), &s->pid);
+        }
         s->corked = json_object_has_member(o, "corked") && json_object_get_boolean_member(o, "corked");
         s->index = json_object_has_member(o, "index") ? (int)json_object_get_int_member(o, "index") : -1;
         s->volume = stream_volume(o);
@@ -568,6 +632,8 @@ int atlas_auto_streams(AtlasAutoStream *out, int max)
             }
         n++;
     }
+    if (cp)
+        g_object_unref(cp);
     g_object_unref(p);
     free(json);
     return n;
@@ -724,16 +790,51 @@ int atlas_duck_is_music(const AtlasAutoStream *s, const char *music_apps)
     return !s->corked && s->index >= 0 && stream_in_list(music_apps, s);
 }
 
+int atlas_duck_is_call(const AtlasAutoStream *s, const char *music_apps, const char *call_apps)
+{
+    if (s->corked || stream_in_list(music_apps, s))
+        return 0;
+    return !strcmp(s->role, "phone") || !strcmp(s->role, "communication") || stream_in_list(call_apps, s);
+}
+
 int atlas_duck_is_voice(const AtlasAutoStream *s, const char *music_apps, const char *call_apps)
 {
     if (s->corked || stream_in_list(music_apps, s))
         return 0;
     /* llamadas: por rol o por programa */
-    if (!strcmp(s->role, "phone") || !strcmp(s->role, "communication") || stream_in_list(call_apps, s))
+    if (atlas_duck_is_call(s, music_apps, call_apps))
         return 1;
     /* vídeo: un reproductor que dice por MPRIS que está sonando (una
      * pestaña en pausa no cuenta, aunque su stream siga abierto) */
     return s->mpris[0] != '\0';
+}
+
+int atlas_duck_is_game(const AtlasAutoStream *s)
+{
+    static const char *const games[] = { "gaming", "retro", "fps", "racing", "adventure", NULL };
+    int i;
+
+    if (s->corked || s->index < 0)
+        return 0;
+    if (!strcmp(s->role, "game") || s->steam_appid[0])
+        return 1;
+    for (i = 0; games[i]; i++)
+        if (!strcmp(s->profile, games[i]))
+            return 1;
+    return 0;
+}
+
+int atlas_duck_capture_is_call(const char *binary, const char *mic_apps, const char *call_apps)
+{
+    return in_list(mic_apps, binary) || in_list(call_apps, binary);
+}
+
+int atlas_duck_should_lower(const AtlasAutoStream *s, const char *music_apps, int voice, int call, int games)
+{
+    if (atlas_duck_is_music(s, music_apps))
+        return voice || call;
+    /* los juegos solo bajan con una llamada (un vídeo no) */
+    return games && call && atlas_duck_is_game(s);
 }
 
 int atlas_duck_volume(int original, int pct)
@@ -742,47 +843,137 @@ int atlas_duck_volume(int original, int pct)
     return v < 1 ? 1 : v;
 }
 
-/* Baja el stream de la música mientras suena una voz y lo devuelve después. */
+/*
+ * ¿Hay una llamada en el navegador (WhatsApp Web, Meet...) o en una app de
+ * llamadas? Se nota en que graba del micrófono: el navegador solo abre la
+ * captura mientras una página usa el micrófono.
+ */
+static int mic_call_active(void)
+{
+    const char *mic = atlas_conf_get("duck.mic_apps"), *calls = atlas_conf_get("duck.call_apps");
+    char *json = NULL;
+    JsonParser *p;
+    int found = 0;
+    guint i;
+
+    if (atlas_runl(&json, 3000, "pactl", "-f", "json", "list", "source-outputs", NULL) != 0) {
+        free(json);
+        return 0;
+    }
+    p = json_parser_new();
+    if (json_parser_load_from_data(p, json, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) {
+        JsonArray *arr = json_node_get_array(json_parser_get_root(p));
+        for (i = 0; i < json_array_get_length(arr) && !found; i++) {
+            JsonObject *o = json_array_get_object_element(arr, i);
+            JsonObject *props = json_object_has_member(o, "properties")
+                                    ? json_object_get_object_member(o, "properties") : NULL;
+            if (json_object_has_member(o, "corked") && json_object_get_boolean_member(o, "corked"))
+                continue;
+            found = atlas_duck_capture_is_call(pstr(props, "application.process.binary"), mic, calls);
+        }
+    }
+    g_object_unref(p);
+    free(json);
+    return found;
+}
+
+#define DUCK_MAX 8
+
+static struct {
+    int index;
+    int saved;
+    int lowered;
+    char app[128];
+} ducked[DUCK_MAX], orphan[DUCK_MAX];
+static int nducked, norphan;
+
+static int duck_active(void)
+{
+    return nducked > 0;
+}
+
+static void set_stream_volume(int index, int pct)
+{
+    char idx[16], vol[16];
+    snprintf(idx, sizeof(idx), "%d", index);
+    snprintf(vol, sizeof(vol), "%d%%", pct);
+    atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
+}
+
+/* Baja la música (con vídeos y llamadas) y los juegos (con llamadas) y los
+ * devuelve a su volumen cuando termina. */
 static void duck_pass(const AtlasAutoStream *st, int n)
 {
-    static int ducked_index = -1, saved_volume = -1;
     const char *music = atlas_conf_get("duck.music_apps"), *calls = atlas_conf_get("duck.call_apps");
-    int i, voice = 0, music_i = -1;
-    char idx[16], vol[16];
+    int enabled = atlas_conf_bool("duck.enabled"), games = atlas_conf_bool("duck.games");
+    int i, j, voice = 0, call = 0, candidates = 0, lowered = 0, restored = 0;
 
-    for (i = 0; i < n; i++) {
-        if (music_i < 0 && atlas_duck_is_music(&st[i], music))
-            music_i = i;
-        voice |= atlas_duck_is_voice(&st[i], music, calls);
-    }
-    /* el stream bajado ya no existe (canción nueva, MPD reiniciado) */
-    if (ducked_index >= 0 && (music_i < 0 || st[music_i].index != ducked_index)) {
-        int alive = 0;
-        for (i = 0; i < n; i++)
-            alive |= st[i].index == ducked_index;
-        if (alive && saved_volume > 0) {
-            snprintf(idx, sizeof(idx), "%d", ducked_index);
-            snprintf(vol, sizeof(vol), "%d%%", saved_volume);
-            atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
+    if (enabled) {
+        for (i = 0; i < n; i++) {
+            voice |= atlas_duck_is_voice(&st[i], music, calls);
+            call |= atlas_duck_is_call(&st[i], music, calls);
+            candidates |= atlas_duck_is_music(&st[i], music) || (games && atlas_duck_is_game(&st[i]));
         }
-        ducked_index = -1;
+        /* el micrófono solo se mira si hay algo que bajar */
+        if (!call && candidates && mic_call_active())
+            call = 1;
     }
-    if (music_i < 0)
-        return;
-    snprintf(idx, sizeof(idx), "%d", st[music_i].index);
-    if (voice && atlas_conf_bool("duck.enabled") && ducked_index < 0 && st[music_i].volume > 0) {
-        int pct = atlas_conf_int("duck.level");
-        saved_volume = st[music_i].volume;
-        ducked_index = st[music_i].index;
-        snprintf(vol, sizeof(vol), "%d%%", atlas_duck_volume(saved_volume, pct > 0 && pct < 100 ? pct : 30));
-        atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
-        printf("música bajada mientras suena otra cosa\n");
+    /* devolver lo que ya no hay que bajar (o el stream ya no existe) */
+    for (j = 0; j < nducked;) {
+        int alive = -1;
+        for (i = 0; i < n; i++)
+            if (st[i].index == ducked[j].index)
+                alive = i;
+        if (alive >= 0 && enabled && atlas_duck_should_lower(&st[alive], music, voice, call, games)) {
+            j++;
+            continue;
+        }
+        if (alive >= 0 && ducked[j].saved > 0) {
+            set_stream_volume(ducked[j].index, ducked[j].saved);
+            restored++;
+        } else if (alive < 0 && ducked[j].app[0] && norphan < DUCK_MAX) {
+            /* se cerró bajado: WirePlumber recuerda ese volumen y el próximo
+             * arranque saldría bajo; se corrige cuando vuelva a aparecer */
+            orphan[norphan++] = ducked[j];
+        }
+        ducked[j] = ducked[--nducked];
+    }
+    for (j = 0; j < norphan;) {
+        int fixed = 0;
+        for (i = 0; i < n && !fixed; i++)
+            if (!strcmp(st[i].app, orphan[j].app) && st[i].volume == orphan[j].lowered &&
+                !(enabled && atlas_duck_should_lower(&st[i], music, voice, call, games))) {
+                set_stream_volume(st[i].index, orphan[j].saved);
+                fixed = restored = 1;
+            }
+        if (fixed)
+            orphan[j] = orphan[--norphan];
+        else
+            j++;
+    }
+    /* bajar lo nuevo */
+    for (i = 0; enabled && i < n && nducked < DUCK_MAX; i++) {
+        int pct = atlas_conf_int("duck.level"), already = 0;
+        if (st[i].volume <= 0 || !atlas_duck_should_lower(&st[i], music, voice, call, games))
+            continue;
+        for (j = 0; j < nducked; j++)
+            already |= ducked[j].index == st[i].index;
+        if (already)
+            continue;
+        ducked[nducked].index = st[i].index;
+        ducked[nducked].saved = st[i].volume;
+        ducked[nducked].lowered = atlas_duck_volume(st[i].volume, pct > 0 && pct < 100 ? pct : 30);
+        snprintf(ducked[nducked].app, sizeof(ducked[nducked].app), "%s", st[i].app);
+        set_stream_volume(st[i].index, ducked[nducked].lowered);
+        nducked++;
+        lowered++;
+    }
+    if (lowered) {
+        printf("volumen bajado mientras suena %s\n", call ? "una llamada" : "otra cosa");
         fflush(stdout);
-    } else if ((!voice || !atlas_conf_bool("duck.enabled")) && ducked_index == st[music_i].index) {
-        snprintf(vol, sizeof(vol), "%d%%", saved_volume);
-        atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
-        ducked_index = -1;
-        printf("música devuelta a su volumen\n");
+    }
+    if (restored) {
+        printf("volumen devuelto\n");
         fflush(stdout);
     }
 }
@@ -803,14 +994,19 @@ int atlas_auto_tick(void)
     const char *apply;
     char night_reason[300];
 
+    int eval_rc = 1;
+
     atlas_auto_state_load(&s);
-    if (!s.enabled && !atlas_conf_bool("duck.enabled"))
+    if (!s.enabled && !atlas_conf_bool("duck.enabled") && !duck_active())
         return 0;   /* modo manual */
     n = atlas_auto_streams(st, ATLAS_AUTO_MAX_STREAMS);
+    /* las reglas antes de bajar volúmenes: dicen qué stream es un juego */
+    if (n > 0)
+        eval_rc = atlas_auto_evaluate(st, n, winner, sizeof(winner), reason, sizeof(reason));
     duck_pass(st, n > 0 ? n : 0);
     if (!s.enabled)
         return 0;
-    if (n <= 0 || atlas_auto_evaluate(st, n, winner, sizeof(winner), reason, sizeof(reason)) != 0)
+    if (n <= 0 || eval_rc != 0)
         return 0;   /* nada sonando: se mantiene el perfil actual */
     if (strcmp(winner, candidate)) {
         snprintf(candidate, sizeof(candidate), "%s", winner);
@@ -1020,18 +1216,23 @@ int atlas_cmd_duck(int argc, char **argv)
 
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         atlas_conf_set("duck.enabled", !strcmp(sub, "on") ? "yes" : "no");
-        printf("Bajar la música mientras suena un vídeo o una llamada: %s\n", !strcmp(sub, "on") ? "sí" : "no");
+        printf("Bajar música (vídeos y llamadas) y juegos (llamadas): %s\n", !strcmp(sub, "on") ? "sí" : "no");
+        return 0;
+    }
+    if (!strcmp(sub, "games") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
+        atlas_conf_set("duck.games", !strcmp(argv[1], "on") ? "yes" : "no");
+        printf("Bajar los juegos durante las llamadas: %s\n", !strcmp(argv[1], "on") ? "sí" : "no");
         return 0;
     }
     if (!strcmp(sub, "level") && argc > 1) {
         char *end;
         long v = strtol(argv[1], &end, 10);
         if (end == argv[1] || *end || v < 5 || v > 90) {
-            fprintf(stderr, "El nivel va de 5 a 90 (%% del volumen que tenía la música).\n");
+            fprintf(stderr, "El nivel va de 5 a 90 (%% del volumen que tenía).\n");
             return 2;
         }
         atlas_conf_set("duck.level", argv[1]);
-        printf("La música baja al %ld%% de su volumen.\n", v);
+        printf("La música y los juegos bajan al %ld%% de su volumen.\n", v);
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -1042,16 +1243,21 @@ int atlas_cmd_duck(int argc, char **argv)
             atlas_json_kv_int(b, "level", atlas_conf_int("duck.level"));
             atlas_json_kv_str(b, "music_apps", atlas_conf_get("duck.music_apps"));
             atlas_json_kv_str(b, "call_apps", atlas_conf_get("duck.call_apps"));
+            atlas_json_kv_bool(b, "games", atlas_conf_bool("duck.games"));
+            atlas_json_kv_str(b, "mic_apps", atlas_conf_get("duck.mic_apps"));
+            atlas_json_kv_int(b, "ducked", nducked);
             json_builder_end_object(b);
             atlas_json_print(b);
             return 0;
         }
-        printf("Bajar la música : %s\nNivel           : %d%%\nMúsica          : %s\nLlamadas        : %s\n",
-               atlas_conf_bool("duck.enabled") ? "sí" : "no", atlas_conf_int("duck.level"),
-               atlas_conf_get("duck.music_apps"), atlas_conf_get("duck.call_apps"));
+        printf("Bajar volumen   : %s\nJuegos en llamadas: %s\nNivel           : %d%%\nMúsica          : %s\n"
+               "Llamadas        : %s\nLlamadas con micro (navegador): %s\n",
+               atlas_conf_bool("duck.enabled") ? "sí" : "no", atlas_conf_bool("duck.games") ? "sí" : "no",
+               atlas_conf_int("duck.level"), atlas_conf_get("duck.music_apps"), atlas_conf_get("duck.call_apps"),
+               atlas_conf_get("duck.mic_apps"));
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile duck [status|on|off|level <5-90>]\n");
+    fprintf(stderr, "Uso: audio-profile duck [status|on|off|level <5-90>|games on|off]\n");
     return 2;
 }
 

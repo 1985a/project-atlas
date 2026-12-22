@@ -31,6 +31,7 @@
 #define ATLAS_NP_NONE     0     /* no se sabe: preset base */
 #define ATLAS_NP_PENDING  2     /* esperando a internet (aún sin familia) */
 #define ATLAS_NP_ERROR   -1     /* MPD no responde */
+#define ATLAS_NP_MODERN   3     /* retro: consola de 32 bits o más («-» en retro.map) */
 
 /* ----------------------------------------------------------- puras */
 
@@ -53,7 +54,8 @@ int atlas_np_classify_itunes(const AtlasGenreMap *m, const char *json, const cha
 int atlas_np_libretro_core(const char *maps, char *core, size_t n);
 /* Familia retro por núcleo ("core"), binario ("bin") o extensión ("ext")
  * según el texto de retro.map. 1 = familia, 0 = no está, 2 = sirve para
- * varias consolas (hay que mirar la extensión del juego). */
+ * varias consolas (hay que mirar la extensión del juego), 3 = consola
+ * moderna («-»: PlayStation, Xbox...). */
 int atlas_np_retro_rule(const char *map, const char *kind, const char *value, char *fam, size_t n);
 /* Ruta del juego más reciente cargado con ese núcleo en un historial de
  * RetroArch (.lpl, JSON). "" si no aparece. */
@@ -68,6 +70,8 @@ int atlas_np_mpd_file_family(const char *file, char *fam, size_t n, char *why, s
 /* Olvida votaciones y canción en memoria (cambió la base de datos). */
 void atlas_np_forget(void);
 
+/* ATLAS_NP_FAMILY (fam = retro8/retro16), ATLAS_NP_MODERN (consola de 32
+ * bits o más) o ATLAS_NP_NONE. Guarda la última respuesta 30 s. */
 int atlas_np_retro_family(int pid, const char *binary, const char *title,
                           char *fam, size_t n, char *why, size_t wn);
 

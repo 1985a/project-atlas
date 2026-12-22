@@ -2,6 +2,52 @@
 
 ## Sin publicar
 
+### Tiempo real y micrófono en el doctor (2026-12-22)
+- `doctor` mira los programas que usan el audio ahora (lo que suena, lo que graba del micrófono,
+  EasyEffects y PipeWire) y avisa si alguno procesa el audio SIN tiempo real: con el equipo cargado
+  se entrecorta la música y la voz en las llamadas. Dice cómo activarlo según la causa (configuración
+  vieja de PipeWire sin `module-rt`, usuario sin permisos de tiempo real, reiniciar el programa).
+- El daemon avisa con una notificación, una vez por programa, si algo suena sin tiempo real.
+- Avisa de `client.conf`, `client-rt.conf`, `pipewire.conf`, `pipewire-pulse.conf` o `jack.conf`
+  completos (en /etc o en tu carpeta) que no cargan el módulo de tiempo real.
+- Micrófono: preset de entrada de EasyEffects que borra la voz (DeepFilterNet con límite > 30 dB,
+  puerta con umbral alto y reducción fuerte), micrófono con la ganancia ≥ 90 % (satura) y
+  DeepFilterNet que no da abasto (avisos «Underrun detected» del EasyEffects abierto ahora).
+- Nace del caso del 22-12-2026 (ver docs/CONTINUIDAD.md).
+
+### Llamadas, ports nativos y consolas modernas (2026-12-22)
+- Bajar volumen (`duck`): durante una llamada bajan también los juegos (`duck games on|off`), no
+  solo MPD. Las llamadas del navegador (WhatsApp Web, Meet...) se detectan porque graba del
+  micrófono (`duck.mic_apps`); el daemon reacciona al instante (eventos de source-output). La voz
+  de la llamada nunca se baja. Si el juego se cierra mientras está bajado, se le devuelve el
+  volumen al volver a abrirse (WirePlumber recordaba el 30 %).
+- Streams nativos de PipeWire (SDL): el programa y el pid se toman del cliente cuando el stream
+  no los dice. El port de Super Metroid (`sm-nshvc`) pasa de «gaming» genérico a `retro` con
+  ecualizador de 16 bits.
+- Consolas de 32 bits en adelante (PlayStation 1-3, PSP, Xbox, 360, N64, GameCube/Wii, Wii U,
+  Switch, DS/3DS, Dreamcast, Saturn) van al perfil `gaming` aunque se abran con RetroArch:
+  condición nueva `era=modern|retro` en auto.rules, «-» en retro.map = consola moderna.
+- Ports nativos: Need for Speed: Most Wanted (`nfsmw-linux`) → `racing`; Zelda: Breath of the
+  Wild (`savagewind`) → `adventure`; SPC Deck (`spcdeck-gui`, música .spc de SNES) → `retro`.
+
+### Auriculares: preset para la Razer BlackShark V2 X y genéricos (2026-12-19)
+- Correcciones incluidas, sin internet: `eq headphones presets`. Razer BlackShark V2 X (promedio
+  de las mediciones de crinacle y Rtings en AutoEq) y dos genéricas, de diadema e in-ear (la mitad
+  de la corrección mediana de 80 modelos medidos). También con un clic en Ecualizador.
+- Con auriculares, la base de EasyEffects es otra: `eq.headphones_base` (de fábrica
+  `Atlas_Auriculares`, plana y con limitador). Antes se usaba la de los altavoces, con sus graves
+  y medios reforzados.
+- Variantes `.hp` de los perfiles: X-Bass apagado y ecualizador de la tarjeta casi plano; se
+  mantienen el surround virtual y un refuerzo moderado en los juegos.
+- «5.1 directo» solo actúa con altavoces: con auriculares, los juegos y el vídeo pasan por
+  EasyEffects y reciben la corrección. Al volver a los altavoces se repone la lista completa.
+
+### Salida y perfil activo a la vista (2026-12-19)
+- Selector Altavoces | Auriculares en la barra superior, junto a Automático | Manual: visible en
+  todas las páginas. Sigue también los cambios hechos desde la bandeja o al enchufar el jack, y
+  vuelve a la salida real si el cambio falla. Sustituye a la insignia «Auriculares».
+- La página Perfiles empieza con el perfil activo destacado.
+
 ### Tarjeta muda al volver de la VM (2026-12-13)
 - `card-check`: mide si sale sonido de verdad con la captura What U Hear de la tarjeta. Si hay
   silencio, prueba con un tono de −70 dBFS. Distingue «chip mudo» de «no suena nada» y de

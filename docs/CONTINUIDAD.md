@@ -91,6 +91,46 @@ Estado al pausar el trabajo. Rama `feature/atlas-0.2`, sin push ni merge.
 - `sudo make install-root` HECHO (16:07; validaciones del ayudante probadas). Falta probar `card-reset` con pkexec de punta a punta;
   commit/push de esto y de lo del 12-12.
 
+## 2026-12-22: llamadas de WhatsApp, port de Super Metroid y consolas modernas
+- Problema: jugando al port de Super Metroid (`sm-nshvc`, SDL con PipeWire nativo) y hablando por
+  WhatsApp Web en Brave, el juego no bajaba. Causas: `duck` apagado y solo para MPD; el stream del
+  port no trae binario ni pid (están en el cliente), así que caía en `gaming role=game`.
+- Hecho: `duck` baja juegos en llamadas; llamada del navegador = captura de micrófono de un programa
+  de `duck.mic_apps`; consulta de clientes (`pactl list clients`) solo si falta el binario;
+  `era=modern` para RetroArch con núcleos de PS1/PS2/PS3/Xbox/360/N64/GC...; `bin sm-nshvc retro16`.
+- Probado en vivo: Super Metroid → retro + Atlas_Retro_16bit; llamada simulada (pw-record como
+  «brave») → juego 100 % → 30 % → 100 %. `duck` ACTIVADO en la config del usuario.
+- Sin probar en vivo: un núcleo moderno real en RetroArch (cubierto por pruebas del mapa).
+- Después: nfsmw-linux → racing, savagewind → adventure, spcdeck-gui → retro (probado en vivo).
+- SIN COMMIT (junto con lo de auriculares del 19-12).
+
+## 2026-12-22 (tarde): audio cortado con la CPU cargada y micrófono entrecortado en llamadas
+Hecho fuera del repo (configuración del sistema y de EasyEffects), en una sesión abierta en otra carpeta.
+- **Causa 1, audio cortado con la CPU saturada:** `/etc/pipewire/client.conf` y `client-rt.conf` eran
+  de 2021 y no cargaban `libpipewire-module-rt`. EasyEffects y mpd procesaban el audio con prioridad
+  normal (`TS`). Se movieron a `/etc/pipewire/viejo-2021/`. Ahora EasyEffects va en `FF` 83 y mpd en `FF` 40.
+  Prueba: 24 bucles de carga → 0 cortes nuevos en `pw-top` (antes `easyeffects_sink` tenía 219).
+- **Causa 2, micrófono entrecortado en WhatsApp (solo con EasyEffects):** el preset de entrada
+  `Voz_Limpia_C920` borraba el **43 %** de la voz (las partes más suaves, alrededor de -41 dBFS).
+  Cambios: DeepFilterNet `attenuation-limit` 60 → 20; gate `curve-threshold` -50 → -60 (el mínimo
+  que acepta EasyEffects); `reduction` -12 → -6. Con eso, la voz perdida bajó a **0 %**.
+  Copia: `~/.local/share/easyeffects/input/Voz_Limpia_C920.json.bak-2026-12-22`.
+- **Ganancia del C920:** el volumen de PipeWire de la fuente mueve la ganancia analógica (`amixer`
+  numid=3). Al 100 % el conversor saturaba, así que quedó en **63 %** (-12 dB, hardware 35/60;
+  antes 53 % / 27). Ojo: `pactl set-source-volume X -8dB` es RELATIVO; usar % para un valor absoluto.
+- **DeepFilterNet a veces se queda atrás** (`Underrun detected (RTF: …)`): 13 veces en la semana,
+  con picos de RTF 6,55. Si siguen los cortes ocasionales, apagarlo y dejar que WebRTC suprima el ruido.
+- **Cómo grabar el micrófono crudo:** WirePlumber redirige `pw-record --target <C920>` a
+  `easyeffects_source`. Usar
+  `pw-record -P '{ target.object="alsa_input.usb-046d_HD_Pro_Webcam_C920_<serie>-02.analog-stereo" node.dont-move=true node.dont-reconnect=true }'`.
+- Falta: confirmar con una llamada real; probar la ganancia de 63 % con voz.
+- **Integrado en Atlas (misma noche):** módulo `atlas_rt.c`. `doctor` tiene las secciones
+  [tiempo real] y [micrófono] (programas sin SCHED_FIFO/RR, configuraciones sin `module-rt`, preset
+  que borra la voz, ganancia ≥ 90 %, underruns de DeepFilterNet del proceso actual) y el daemon
+  notifica una vez por programa. Probado en vivo: `pw-play` con el `client.conf` de 2021 → aviso en
+  doctor y notificación; el preset `.bak` de antes del arreglo → aviso con los dos problemas.
+  20/20 pruebas (nueva `test_rt`), ASan y lint limpios. SIN COMMIT.
+
 ## Pendiente
 1. ~~Cerrar BUG-001~~ — cerrado el 2026-11-04 (ver `docs/BUG-001.md`).
 2. Probar auriculares enchufando de verdad (el jack de la SBZ siempre marca "on";

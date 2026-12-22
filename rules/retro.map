@@ -6,7 +6,8 @@
 #   ext    extensión del juego
 #   multi  el emulador sirve para consolas de varias épocas: se mira la
 #          extensión del juego (línea de comandos o historial de RetroArch)
-#   -      no es 8/16 bits: se usa tu preset base
+#   -      no es 8/16 bits (PlayStation, Xbox...): perfil de juegos normal
+#          («gaming»), no el retro, y tu preset base de ecualizador
 # Patrones con comodines (*). Gana la primera regla que coincide.
 # Tus reglas van en ~/.config/audio-profile/retro.map y se leen antes.
 
@@ -33,6 +34,37 @@ core  picodrive        multi
 core  mgba             multi      # Game Boy (8) o Advance
 core  gme              multi      # música de consola (NSF, SPC, VGM...)
 
+# Consolas de 32 bits en adelante: sonido moderno (CD, samples), no 8/16 bits.
+# Van al perfil «gaming», no al «retro» (que aviva el sonido de chip).
+core  mednafen_psx*    -          # PlayStation
+core  swanstation      -
+core  duckstation      -
+core  pcsx_rearmed     -
+core  *pcsx2*          -          # PlayStation 2 (también tus copias AEpcsx2, GOOD--pcsx2...)
+core  play             -
+core  rpcs3            -          # PlayStation 3
+core  ppsspp           -          # PSP
+core  x1box            -          # Xbox
+core  xemu*            -
+core  xenia*           -          # Xbox 360
+core  mupen64plus*     -          # Nintendo 64
+core  parallel_n64     -
+core  n64emu           -
+core  dolphin*         -          # GameCube / Wii
+core  ishiiruka        -
+core  cemu             -          # Wii U
+core  suyu             -          # Switch
+core  yuzu*            -
+core  *melonds*        -          # Nintendo DS
+core  desmume*         -
+core  azahar           -          # 3DS
+core  citra*           -
+core  flycast          -          # Dreamcast
+core  parallel_dc      -
+core  mednafen_saturn  -          # Saturn
+core  yabause*         -
+core  kronos           -
+
 # ------------------------------------------------- emuladores independientes
 bin   fceux            retro8
 bin   nestopia         retro8
@@ -44,6 +76,24 @@ bin   mesen*           multi
 bin   mgba*            multi
 bin   ares             multi
 bin   mednafen         multi
+
+# Ports nativos de juegos de 8/16 bits (no son emuladores)
+bin   sm-nshvc         retro16    # Super Metroid (SNES), port propio
+bin   spcdeck*         retro16    # SPC Deck: música .spc de Super Nintendo
+bin   nfsmw-linux      -          # Need for Speed: Most Wanted (port, sonido moderno)
+bin   savagewind       -          # Zelda: Breath of the Wild (SavageWindRecomp)
+
+# Emuladores de consolas modernas
+bin   duckstation*     -
+bin   pcsx2*           -
+bin   rpcs3            -
+bin   ppsspp*          -
+bin   xemu             -
+bin   dolphin-emu*     -
+bin   cemu             -
+bin   Ryujinx          -
+bin   flycast          -
+bin   melonDS          -
 
 # -------------------------------------------------- extensión del juego
 ext   nes              retro8
@@ -69,3 +119,7 @@ ext   pce              retro16
 ext   sgx              retro16
 ext   hes              retro16
 ext   gba              retro16
+ext   n64              -
+ext   z64              -
+ext   v64              -
+ext   nds              -

@@ -77,6 +77,15 @@ int atlas_night_replaces(const char *profile);
 int atlas_duck_is_voice(const AtlasAutoStream *s, const char *music_apps, const char *call_apps);
 /* ¿Es la música que se baja? */
 int atlas_duck_is_music(const AtlasAutoStream *s, const char *music_apps);
+/* ¿Es una llamada (rol phone/communication o programa de llamadas)? */
+int atlas_duck_is_call(const AtlasAutoStream *s, const char *music_apps, const char *call_apps);
+/* ¿Es un juego (rol game, Steam o perfil de juego según las reglas)? */
+int atlas_duck_is_game(const AtlasAutoStream *s);
+/* ¿Esta captura de micrófono es una llamada? (navegador o app de llamadas) */
+int atlas_duck_capture_is_call(const char *binary, const char *mic_apps, const char *call_apps);
+/* ¿Hay que bajar este stream? Música: con vídeo o llamada; juego: solo con
+ * llamada y si games. */
+int atlas_duck_should_lower(const AtlasAutoStream *s, const char *music_apps, int voice, int call, int games);
 /* Volumen bajado: pct % del volumen que tenía (mínimo 1). */
 int atlas_duck_volume(int original, int pct);
 /* Evalúa y devuelve el perfil ganador ("" si no hay streams). */

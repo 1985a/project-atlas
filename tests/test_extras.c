@@ -121,6 +121,38 @@ static void test_duck(void)
         TEST_ASSERT(atlas_duck_is_music(&pw, "mpd, Music Player Daemon"));
         TEST_ASSERT(!atlas_duck_is_voice(&pw, "mpd, Music Player Daemon", calls));
     }
+    /* juegos: bajan con una llamada, no con un vídeo */
+    {
+        AtlasAutoStream sm, br;
+        memset(&sm, 0, sizeof(sm));
+        snprintf(sm.app, sizeof(sm.app), "Super Metroid");
+        snprintf(sm.role, sizeof(sm.role), "game");
+        sm.index = 7;
+        TEST_ASSERT(atlas_duck_is_game(&sm));
+        TEST_ASSERT(atlas_duck_should_lower(&sm, music, 0, 1, 1));      /* llamada */
+        TEST_ASSERT(!atlas_duck_should_lower(&sm, music, 1, 0, 1));     /* solo vídeo */
+        TEST_ASSERT(!atlas_duck_should_lower(&sm, music, 1, 1, 0));     /* duck.games=no */
+        sm.role[0] = '\0';
+        TEST_ASSERT(!atlas_duck_is_game(&sm));
+        snprintf(sm.profile, sizeof(sm.profile), "retro");               /* por la regla */
+        TEST_ASSERT(atlas_duck_is_game(&sm));
+        sm.corked = 1;
+        TEST_ASSERT(!atlas_duck_is_game(&sm));
+        TEST_ASSERT(atlas_duck_should_lower(&mpd, music, 1, 0, 0));     /* la música, con vídeo */
+        TEST_ASSERT(!atlas_duck_should_lower(&mpd, music, 0, 0, 1));
+        /* la voz de la llamada (Brave) nunca se baja */
+        memset(&br, 0, sizeof(br));
+        snprintf(br.binary, sizeof(br.binary), "brave");
+        br.index = 9;
+        TEST_ASSERT(!atlas_duck_should_lower(&br, music, 1, 1, 1));
+        /* WhatsApp Web: el navegador graba del micrófono */
+        TEST_ASSERT(atlas_duck_capture_is_call("brave", "brave,firefox", calls));
+        TEST_ASSERT(atlas_duck_capture_is_call("Discord", "brave", calls));
+        TEST_ASSERT(!atlas_duck_capture_is_call("easyeffects", "brave,firefox", calls));
+        TEST_ASSERT(!atlas_duck_capture_is_call("", "brave", calls));
+        TEST_ASSERT(atlas_duck_is_call(&call, music, calls));
+        TEST_ASSERT(!atlas_duck_is_call(&yt, music, calls));            /* un vídeo no es llamada */
+    }
     mpd.corked = 1;
     TEST_ASSERT(!atlas_duck_is_music(&mpd, music));
     TEST_ASSERT_EQ_INT(30, atlas_duck_volume(100, 30));

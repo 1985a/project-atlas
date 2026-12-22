@@ -315,7 +315,7 @@ int atlas_np_retro_rule(const char *map, const char *kind, const char *value, ch
         if (!strcmp(f, "multi"))
             return 2;
         if (!strcmp(f, "-"))
-            return 0;
+            return 3;
         snprintf(fam, n, "%s", f);
         return 1;
     }
@@ -983,7 +983,7 @@ static void cmdline_ext(int pid, char *ext, size_t n)
 int atlas_np_retro_family(int pid, const char *binary, const char *title,
                           char *fam, size_t n, char *why, size_t wn)
 {
-    static int last_pid = -1;
+    static int last_pid = -1, last_r;
     static char last_bin[96], last_title[256], last_fam[ATLAS_GENRE_FAMILY_LEN], last_why[256];
     static long long last_at;
     char *map, core[96] = "", ext[16] = "";
@@ -995,7 +995,7 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
         atlas_now_ms() - last_at < RETRO_RECHECK_MS) {
         snprintf(fam, n, "%s", last_fam);
         snprintf(why, wn, "%s", last_why);
-        return last_fam[0] ? ATLAS_NP_FAMILY : ATLAS_NP_NONE;
+        return last_r;
     }
     if (n)
         fam[0] = '\0';
@@ -1039,11 +1039,16 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
     free(map);
     if (r != 1 && n)
         fam[0] = '\0';
+    if (r == 3) {
+        size_t l = strlen(why);
+        snprintf(why + l, wn > l ? wn - l : 0, " (consola moderna, no 8/16 bits)");
+    }
+    last_r = r == 1 ? ATLAS_NP_FAMILY : r == 3 ? ATLAS_NP_MODERN : ATLAS_NP_NONE;
     last_pid = pid;
     snprintf(last_bin, sizeof(last_bin), "%s", binary ? binary : "");
     snprintf(last_title, sizeof(last_title), "%s", title ? title : "");
     snprintf(last_fam, sizeof(last_fam), "%s", r == 1 ? fam : "");
     snprintf(last_why, sizeof(last_why), "%s", why);
     last_at = atlas_now_ms();
-    return r == 1 ? ATLAS_NP_FAMILY : ATLAS_NP_NONE;
+    return last_r;
 }

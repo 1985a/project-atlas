@@ -41,6 +41,10 @@ int atlas_ee_restart(void);
 void atlas_ee_watchdog(const char *self_exe);
 /* 5.1 directo: añade los juegos nuevos (en otro proceso, cada 10 s) */
 void atlas_surround_watch(const char *self_exe);
+/* El modo de salida cambió: con auriculares todo pasa por EasyEffects (ahí
+ * está su corrección y la tarjeta queda en estéreo); con altavoces, los
+ * programas de la lista vuelven a ir directos. */
+void atlas_surround_output_changed(AtlasOutputMode m);
 /* El modo de salida cambió: la mezcla a 5 altavoces solo vale con altavoces. */
 void atlas_upmix_output_changed(AtlasOutputMode m);
 

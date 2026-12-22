@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "atlas.h"
 #include "atlas_auto.h"
@@ -10,6 +11,10 @@
 #include "atlas_health.h"
 #include "atlas_hwdb.h"
 #include "atlas_silence.h"
+#include "atlas_rt.h"
+
+#include <json-glib/json-glib.h>
+#include <limits.h>
 
 /* Doctor: comprobaciones con nivel, detalle y comando de arreglo. */
 
@@ -414,6 +419,188 @@ static void check_real_output(const AtlasHealth *h)
         snprintf(c->fix, sizeof(c->fix), "audio-profile card-check   (o test-tone para oírlo tú)");
 }
 
+/*
+ * Tiempo real (22-12-2026): sin él, la música y la voz del micrófono se
+ * entrecortan en cuanto el equipo trabaja pesado.
+ */
+static void check_realtime(void)
+{
+    AtlasRtUser u[ATLAS_RT_MAX_USERS];
+    char stale[512], fix[512], ok_list[400] = "";
+    int n = atlas_rt_users(u, ATLAS_RT_MAX_USERS), i, bad = 0;
+    Check *c;
+
+    atlas_rt_stale_confs(stale, sizeof(stale));
+    atlas_rt_fix_hint(stale, fix, sizeof(fix));
+    for (i = 0; i < n; i++) {
+        char t[160];
+        if (u[i].rt == 1) {
+            size_t l = strlen(ok_list);
+            if (!strstr(ok_list, u[i].binary))
+                snprintf(ok_list + l, sizeof(ok_list) - l, "%s%s%s", l ? ", " : "", u[i].binary,
+                         u[i].via[0] ? " (vía pipewire-pulse)" : "");
+            continue;
+        }
+        if (u[i].rt < 0)
+            continue;
+        bad++;
+        snprintf(t, sizeof(t), "Tiempo real: %s", u[i].binary);
+        c = add("tiempo real", ATLAS_WARN, t);
+        snprintf(c->detail, sizeof(c->detail),
+                 "%s procesa %s SIN prioridad de tiempo real (pid %d%s%s). Debes activarlo: cuando el "
+                 "equipo trabaje pesado, el sonido se va a entrecortar%s.",
+                 u[i].via[0] ? u[i].via : u[i].binary, u[i].mic ? "el audio y la voz del micrófono" : "el audio",
+                 u[i].pid, u[i].via[0] ? ", lo usa " : "", u[i].via[0] ? u[i].binary : "",
+                 u[i].mic ? " y en las llamadas la otra persona te oirá a trozos" : "");
+        snprintf(c->fix, sizeof(c->fix), "%s", fix);
+    }
+    if (!bad) {
+        c = add("tiempo real", ATLAS_OK, "Audio en tiempo real");
+        snprintf(c->detail, sizeof(c->detail), "%s", ok_list[0] ? ok_list : "nada usando el audio ahora");
+    }
+    if (stale[0]) {
+        c = add("tiempo real", ATLAS_WARN, "Configuración vieja de PipeWire");
+        snprintf(c->detail, sizeof(c->detail), "%s no carga el módulo de tiempo real: los programas que la usen "
+                 "procesarán el audio con prioridad normal", stale);
+        snprintf(c->fix, sizeof(c->fix), "%s", fix);
+    }
+}
+
+/* Preset de entrada que está cargado en EasyEffects ("" si no se sabe). */
+static int ee_input_preset(char *name, size_t nn, char *path, size_t pn)
+{
+    const char *home = getenv("HOME");
+    char rc[PATH_MAX], *txt, *l;
+    static const char *const dirs[] = { "%s/.local/share/easyeffects/input/%s.json",
+                                        "%s/.config/easyeffects/input/%s.json", NULL };
+    int i;
+
+    name[0] = path[0] = '\0';
+    snprintf(rc, sizeof(rc), "%s/.config/easyeffects/db/easyeffectsrc", home ? home : "");
+    if (!(txt = atlas_read_file(rc, 1 << 16)))
+        return 0;
+    if ((l = strstr(txt, "lastLoadedInputPreset="))) {
+        l += strlen("lastLoadedInputPreset=");
+        snprintf(name, nn, "%.*s", (int)strcspn(l, "\n"), l);
+    }
+    free(txt);
+    if (!name[0] || strchr(name, '/'))
+        return 0;
+    for (i = 0; dirs[i]; i++) {
+        snprintf(path, pn, dirs[i], home ? home : "", name);
+        if (access(path, R_OK) == 0)
+            return 1;
+    }
+    path[0] = '\0';
+    return 0;
+}
+
+/* Líneas del registro de un proceso (el EasyEffects abierto ahora: lo de
+ * antes de reiniciarlo, ya arreglado, no cuenta). -1 si no está abierto. */
+static int journal_count_pid(const char *comm, const char *grep)
+{
+    char *out = NULL, match[32];
+    int n = 0;
+    const char *p;
+    char *pidtxt = NULL;
+    int pid;
+    if (atlas_runl(&pidtxt, 3000, "pgrep", "-x", "-u", getenv("USER") ? getenv("USER") : "", comm, NULL) != 0 ||
+        !pidtxt || (pid = atoi(pidtxt)) <= 0) {
+        free(pidtxt);
+        return -1;
+    }
+    free(pidtxt);
+    snprintf(match, sizeof(match), "_PID=%d", pid);
+    if (atlas_runl(&out, 6000, "journalctl", "--user", match, "--since", "-7d", "-o", "cat", "-q",
+                   "--no-pager", "-g", grep, NULL) == 0 && out)
+        for (p = out; *p; p++)
+            n += *p == '\n';
+    free(out);
+    return n;
+}
+
+static void check_mic_preset(void)
+{
+    char name[128], path[PATH_MAX], detail[400], fix[200], *json;
+    int r, under;
+    Check *c;
+
+    if (!ee_input_preset(name, sizeof(name), path, sizeof(path)))
+        return;
+    json = atlas_read_file(path, 1 << 20);
+    r = atlas_rt_mic_preset_check(json, detail, sizeof(detail), fix, sizeof(fix));
+    if (r > 0) {
+        c = add("micrófono", ATLAS_WARN, "Preset del micrófono borra la voz");
+        snprintf(c->detail, sizeof(c->detail), "%s: %s. En las llamadas la otra persona oye cortes.", name, detail);
+        snprintf(c->fix, sizeof(c->fix), "EasyEffects → Entrada → %s: %s", name, fix);
+    } else if (r == 0) {
+        c = add("micrófono", ATLAS_OK, "Preset del micrófono");
+        snprintf(c->detail, sizeof(c->detail), "%s: no corta la voz suave", name);
+    }
+    /* DeepFilterNet necesita mucha CPU: si no da abasto, la voz sale a trozos */
+    if (json && strstr(json, "deepfilternet")) {
+        under = journal_count_pid("easyeffects", "Underrun detected");
+        if (atlas_rt_dfn_underruns_bad(under)) {
+            c = add("micrófono", ATLAS_WARN, "DeepFilterNet no da abasto");
+            snprintf(c->detail, sizeof(c->detail), "se quedó atrás %d veces desde que se abrió EasyEffects "
+                     "(Underrun detected): en esos momentos la voz se corta", under);
+            snprintf(c->fix, sizeof(c->fix), "si la otra persona oye cortes, quita DeepFilterNet del preset %s y "
+                     "deja que la llamada (WebRTC) quite el ruido", name);
+        }
+    }
+    free(json);
+}
+
+/* Micrófonos con la ganancia al máximo: en los USB (C920) el volumen de
+ * PipeWire mueve la ganancia analógica y al 100 % el conversor satura. */
+static void check_mic_gain(void)
+{
+    char *json = NULL;
+    JsonParser *p;
+    guint i;
+    Check *c;
+
+    if (atlas_runl(&json, 4000, "pactl", "-f", "json", "list", "sources", NULL) != 0) {
+        free(json);
+        return;
+    }
+    p = json_parser_new();
+    if (json_parser_load_from_data(p, json, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) {
+        JsonArray *arr = json_node_get_array(json_parser_get_root(p));
+        for (i = 0; i < json_array_get_length(arr); i++) {
+            JsonObject *o = json_array_get_object_element(arr, i), *v, *ch;
+            const char *name = json_object_has_member(o, "name") ? json_object_get_string_member(o, "name") : "";
+            const char *desc = json_object_has_member(o, "description")
+                                   ? json_object_get_string_member(o, "description") : name;
+            GList *keys;
+            int pct = -1;
+            if (!name || strncmp(name, "alsa_input.", 11))
+                continue;   /* monitores, EasyEffects y otros virtuales no */
+            v = json_object_has_member(o, "volume") ? json_object_get_object_member(o, "volume") : NULL;
+            if (!v)
+                continue;
+            keys = json_object_get_members(v);
+            if (keys && (ch = json_object_get_object_member(v, keys->data)) &&
+                json_object_has_member(ch, "value_percent"))
+                pct = atoi(json_object_get_string_member(ch, "value_percent"));
+            g_list_free(keys);
+            if (pct < 0)
+                continue;
+            c = add("micrófono", pct >= 90 ? ATLAS_WARN : ATLAS_OK, desc ? desc : name);
+            if (pct >= 90) {
+                snprintf(c->detail, sizeof(c->detail), "ganancia al %d %%: con la voz alta el micrófono satura y "
+                         "la otra persona te oye distorsionado", pct);
+                snprintf(c->fix, sizeof(c->fix), "pactl set-source-volume %s 63%%   (en %%, no en dB: los dB son relativos)",
+                         name);
+            } else {
+                snprintf(c->detail, sizeof(c->detail), "ganancia al %d %%", pct);
+            }
+        }
+    }
+    g_object_unref(p);
+    free(json);
+}
+
 int atlas_cmd_doctor(void)
 {
     AtlasHealth *h = malloc(sizeof(*h));
@@ -465,6 +652,9 @@ int atlas_cmd_doctor(void)
     check_eq();
     check_bass();
     check_history();
+    check_realtime();
+    check_mic_preset();
+    check_mic_gain();
 
     atlas_auto_state_load(&as);
     c = add("perfiles", ATLAS_OK, "Perfiles automáticos");

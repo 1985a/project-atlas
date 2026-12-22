@@ -27,7 +27,7 @@ ICON = "org.atlas.AudioControl"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 WATCHER = "org.kde.StatusNotifierWatcher"
-TOGGLES = (("upmix", "Música en todos los altavoces"), ("duck", "Bajar la música con vídeos y llamadas"),
+TOGGLES = (("upmix", "Música en todos los altavoces"), ("duck", "Bajar música y juegos en llamadas"),
            ("night", "Perfil de noche por horario"), ("surround", "5.1 directo para vídeo y juegos"))
 
 SNI_XML = """

@@ -27,6 +27,7 @@
 #include "atlas_eq.h"
 #include "atlas_nowplaying.h"
 #include "atlas_watch.h"
+#include "atlas_rt.h"
 
 static GDBusConnection *sysbus;
 static int inhibit_fd = -1;
@@ -551,7 +552,8 @@ static gboolean on_pactl_line(GIOChannel *ch, GIOCondition cond, gpointer data)
 
     if (cond & G_IO_IN) {
         while (g_io_channel_read_line(ch, &line, NULL, NULL, NULL) == G_IO_STATUS_NORMAL && line) {
-            if (strstr(line, "sink-input"))
+            /* source-output: una llamada abre el micrófono (bajar volumen) */
+            if (strstr(line, "sink-input") || strstr(line, "source-output"))
                 relevant = 1;
             g_free(line);
             line = NULL;
@@ -634,6 +636,9 @@ static gboolean auto_tick(gpointer data)
         atlas_ee_watchdog(self_exe);
     if (elapsed % 10 == 0)
         atlas_surround_watch(self_exe);
+    /* programas con audio sin tiempo real: avisar (una vez por programa) */
+    if (elapsed % 60 == 0)
+        atlas_rt_watch();
     return G_SOURCE_CONTINUE;
 }
 

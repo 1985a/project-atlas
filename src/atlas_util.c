@@ -593,6 +593,7 @@ static const char *conf_defaults[][2] = {
     /* ecualizador según lo que suena (docs/RFC-ecualizador-genero.md) */
     { "eq.enabled", "yes" },
     { "eq.base_preset", "Musica" },            /* preset de EasyEffects base y de vuelta */
+    { "eq.headphones_base", "Atlas_Auriculares" }, /* la base con auriculares: sin ajustes de altavoces */
     { "eq.online_lookup", "yes" },             /* MusicBrainz/iTunes: solo el nombre del artista */
     { "eq.mpd", "" },                          /* vacío = $MPD_HOST, socket de usuario o 127.0.0.1:6600 */
     /* salida */
@@ -606,6 +607,9 @@ static const char *conf_defaults[][2] = {
     { "duck.level", "30" },                    /* % del volumen que tenía */
     { "duck.music_apps", "mpd, Music Player Daemon" },
     { "duck.call_apps", "discord,zoom,teams,teams-for-linux,skypeforlinux,signal-desktop,telegram-desktop,mumble,jitsi-meet" },
+    { "duck.games", "yes" },                   /* los juegos también bajan durante una llamada */
+    /* navegadores: si graban del micrófono hay una llamada (WhatsApp Web, Meet...) */
+    { "duck.mic_apps", "brave,firefox,librewolf,chromium,chrome,google-chrome,vivaldi-bin,opera,epiphany,vesktop,whatsapp-for-linux,zapzap" },
     /* perfil de noche por horario */
     { "night.auto", "no" },
     { "night.start", "23:00" },

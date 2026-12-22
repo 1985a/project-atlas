@@ -50,6 +50,7 @@ run_test test_nowplaying
 run_test test_tune
 run_test test_extras
 run_test test_silence
+run_test test_rt
 
 echo
 echo "=========================="

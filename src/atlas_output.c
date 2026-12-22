@@ -202,9 +202,12 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
         atlas_apply_profile_id(cur, 1);
     else
         ppm_dsp_apply("volumes");
-    /* la corrección de sala vale para los altavoces y la de AutoEq para los
-     * auriculares: los presets de EasyEffects se rehacen con la del modo nuevo */
-    if (atlas_tune_configured())
+    /* 5.1 directo: solo con altavoces (puede reiniciar EasyEffects: antes de cargar el preset) */
+    atlas_surround_output_changed(m);
+    /* cada salida tiene su preset base y su corrección (sala o auriculares):
+     * los presets de EasyEffects se rehacen con los del modo nuevo */
+    if (atlas_tune_configured() || (atlas_conf_bool("eq.enabled") &&
+                                    atlas_eq_easyeffects_state() != ATLAS_EE_MISSING))
         atlas_eq_correction_changed(0);
     /* la música en 5 altavoces solo tiene sentido con los altavoces */
     atlas_upmix_output_changed(m);

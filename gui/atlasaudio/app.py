@@ -132,6 +132,8 @@ scale.eq trough highlight { background-color: #ff4d6d; }
 .title-chip image { color: #ff8fa3; }
 .pill.accent image { color: #ff8fa3; }
 .mode-switch button { padding: 4px 12px; }
+.mode-switch button:checked { background-color: rgba(255, 77, 109, 0.22); color: #ffc2cd; }
+.active-tag { color: #3ddc97; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
 /* insignias de la barra de título: punto de color con icono + texto */
 .hb-chip { border-radius: 999px; padding: 3px 12px 3px 4px; font-size: 12px; font-weight: 600;
            background-color: #1b2028; border: 1px solid #2c333e; color: #c7cfda; }
@@ -683,6 +685,49 @@ class ModeSwitch(Gtk.Box):
             self.auto_btn.set_tooltip_text("Atlas elige el perfil según la aplicación o el juego que suena")
 
 
+class OutputSwitch(Gtk.Box):
+    """Selector Altavoces | Auriculares; refleja la salida que está en uso."""
+
+    def __init__(self, on_change):
+        super().__init__(css_classes=["linked", "mode-switch"], valign=Gtk.Align.CENTER)
+        self._upd = False
+        self._cb = on_change
+        self.btns = {}
+        for mode, text, ic, tip in (
+                ("speakers", "Altavoces", "audio-speakers-symbolic", "Escuchar por los altavoces"),
+                ("headphones", "Auriculares", "audio-headphones-symbolic", "Escuchar por los auriculares")):
+            b = Gtk.ToggleButton(group=self.btns.get("speakers"), tooltip_text=tip)
+            b.update_property([Gtk.AccessibleProperty.LABEL], [text])
+            c = Gtk.Box(spacing=6)
+            c.append(icon(ic, 16))
+            c.append(lbl(text))
+            b.set_child(c)
+            b.connect("toggled", self._toggled, mode)
+            self.btns[mode] = b
+            self.append(b)
+
+    def _toggled(self, b, mode):
+        if not self._upd and b.get_active():
+            self._cb(mode)
+
+    def set_output(self, mode):
+        self._upd = True
+        self.btns["headphones" if mode == "headphones" else "speakers"].set_active(True)
+        self._upd = False
+
+
+def profile_pills(p) -> Gtk.Box:
+    """Latencia, frecuencia y origen de un perfil."""
+    pills = Gtk.Box(spacing=6)
+    lat = p.get("latency_ms") or 0
+    pills.append(pill(f"{lat:.1f} ms" if lat else "latencia auto"))
+    pills.append(pill(f"{p['rate'] // 1000 if p['rate'] % 1000 == 0 else p['rate'] / 1000} kHz"
+                      if p.get("rate") else "rate nativo"))
+    if p.get("source") == "user":
+        pills.append(pill("tuyo", "accent"))
+    return pills
+
+
 class ProfilesPage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -692,6 +737,8 @@ class ProfilesPage(Gtk.Box):
         box.append(page_header("Perfiles", "Cada perfil ajusta la latencia de PipeWire y los efectos de la tarjeta "
                                            "para un uso concreto. Tu volumen y Smart Volume se mantienen con todos.",
                                            "atlas-profiles-symbolic"))
+        self.active = Gtk.Box(spacing=16, css_classes=["hero", "ok"], visible=False)
+        box.append(self.active)
 
         auto = panel()
         top = Gtk.Box(spacing=12)
@@ -719,9 +766,25 @@ class ProfilesPage(Gtk.Box):
         self.append(scrolled(box))
         self.profiles = []
 
+    def _show_active(self, p):
+        """El perfil en uso, siempre a la vista al principio de la página."""
+        clear(self.active)
+        self.active.set_visible(p is not None)
+        if not p:
+            return
+        self.active.append(badge(p.get("icon") or "audio-x-generic-symbolic", "ok", 22))
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        col.append(lbl("PERFIL ACTIVO", ["active-tag"]))
+        col.append(lbl(p["name"], ["hero-title"]))
+        col.append(lbl(p.get("description", ""), ["dim", "small"], wrap=True))
+        self.active.append(col)
+        pills = profile_pills(p)
+        pills.set_valign(Gtk.Align.CENTER)
+        self.active.append(pills)
 
     def set_profiles(self, profiles, current):
         self.profiles = profiles
+        self._show_active(next((p for p in profiles if p["id"] == current), None))
         clear(self.groups)
         for cat, title in CATEGORIES:
             items = [p for p in profiles if (p.get("category") or "sistema") == cat]
@@ -751,14 +814,7 @@ class ProfilesPage(Gtk.Box):
         c.append(top)
         c.append(lbl(p.get("description", ""), ["dim", "small"], wrap=True, lines=3,
                      ellipsize=Pango.EllipsizeMode.END, vexpand=True, yalign=0))
-        pills = Gtk.Box(spacing=6)
-        lat = p.get("latency_ms") or 0
-        pills.append(pill(f"{lat:.1f} ms" if lat else "latencia auto"))
-        pills.append(pill(f"{p['rate'] // 1000 if p['rate'] % 1000 == 0 else p['rate'] / 1000} kHz"
-                          if p.get("rate") else "rate nativo"))
-        if p.get("source") == "user":
-            pills.append(pill("tuyo", "accent"))
-        c.append(pills)
+        c.append(profile_pills(p))
         b = Gtk.Button(css_classes=["applied"] if current else ["suggested-action"], sensitive=not current)
         b.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label="Aplicado") if current else
                     Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Aplicar"))
@@ -1140,7 +1196,7 @@ class EqPage(Gtk.Box):
         p = panel("Corrección de auriculares", icon_name="audio-headphones-symbolic",
                   subtitle="Mediciones de laboratorio publicadas (AutoEq: oratory1990, crinacle, Rtings…), hacia la "
                            "curva Harman. Si hay varias del mismo modelo se promedian. Solo se aplica con la salida "
-                           "en auriculares.")
+                           "en auriculares. ¿No encuentras el tuyo? Usa uno de los genéricos.")
         cur = Gtk.Box(spacing=8)
         self.hp_cur = lbl("Sin corrección", hexpand=True)
         cur.append(self.hp_cur)
@@ -1148,6 +1204,11 @@ class EqPage(Gtk.Box):
         self.hp_off.connect("clicked", lambda *_: self._hp_run(be.hp_off, "Corrección de auriculares quitada"))
         cur.append(self.hp_off)
         p.append(cur)
+        self.hp_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6,
+                                    column_spacing=8, row_spacing=8, halign=Gtk.Align.START)
+        self.hp_btns = {}
+        p.append(self.hp_chips)
+        be.run_async(be.hp_presets, lambda r, e: self._hp_shipped(r or []))
         srow = Gtk.Box(spacing=8)
         self.hp_entry = Gtk.SearchEntry(placeholder_text="Marca y modelo, p. ej. Sennheiser HD 600", hexpand=True)
         self.hp_entry.connect("activate", self._hp_search)
@@ -1161,6 +1222,24 @@ class EqPage(Gtk.Box):
         self.hp_msg = lbl("", ["dim", "small"], wrap=True, visible=False)
         p.append(self.hp_msg)
         return p
+
+    def _hp_shipped(self, items):
+        """Un botón por cada corrección incluida con Atlas."""
+        for item in items:
+            name = item["name"]
+            b = Gtk.Button(css_classes=["chip"], tooltip_text=item.get("sources") or None)
+            c = Gtk.Box(spacing=8)
+            c.append(icon("audio-headphones-symbolic", 16))
+            c.append(lbl(name))
+            b.set_child(c)
+            b.connect("clicked", lambda _b, n=name: self._hp_run(be.hp_set, f"Corrección para {n}", n))
+            self.hp_btns[name] = b
+            self.hp_chips.append(b)
+        self._hp_mark((self._tune or {}).get("tune", {}).get("headphones"))
+
+    def _hp_mark(self, model):
+        for name, b in self.hp_btns.items():
+            (b.add_css_class if name == model else b.remove_css_class)("current")
 
     def _hp_search(self, *_):
         q = self.hp_entry.get_text().strip()
@@ -1191,7 +1270,7 @@ class EqPage(Gtk.Box):
         self.hp_msg.set_visible(e is not None or not results)
 
     def _hp_run(self, fn, ok_text, *args):
-        self.hp_msg.set_label("Descargando las mediciones y generando los presets…" if args else "Quitando…")
+        self.hp_msg.set_label("Preparando la corrección y generando los presets…" if args else "Quitando…")
         self.hp_msg.set_visible(True)
 
         def done(r, e):
@@ -1215,6 +1294,7 @@ class EqPage(Gtk.Box):
         self.hp_cur.set_label(f"{model} · {'aplicada' if hp_mode else 'se aplica al pasar a auriculares'}"
                               if model else "Sin corrección")
         self.hp_off.set_sensitive(bool(model))
+        self._hp_mark(model)
         if not self._comparing:
             self.ee_now.set_label(self._now_text())
         same = (st.get("preset") or "") in ("", st.get("effective_base") or "")
@@ -1295,22 +1375,8 @@ class SpeakersPage(Gtk.Box):
         self.out_lbl = lbl("", ["dim", "small"], wrap=True)
         ocol.append(self.out_lbl)
         orow.append(ocol)
-        seg = Gtk.Box(css_classes=["linked"], valign=Gtk.Align.CENTER)
-        self.btn_spk = Gtk.ToggleButton()
-        sb = Gtk.Box(spacing=6)
-        sb.append(icon("audio-speakers-symbolic", 16))
-        sb.append(lbl("Altavoces 5.1"))
-        self.btn_spk.set_child(sb)
-        self.btn_hp = Gtk.ToggleButton(group=self.btn_spk)
-        hb = Gtk.Box(spacing=6)
-        hb.append(icon("audio-headphones-symbolic", 16))
-        hb.append(lbl("Auriculares"))
-        self.btn_hp.set_child(hb)
-        self.btn_spk.connect("toggled", lambda b: b.get_active() and self._out("speakers"))
-        self.btn_hp.connect("toggled", lambda b: b.get_active() and self._out("headphones"))
-        seg.append(self.btn_spk)
-        seg.append(self.btn_hp)
-        orow.append(seg)
+        self.out_sw = OutputSwitch(win.set_output)
+        orow.append(self.out_sw)
         jcol = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
         jcol.append(lbl("Cambiar al enchufar", ["dim", "small"]))
         self.sw_jack = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -1431,20 +1497,11 @@ class SpeakersPage(Gtk.Box):
         self.append(scrolled(box))
         self.ctls = {}
 
-    def _out(self, mode):
-        if self._upd:
-            return
-        self.win.toast("Cambiando a " + ("auriculares…" if mode == "headphones" else "altavoces…"))
-        be.run_async(be.output_set, lambda r, e: (
-            self.win.toast(r[1].splitlines()[-1] if r and r[1] else str(e)),
-            self.win.refresh_output(), self.win.load_dsp(), self.win.refresh()), mode)
-
     def update_output(self, o):
         self._upd = True
         hp = o.get("mode") == "headphones"
-        self.btn_hp.set_active(hp)
-        self.btn_spk.set_active(not hp)
-        self.btn_hp.set_sensitive(bool(o.get("supported")))
+        self.out_sw.set_output(o.get("mode"))
+        self.out_sw.btns["headphones"].set_sensitive(bool(o.get("supported")))
         self.sw_jack.set_active(bool(o.get("follow_jack")))
         self.out_lbl.set_label(
             ("Auriculares: amplificador frontal, PipeWire en estéreo y surround virtual en los perfiles. "
@@ -2424,12 +2481,13 @@ class OptionsPage(Gtk.Box):
         box.append(spk)
 
         mus = panel("Música", icon_name="atlas-mixer-symbolic")
-        self._row(mus, "duck", "Bajar la música con vídeos y llamadas",
-                  "Mientras suena un vídeo (con reproducción activa) o una llamada, la música de MPD baja y "
-                  "luego vuelve a su volumen. Si ya usas Smart Volume, con eso suele bastar.",
+        self._row(mus, "duck", "Bajar música y juegos en llamadas",
+                  "Durante una llamada (Discord, o WhatsApp Web y Meet en el navegador: se nota porque usa el "
+                  "micrófono) bajan los juegos y la música de MPD; con un vídeo, solo la música. Al terminar "
+                  "vuelven a su volumen.",
                   lambda on: self._run(be.feature_set, None, "duck", on))
         dl = Gtk.Box(spacing=10)
-        dl.append(lbl("La música baja al", ["dim"]))
+        dl.append(lbl("Baja al", ["dim"]))
         self.duck_sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 90, 5)
         self.duck_sc.set_hexpand(True)
         self.duck_sc.set_draw_value(False)
@@ -2620,6 +2678,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.dsp = None
         self.default_sink = None
         self._busy = False
+        self._out_busy = False
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -2643,11 +2702,11 @@ class MainWindow(Adw.ApplicationWindow):
         self.prof_pill = hb_chip("atlas-profiles-symbolic", "", "profile")
         self.prof_pill.set_tooltip_text("Perfil activo")
         hb.pack_end(self.prof_pill)
-        self.out_pill = hb_chip("audio-headphones-symbolic", "Auriculares", "accent")
-        self.out_pill.set_visible(False)
-        hb.pack_end(self.out_pill)
         self.mode_sw = ModeSwitch(self.set_mode)
         hb.pack_end(self.mode_sw)
+        self.out_sw = OutputSwitch(self.set_output)
+        self.out_sw.set_visible(False)   # hasta saber si la tarjeta tiene salida de auriculares
+        hb.pack_end(self.out_sw)
         self.output = {}
         view.add_top_bar(hb)
         self.banner = Adw.Banner(button_label="Recuperar ahora")
@@ -2814,11 +2873,36 @@ class MainWindow(Adw.ApplicationWindow):
 
     def refresh_output(self):
         def done(r, err):
-            if not err:
+            # durante un cambio la CLI aún da la salida anterior: el selector saltaría atrás
+            if not err and not self._out_busy:
                 self.output = r
                 self.pages["speakers"].update_output(r)
-                self.out_pill.set_visible(r.get("mode") == "headphones")
+                self.out_sw.set_output(r.get("mode"))
+                self.out_sw.set_visible(bool(r.get("supported")))
         be.run_async(be.output_status, done)
+
+    def set_output(self, mode):
+        """Cambia entre altavoces y auriculares desde cualquier página."""
+        if self._out_busy:
+            return
+        self._out_busy = True
+        switches = (self.out_sw, self.pages["speakers"].out_sw)
+        for sw in switches:
+            sw.set_output(mode)
+            sw.set_sensitive(False)
+        self.toast("Cambiando a " + ("auriculares…" if mode == "headphones" else "altavoces…"))
+
+        def done(r, err):
+            self._out_busy = False
+            for sw in switches:
+                sw.set_sensitive(True)
+            rc, out = r if r else (1, str(err))
+            last = out.strip().splitlines()[-1] if out.strip() else "sin respuesta de la CLI"
+            self.toast(last if rc == 0 else f"No pude cambiar la salida: {last}")
+            self.refresh_output()   # si falló, el selector vuelve a la salida real
+            self.load_dsp()
+            self.refresh()
+        be.run_async(be.output_set, done, mode)
 
     def refresh_watch(self):
         def done(r, err):
@@ -2844,6 +2928,9 @@ class MainWindow(Adw.ApplicationWindow):
         if not self.is_active():
             return True
         self.update_mode()   # lectura de archivo, sin lanzar la CLI
+        # la salida también cambia desde la bandeja o al enchufar los auriculares
+        if self.output and be.output_mode() != self.output.get("mode"):
+            self.refresh_output()
         self.refresh()
         if self.stack.get_visible_child_name() == "profiles":
             self.refresh_auto()

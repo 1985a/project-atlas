@@ -72,7 +72,7 @@ static void usage(void)
     puts("                            asistente de altavoces: ruido por altavoz y niveles");
     puts("  upmix [status|on|off|mode suave|fiesta]   música en los 5 altavoces");
     puts("  surround [status|on|off|add|remove <programa>]   5.1 directo para vídeo y juegos");
-    puts("  duck [status|on|off|level <%>]   bajar la música mientras suena un vídeo o una llamada");
+    puts("  duck [status|on|off|level <%>|games on|off]  bajar música y juegos durante llamadas y vídeos");
     puts("  night [status|on|off|hours <inicio> <fin>]   perfil de noche por horario");
     puts("  ee [status|check|restart|autostart|launcher|watchdog]   EasyEffects (arranque y vigilancia)");
     puts("  remote [status|on|off|new-key]   control desde el móvil (red local, con clave)");

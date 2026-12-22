@@ -241,8 +241,46 @@ static void test_bass_management(void)
     TEST_ASSERT_EQ_INT(0, atlas_tune_bass_management("Speakers", "2.0", "on", "off", 50, 1, w, sizeof(w)));
 }
 
+static void test_header(void)
+{
+    const char *t = "# Atlas\n# modelo: Razer X \n# fuentes: a, b\nGraphicEQ: 20 1; 100 2\n# modelo: no\n";
+    char v[64];
+
+    TEST_ASSERT_EQ_INT(0, atlas_tune_header(t, "fuentes", v, sizeof(v)));
+    TEST_ASSERT_EQ_STR("a, b", v);
+    TEST_ASSERT_EQ_INT(-1, atlas_tune_header(t, "otro", v, sizeof(v)));
+    TEST_ASSERT_EQ_STR("", v);
+    /* solo cuenta la cabecera */
+    TEST_ASSERT_EQ_INT(-1, atlas_tune_header("GraphicEQ: 20 1; 100 2\n# modelo: no\n", "modelo", v, sizeof(v)));
+    TEST_ASSERT_EQ_INT(-1, atlas_tune_header(NULL, "modelo", v, sizeof(v)));
+}
+
+/* Las correcciones incluidas con Atlas: legibles, centradas y sin excesos. */
+static void test_shipped(void)
+{
+    static const char *files[] = { "razer-blackshark-v2-x", "genericos-diadema", "genericos-in-ear" };
+    size_t i;
+
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        double hz[ATLAS_TUNE_MAX_POINTS], db[ATLAS_TUNE_MAX_POINTS];
+        char path[160], name[128], *txt;
+        int n, k;
+        snprintf(path, sizeof(path), "presets/eq/auriculares/%s.txt", files[i]);
+        txt = atlas_read_file(path, 1 << 20);
+        TEST_ASSERT_NOT_NULL(txt);
+        TEST_ASSERT_EQ_INT(0, atlas_tune_header(txt, "modelo", name, sizeof(name)));
+        n = atlas_tune_graphic_parse(txt, hz, db, ATLAS_TUNE_MAX_POINTS);
+        TEST_ASSERT(n > 20);
+        for (k = 0; k < n; k++)
+            TEST_ASSERT(fabs(db[k]) <= 12.0);
+        free(txt);
+    }
+}
+
 int main(void)
 {
+    test_header();
+    test_shipped();
     test_room();
     test_balance();
     test_graphic();

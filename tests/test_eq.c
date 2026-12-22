@@ -363,6 +363,29 @@ static void test_clamp(void)
     free(out);
 }
 
+/* Cada salida tiene su base: la de altavoces no sirve para auriculares. */
+static void test_output_base(void)
+{
+    char path[4096], *txt, *out = NULL;
+    double comp;
+
+    atlas_mkdirs(atlas_state_dir());
+    snprintf(path, sizeof(path), "%s/output.json", atlas_state_dir());
+    atlas_write_file_atomic(path, "{\"mode\":\"headphones\"}");
+    TEST_ASSERT_EQ_STR("Atlas_Auriculares", atlas_eq_base_name());
+    atlas_write_file_atomic(path, "{\"mode\":\"speakers\"}");
+    TEST_ASSERT_EQ_STR("Musica", atlas_eq_base_name());
+    TEST_ASSERT(atlas_eq_is_base("Musica") && atlas_eq_is_base("Atlas_Auriculares") &&
+                atlas_eq_is_base(ATLAS_EQ_CORRECTED));
+    TEST_ASSERT(!atlas_eq_is_base("Navegacion") && !atlas_eq_is_base("") && !atlas_eq_is_base(NULL));
+
+    txt = atlas_read_file("presets/easyeffects/Atlas_Auriculares.json", 1 << 22);
+    TEST_ASSERT_EQ(atlas_eq_build_preset(txt, &fams[0], NULL, &out, &comp), 0);
+    TEST_ASSERT(out && strstr(out, "limiter#0"));
+    free(out);
+    free(txt);
+}
+
 static void test_factory(void)
 {
     AtlasEqFamily f[ATLAS_EQ_MAX_FAMILIES];
@@ -405,5 +428,6 @@ int main(void)
     test_crossfeed();
     test_clamp();
     test_factory();
+    test_output_base();
     return test_summary();
 }

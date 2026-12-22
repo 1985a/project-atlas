@@ -82,8 +82,14 @@ int atlas_eq_families_load(AtlasEqFamily *out, int max);
 int atlas_eq_install(int force, int verbose);
 /* Texto de un preset de salida de EasyEffects (free), o NULL. */
 char *atlas_eq_read_preset(const char *name);
+/* Tu preset base según la salida: eq.base_preset con altavoces y
+ * eq.headphones_base con auriculares (la de altavoces compensa los
+ * altavoces: en unos auriculares sobran sus graves y medios). */
+const char *atlas_eq_base_name(void);
+/* ¿Es una de las dos bases (o la corregida)? Las carga Atlas, no el usuario. */
+int atlas_eq_is_base(const char *preset);
 /* La base que toca ahora: ATLAS_EQ_CORRECTED si hay corrección para el
- * modo de salida actual, si no eq.base_preset. */
+ * modo de salida actual, si no atlas_eq_base_name(). */
 const char *atlas_eq_effective_base(void);
 /* La corrección o el modo de salida cambiaron: regenera todos los presets
  * y recarga en EasyEffects el que suena. Presets escritos o -1. */

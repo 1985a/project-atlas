@@ -13,6 +13,10 @@
  *                 (oratory1990, crinacle, Rtings...) hacia la curva Harman;
  *                 si hay varias del mismo modelo se promedian.
  *
+ *                 presets/eq/auriculares/ trae algunas ya hechas, sin
+ *                 internet: modelos concretos y dos genéricas (la mitad de
+ *                 la corrección típica de 80 auriculares medidos).
+ *
  * Solo vale la del modo de salida actual (atlas_output): al cambiar de
  * altavoces a auriculares, Atlas regenera los presets con la otra.
  *
@@ -67,6 +71,8 @@ int atlas_tune_balance_parse(const char *text, double *out);
 int atlas_tune_graphic_parse(const char *text, double *hz, double *db, int max);
 /* La curva como línea GraphicEQ (con salto de línea final). */
 int atlas_tune_graphic_format(const double *hz, const double *db, int n, char *buf, size_t bn);
+/* Campo de la cabecera de un archivo de curva («# modelo: X»): 0 si está. */
+int atlas_tune_header(const char *text, const char *field, char *out, size_t n);
 /* Valor de una curva en f (interpolación logarítmica; fuera, el extremo). */
 double atlas_tune_curve_at(const double *hz, const double *db, int n, double f);
 /* Promedio de k curvas sobre la rejilla de la primera (out_db: n[0]). */

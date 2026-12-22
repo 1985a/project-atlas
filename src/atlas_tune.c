@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -17,6 +18,7 @@
 #include "atlas_tune.h"
 
 #define TUNE_HP_FILE          "headphones-eq.txt"
+#define TUNE_SHIPPED_DIR      "presets/eq/auriculares"   /* en atlas_data_dir() */
 #define TUNE_INDEX_FILE       "autoeq-index.md"
 #define TUNE_INDEX_URL        "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md"
 #define TUNE_RESULTS_URL      "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/"
@@ -175,6 +177,25 @@ int atlas_tune_graphic_format(const double *hz, const double *db, int n, char *b
         o += (size_t)w;
     }
     return 0;
+}
+
+int atlas_tune_header(const char *text, const char *field, char *out, size_t n)
+{
+    size_t fl = strlen(field);
+    const char *p = text;
+
+    if (n)
+        out[0] = '\0';
+    while (p && *p == '#') {          /* solo la cabecera */
+        const char *v = skip_space(p + 1), *eol = strchr(p, '\n');
+        if (!strncmp(v, field, fl) && v[fl] == ':') {
+            v = skip_space(v + fl + 1);
+            snprintf(out, n, "%.*s", (int)strcspn(v, "\r\n"), v);
+            return *out ? 0 : -1;
+        }
+        p = eol ? eol + 1 : NULL;
+    }
+    return -1;
 }
 
 double atlas_tune_curve_at(const double *hz, const double *db, int n, double f)
@@ -809,15 +830,90 @@ static int fetch_curve(const AtlasTuneEntry *e, double *hz, double *db)
     return n;
 }
 
+/* Guarda la curva como la de tus auriculares y la aplica. */
+static int hp_save(const char *model, const char *text)
+{
+    char path[PATH_MAX];
+
+    if (hp_file(path, sizeof(path)) != 0)
+        return 1;
+    atlas_mkdirs(atlas_config_dir());
+    if (atlas_write_file_atomic(path, text) != 0 || atlas_conf_set("tune.headphones", model) != 0) {
+        fprintf(stderr, "No pude guardar la corrección en %s\n", path);
+        return 1;
+    }
+    return after_change("Corrección de auriculares guardada.", ATLAS_OUT_HEADPHONES);
+}
+
+/* Correcciones que vienen con Atlas. Con model, devuelve el texto de esa
+ * (free) o NULL; sin model, las muestra (JSON o texto). */
+static char *shipped(const char *model)
+{
+    char dir[PATH_MAX], name[128], about[256], *found = NULL;
+    JsonBuilder *b = !model && atlas_json_mode ? json_builder_new() : NULL;
+    struct dirent **list = NULL;
+    int i, n;
+
+    snprintf(dir, sizeof(dir), "%s/%s", atlas_data_dir(), TUNE_SHIPPED_DIR);
+    n = scandir(dir, &list, NULL, alphasort);
+    if (b)
+        json_builder_begin_array(b);
+    for (i = 0; i < n; i++) {
+        char path[PATH_MAX], *txt = NULL;
+        const char *ext = strrchr(list[i]->d_name, '.');
+        if (!found && ext && !strcmp(ext, ".txt") && atlas_path_join(path, sizeof(path), dir, list[i]->d_name) == 0)
+            txt = atlas_read_file(path, TUNE_CURVE_MAX_BYTES);
+        if (txt && atlas_tune_header(txt, "modelo", name, sizeof(name)) == 0) {
+            atlas_tune_header(txt, "fuentes", about, sizeof(about));
+            if (model && !strcasecmp(model, name)) {
+                found = txt;
+                txt = NULL;
+            } else if (b) {
+                json_builder_begin_object(b);
+                atlas_json_kv_str(b, "name", name);
+                atlas_json_kv_str(b, "sources", about);
+                json_builder_end_object(b);
+            } else if (!model) {
+                printf("  %-28s %s\n", name, about);
+            }
+        }
+        free(txt);
+        free(list[i]);
+    }
+    free(list);
+    if (b) {
+        json_builder_end_array(b);
+        atlas_json_print(b);
+    }
+    return found;
+}
+
+static int set_shipped(const char *model)
+{
+    char name[128], *text = shipped(model);
+    int rc;
+
+    if (!text)
+        return -1;
+    atlas_tune_header(text, "modelo", name, sizeof(name));
+    printf("Auriculares: %s (incluida con Atlas)\n", name);
+    rc = hp_save(name, text);
+    free(text);
+    return rc;
+}
+
 static int cmd_hp_set(const char *model)
 {
     AtlasTuneEntry found[32];
     double *buf = NULL;
-    char *index = index_text(1), *copy = NULL, *line, *save = NULL, path[PATH_MAX];
+    char *index, *copy = NULL, *line, *save = NULL;
     char sources[160] = "", *text = NULL;
-    int nfound = 0, k = 0, i, rc = 1;
+    int nfound = 0, k = 0, i, rc = set_shipped(model);
 
-    if (!index) {
+    if (rc >= 0)
+        return rc;
+    rc = 1;
+    if (!(index = index_text(1))) {
         fprintf(stderr, "Sin índice de AutoEq (¿hay internet y curl?).\n");
         return 1;
     }
@@ -874,16 +970,9 @@ static int cmd_hp_set(const char *model)
                 goto out;
         }
     }
-    if (hp_file(path, sizeof(path)) != 0)
-        goto out;
-    atlas_mkdirs(atlas_config_dir());
-    if (atlas_write_file_atomic(path, text) != 0 || atlas_conf_set("tune.headphones", found[0].name) != 0) {
-        fprintf(stderr, "No pude guardar la corrección en %s\n", path);
-        goto out;
-    }
     printf("Auriculares: %s (%s: %s)\n", found[0].name, k == 1 ? "una medición" : "promedio de varias mediciones",
            sources);
-    rc = after_change("Corrección de auriculares guardada.", ATLAS_OUT_HEADPHONES);
+    rc = hp_save(found[0].name, text);
 out:
     free(text);
     free(buf);
@@ -928,7 +1017,11 @@ int atlas_cmd_tune_headphones(int argc, char **argv)
         return cmd_hp_set(text);
     if (!strcmp(argv[0], "off"))
         return cmd_hp_off();
-    fprintf(stderr, "Uso: audio-profile eq headphones [search <texto> | set <modelo> | off]\n");
+    if (!strcmp(argv[0], "presets")) {
+        shipped(NULL);
+        return 0;
+    }
+    fprintf(stderr, "Uso: audio-profile eq headphones [presets | search <texto> | set <modelo> | off]\n");
     return 2;
 }
 

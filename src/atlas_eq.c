@@ -18,6 +18,7 @@
 #include "atlas_eq.h"
 #include "atlas_mpd.h"
 #include "atlas_nowplaying.h"
+#include "atlas_output.h"
 #include "atlas_tune.h"
 #include "profile.h"
 
@@ -30,6 +31,7 @@
 #define EQ_FAMILIES_MAX_BYTES (64 * 1024)
 #define EQ_PRESET_MAX_BYTES (4 * 1024 * 1024)
 #define EQ_FACTORY_BASE     "Atlas_Base"   /* presets/easyeffects/, si no hay el tuyo */
+#define EQ_FACTORY_HP_BASE  "Atlas_Auriculares"   /* plano y con limitador */
 #define EQ_ONLINE_WAIT_MS   (2 * 60 * 1000)   /* tras esto se deja de mirar la caché de internet */
 #define EQ_EE_REPLY_MS      1500              /* EasyEffects sano contesta en milisegundos */
 #define EQ_FIT_ROUNDS       6                 /* ajuste de la corrección (converge en 2-3) */
@@ -556,17 +558,34 @@ char *atlas_eq_read_preset(const char *name)
     return preset_path(name, path, sizeof(path)) == 0 ? atlas_read_file(path, EQ_PRESET_MAX_BYTES) : NULL;
 }
 
-/* Copia presets/easyeffects/Atlas_Base.json a EasyEffects (si no está). */
-static int install_factory_base(int verbose)
+static const char *base_key(void)
+{
+    return atlas_output_mode() == ATLAS_OUT_HEADPHONES ? "eq.headphones_base" : "eq.base_preset";
+}
+
+const char *atlas_eq_base_name(void)
+{
+    return atlas_conf_get(base_key());
+}
+
+int atlas_eq_is_base(const char *preset)
+{
+    return preset && *preset &&
+           (!strcmp(preset, atlas_conf_get("eq.base_preset")) ||
+            !strcmp(preset, atlas_conf_get("eq.headphones_base")) || !strcmp(preset, ATLAS_EQ_CORRECTED));
+}
+
+/* Copia una base de fábrica (presets/easyeffects/) a EasyEffects (si no está). */
+static int install_factory_base(const char *name, int verbose)
 {
     char src[PATH_MAX], dst[PATH_MAX], dir[PATH_MAX], *txt;
     int r;
 
-    if (preset_path(EQ_FACTORY_BASE, dst, sizeof(dst)) != 0)
+    if (preset_path(name, dst, sizeof(dst)) != 0)
         return -1;
     if (atlas_file_exists(dst))
         return 0;
-    snprintf(src, sizeof(src), "%s/presets/easyeffects/%s.json", atlas_data_dir(), EQ_FACTORY_BASE);
+    snprintf(src, sizeof(src), "%s/presets/easyeffects/%s.json", atlas_data_dir(), name);
     if (!(txt = atlas_read_file(src, EQ_PRESET_MAX_BYTES))) {
         if (verbose)
             fprintf(stderr, "Falta el preset de fábrica %s (¿make install?).\n", src);
@@ -584,7 +603,8 @@ int atlas_eq_install(int force, int verbose)
     AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES + 1];
     AtlasTuneCorrection *corr = malloc(sizeof(*corr));
     char base_path[PATH_MAX], *base;
-    const char *base_name = atlas_conf_get("eq.base_preset");
+    const char *base_name = atlas_eq_base_name();
+    const char *factory = atlas_output_mode() == ATLAS_OUT_HEADPHONES ? EQ_FACTORY_HP_BASE : EQ_FACTORY_BASE;
     long long base_mt;
     int n, i, written = 0;
 
@@ -596,11 +616,16 @@ int atlas_eq_install(int force, int verbose)
         !(base = atlas_read_file(base_path, EQ_PRESET_MAX_BYTES))) {
         /* sin tu preset base: se usa el de fábrica (ecualizador plano de
          * 32 bandas), que se copia a EasyEffects si aún no está */
-        if (strcmp(base_name, EQ_FACTORY_BASE) != 0 && install_factory_base(verbose) == 0) {
+        if (preset_path(factory, base_path, sizeof(base_path)) == 0 && !atlas_file_exists(base_path) &&
+            !strcmp(base_name, factory) && install_factory_base(factory, verbose) == 0) {
+            free(corr);
+            return atlas_eq_install(force, verbose);
+        }
+        if (strcmp(base_name, factory) != 0 && install_factory_base(factory, verbose) == 0) {
             if (verbose)
                 printf("No encuentro tu preset base «%s»: uso el de fábrica «%s».\n"
-                       "(Para usar el tuyo: audio-profile eq base <preset>)\n", base_name, EQ_FACTORY_BASE);
-            atlas_conf_set("eq.base_preset", EQ_FACTORY_BASE);
+                       "(Para usar el tuyo: audio-profile eq base <preset>)\n", base_name, factory);
+            atlas_conf_set(base_key(), factory);
             free(corr);
             return atlas_eq_install(force, verbose);
         }
@@ -623,8 +648,9 @@ int atlas_eq_install(int force, int verbose)
         char path[PATH_MAX], *json = NULL, *cur;
         double comp = 0.0;
         long long mt;
-        if (!strcmp(fams[i].preset, base_name) || preset_path(fams[i].preset, path, sizeof(path)) != 0)
-            continue;   /* nunca se pisa la base */
+        if ((atlas_eq_is_base(fams[i].preset) && strcmp(fams[i].preset, ATLAS_EQ_CORRECTED)) ||
+            preset_path(fams[i].preset, path, sizeof(path)) != 0)
+            continue;   /* nunca se pisa una base */
         mt = mtime_ns(path);
         if (!force && mt >= 0 && mt >= base_mt)
             continue;   /* al día (o retocado por ti en EasyEffects) */
@@ -664,7 +690,7 @@ const char *atlas_eq_effective_base(void)
     int active = c && atlas_tune_load(c);
 
     free(c);
-    return active ? ATLAS_EQ_CORRECTED : atlas_conf_get("eq.base_preset");
+    return active ? ATLAS_EQ_CORRECTED : atlas_eq_base_name();
 }
 
 /* ============================================= hablar con EasyEffects */
@@ -874,7 +900,7 @@ static void ensure_generated(const char *preset, const char *base)
 /* Carga el preset en EasyEffects si no es el que ya pusimos. */
 static void send_preset(const char *preset, const char *family, const char *why, const char *source)
 {
-    const char *base = atlas_conf_get("eq.base_preset");
+    const char *base = atlas_eq_base_name();
 
     if (!strcmp(preset, eqs.preset) && !strcmp(family, eqs.family) && !eqs.retry)
         return;
@@ -939,7 +965,9 @@ static void apply_neutral(const char *why, const char *source)
 {
     AtlasEqFamily fams[ATLAS_EQ_MAX_FAMILIES];
     AudioProfile p;
-    const char *preset, *base = atlas_conf_get("eq.base_preset"), *effective = atlas_eq_effective_base();
+    const char *preset, *effective = atlas_eq_effective_base();
+    /* la base del otro modo de salida también la puso Atlas */
+    const char *base = atlas_eq_is_base(eqs.preset) ? eqs.preset : atlas_eq_base_name();
     int n = atlas_eq_families_load(fams, ATLAS_EQ_MAX_FAMILIES);
 
     memset(&p, 0, sizeof(p));
@@ -1046,10 +1074,9 @@ int atlas_eq_wants_mpd(void)
  * eligió el usuario. */
 static const char *reload_target(const char *loaded, const AtlasEqFamily *f, int n, const char *effective)
 {
-    const char *base = atlas_conf_get("eq.base_preset");
     int i;
 
-    if (!loaded[0] || !strcmp(loaded, base) || !strcmp(loaded, ATLAS_EQ_CORRECTED))
+    if (!loaded[0] || atlas_eq_is_base(loaded))
         return effective;
     for (i = 0; i < n; i++)
         if (!strcmp(f[i].preset, loaded))
@@ -1069,7 +1096,7 @@ int atlas_eq_correction_changed(int verbose)
     if (w < 0) {
         if (verbose)
             fprintf(stderr, "No pude regenerar los presets (falta tu preset base «%s»).\n",
-                    atlas_conf_get("eq.base_preset"));
+                    atlas_eq_base_name());
         return -1;
     }
     if (!atlas_conf_bool("eq.enabled"))
@@ -1134,7 +1161,7 @@ static void print_status(void)
         JsonBuilder *b = json_builder_new();
         json_builder_begin_object(b);
         atlas_json_kv_bool(b, "enabled", atlas_conf_bool("eq.enabled"));
-        atlas_json_kv_str(b, "base_preset", atlas_conf_get("eq.base_preset"));
+        atlas_json_kv_str(b, "base_preset", atlas_eq_base_name());
         atlas_json_kv_bool(b, "online_lookup", atlas_conf_bool("eq.online_lookup"));
         atlas_json_kv_str(b, "family", family);
         atlas_json_kv_str(b, "preset", preset);
@@ -1153,7 +1180,7 @@ static void print_status(void)
         atlas_json_print(b);
     } else {
         printf("Ecualizador automático : %s\n", atlas_conf_bool("eq.enabled") ? "activo" : "desactivado");
-        printf("Preset base            : %s\n", atlas_conf_get("eq.base_preset"));
+        printf("Preset base            : %s\n", atlas_eq_base_name());
         printf("Familia actual         : %s\n", family[0] ? family : "(base)");
         printf("Preset cargado         : %s\n", preset[0] ? preset : "(ninguno aún)");
         printf("Por qué                : %s\n", why[0] ? why : "-");
@@ -1172,15 +1199,15 @@ static void usage(void)
          "  status              familia y preset actuales (--json)\n"
          "  on | off            activar o desactivar el ecualizador automático\n"
          "  install [--force]   generar los presets Atlas_* desde tu preset base\n"
-         "  base <preset>       usar otro preset de EasyEffects como base\n"
+         "  base <preset>       usar otro preset de EasyEffects como base (la de la salida actual)\n"
          "  online on|off       buscar en internet el género de artistas desconocidos\n"
          "  why <archivo>       qué familia daría una canción de la biblioteca de MPD\n"
          "  families            familias y presets definidos\n"
          "  compare on|off      comparar con tu base al mismo volumen (y volver)\n"
          "  room [<Hz>:<dB>...|off]  cortes de sala en los graves que retumban (altavoces)\n"
          "  balance [<-50..50>] balance izquierda/derecha (altavoces; 0 = centro)\n"
-         "  headphones [search <texto> | set <modelo> | off]\n"
-         "                      corrección de auriculares de AutoEq (con auriculares)\n"
+         "  headphones [presets | search <texto> | set <modelo> | off]\n"
+         "                      corrección de auriculares: incluidas con Atlas y AutoEq\n"
          "  crossfeed [on|off]  auriculares: sonido menos «dentro de la cabeza»");
 }
 
@@ -1219,7 +1246,7 @@ int atlas_cmd_eq(int argc, char **argv)
         if (atlas_eq_easyeffects_state() == ATLAS_EE_MISSING)
             fprintf(stderr, "Aviso: EasyEffects no está instalado; los presets se generan, pero sin él "
                             "no se aplican.\n");
-        printf("Generando presets desde «%s»:\n", atlas_conf_get("eq.base_preset"));
+        printf("Generando presets desde «%s»:\n", atlas_eq_base_name());
         w = atlas_eq_install(force, 1);
         if (w < 0)
             return 1;
@@ -1232,7 +1259,7 @@ int atlas_cmd_eq(int argc, char **argv)
             fprintf(stderr, "No existe el preset de salida «%s» en EasyEffects.\n", argv[1]);
             return 1;
         }
-        if (atlas_conf_set("eq.base_preset", argv[1]) != 0)
+        if (atlas_conf_set(base_key(), argv[1]) != 0)   /* la de la salida actual */
             return 1;
         return atlas_eq_install(1, 1) < 0;
     }

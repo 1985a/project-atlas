@@ -557,6 +557,26 @@ static void scan_listed(const char *apps, const char *bl, char *learn, size_t ln
     free(json);
 }
 
+/* 5.1 directo en marcha: encendido y con altavoces. */
+static int surround_active(void)
+{
+    return atlas_conf_bool("surround.enabled") && atlas_output_mode() == ATLAS_OUT_SPEAKERS;
+}
+
+/* Pone o quita los programas de la lista de los excluidos de EasyEffects. */
+static int surround_exclude(const char *apps, int on)
+{
+    char bl[2048] = "", *copy = g_strdup(apps), *tok, *save = NULL;
+    const char *k[] = { "blocklist", NULL }, *v[] = { bl, NULL };
+    int changed = 0;
+
+    ee_config_get("StreamOutputs", "blocklist", bl, sizeof(bl));
+    for (tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(NULL, ",", &save))
+        changed |= on ? atlas_list_add(bl, sizeof(bl), tok) : atlas_list_remove(bl, sizeof(bl), tok);
+    g_free(copy);
+    return changed ? ee_config_set_outputs(k, v) : 0;
+}
+
 /* Con el 5.1 directo encendido: aprende los nombres de stream que hagan falta
  * (reinicia EasyEffects solo si hay alguno nuevo) y manda los programas de la
  * lista a la tarjeta. Devuelve cuántos nombres aprendió, o -1 si falló. */
@@ -589,10 +609,23 @@ void atlas_surround_watch(const char *self_exe)
 {
     char *argv[] = { (char *)self_exe, "surround", "learn", NULL };
 
-    if (!self_exe || !*self_exe || !atlas_conf_bool("surround.enabled") || !ee_running())
+    if (!self_exe || !*self_exe || !surround_active() || !ee_running())
         return;
     g_spawn_async(NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
                   NULL, NULL, NULL, NULL);
+}
+
+void atlas_surround_output_changed(AtlasOutputMode m)
+{
+    char apps[1024];
+
+    if (!atlas_conf_bool("surround.enabled") || atlas_eq_easyeffects_state() == ATLAS_EE_MISSING)
+        return;
+    snprintf(apps, sizeof(apps), "%s", atlas_conf_get("surround.apps"));
+    if (surround_exclude(apps, m == ATLAS_OUT_SPEAKERS) != 0)
+        fprintf(stderr, "No pude cambiar las aplicaciones excluidas de EasyEffects.\n");
+    if (m == ATLAS_OUT_SPEAKERS)
+        surround_sync();
 }
 
 /* ===================================================== surround (5.1) */
@@ -600,7 +633,7 @@ void atlas_surround_watch(const char *self_exe)
 int atlas_cmd_surround(int argc, char **argv)
 {
     const char *sub = argc > 0 ? argv[0] : "status";
-    char apps[1024], bl[2048] = "", *tok, *save = NULL, *copy;
+    char apps[1024], bl[2048] = "";
     int changed = 0;
 
     snprintf(apps, sizeof(apps), "%s", atlas_conf_get("surround.apps"));
@@ -616,40 +649,34 @@ int atlas_cmd_surround(int argc, char **argv)
             atlas_conf_set("surround.apps", apps);
         if (!strcmp(sub, "remove") && atlas_list_remove(bl, sizeof(bl), argv[1]))
             changed = 1;
-        if (!strcmp(sub, "add") && atlas_conf_bool("surround.enabled"))
+        if (!strcmp(sub, "add") && surround_active())
             changed |= atlas_list_add(bl, sizeof(bl), argv[1]);
         if (changed) {
             const char *k[] = { "blocklist", NULL }, *v[] = { bl, NULL };
             if (ee_config_set_outputs(k, v) != 0)
                 return 1;
         }
-        if (!strcmp(sub, "add") && atlas_conf_bool("surround.enabled"))
+        if (!strcmp(sub, "add") && surround_active())
             surround_sync();
         printf("Programas con 5.1 directo: %s\n", apps);
         return 0;
     }
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
-        int on = !strcmp(sub, "on");
-        copy = g_strdup(apps);
-        for (tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(NULL, ",", &save))
-            changed |= on ? atlas_list_add(bl, sizeof(bl), tok) : atlas_list_remove(bl, sizeof(bl), tok);
-        g_free(copy);
-        if (changed) {
-            const char *k[] = { "blocklist", NULL }, *v[] = { bl, NULL };
-            if (ee_config_set_outputs(k, v) != 0) {
-                fprintf(stderr, "No pude cambiar la configuración de EasyEffects.\n");
-                return 1;
-            }
+        int on = !strcmp(sub, "on"), hp = atlas_output_mode() == ATLAS_OUT_HEADPHONES;
+        if (surround_exclude(apps, on && !hp) != 0) {
+            fprintf(stderr, "No pude cambiar la configuración de EasyEffects.\n");
+            return 1;
         }
         atlas_conf_set("surround.enabled", on ? "yes" : "no");
-        if (on)
+        if (surround_active())
             surround_sync();
-        printf("%s\n", on ? "5.1 directo: vídeo y juegos van a la tarjeta sin pasar por EasyEffects."
+        printf("%s\n", on && hp ? "5.1 directo: se aplicará al volver a los altavoces."
+                          : on ? "5.1 directo: vídeo y juegos van a la tarjeta sin pasar por EasyEffects."
                           : "5.1 directo apagado: todo pasa por EasyEffects (en estéreo).");
         return 0;
     }
     if (!strcmp(sub, "learn")) {   /* lo llama el daemon */
-        int n = atlas_conf_bool("surround.enabled") ? surround_sync() : 0;
+        int n = surround_active() ? surround_sync() : 0;
         if (n > 0)
             printf("5.1 directo: %d programa(s) nuevo(s) en la lista.\n", n);
         return n < 0;

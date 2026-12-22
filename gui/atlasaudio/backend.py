@@ -211,6 +211,15 @@ def output_status():
     return run("output", "status")
 
 
+def output_mode() -> str:
+    """Salida en uso leída del estado (sin lanzar la CLI): speakers o headphones."""
+    try:
+        d = json.loads((STATE_DIR / "output.json").read_text())
+    except (OSError, ValueError):
+        d = {}
+    return "headphones" if d.get("mode") == "headphones" else "speakers"
+
+
 def output_set(mode):
     return run("output", mode, json_out=False, timeout=30)
 
@@ -417,6 +426,11 @@ def eq_room(points: list[str]):
 
 def eq_balance(value: float):
     return run("eq", "balance", f"{value:g}", json_out=False, timeout=60)
+
+
+def hp_presets():
+    """Correcciones que vienen con Atlas (sin internet)."""
+    return run("eq", "headphones", "presets")
 
 
 def hp_search(query: str):

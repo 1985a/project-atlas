@@ -9,6 +9,9 @@
 #   genre=<clase>   género del juego de Steam: racing | fps | adventure | gaming
 #   role=<rol>      media.role (music, video, game, phone...)
 #   steam=<appid>   juego de Steam (variable SteamAppId), o steam=* para cualquiera
+#   era=<retro|modern>  consola del emulador según rules/retro.map: «retro» =
+#                   8/16 bits, «modern» = PlayStation, Xbox, N64... (núcleo
+#                   de RetroArch, binario o extensión del juego)
 #
 # Por cada stream gana la PRIMERA regla que coincide. Entre varios streams
 # gana el perfil con mayor prioridad (juegos > retro > llamadas > música...).
@@ -26,21 +29,35 @@ voice        binary=mumble
 streaming    binary=obs
 
 # --- Retro: RetroArch y emuladores ---------------------------------------
+# Consolas modernas (PlayStation 1-3, Xbox, 360, N64, GameCube...): no son
+# 8/16 bits, van al perfil de juegos normal aunque se abran con RetroArch.
+gaming       binary=retroarch era=modern
+gaming       app~RetroArch era=modern
+gaming       binary=mednafen era=modern
+gaming       binary=dolphin-emu*
+gaming       binary=pcsx2*
+gaming       binary=duckstation*
+gaming       binary=ppsspp*
+gaming       binary=flycast
+gaming       binary=melonDS
+gaming       binary=Ryujinx
+gaming       binary=cemu
+gaming       binary=rpcs3
+gaming       binary=xemu
 retro        binary=retroarch
 retro        app~RetroArch
-retro        binary=dolphin-emu*
-retro        binary=pcsx2*
-retro        binary=duckstation*
-retro        binary=ppsspp*
 retro        binary=mame
 retro        binary=snes9x*
 retro        binary=mgba*
 retro        binary=mednafen
-retro        binary=flycast
-retro        binary=melonDS
-retro        binary=Ryujinx
-retro        binary=cemu
-retro        binary=rpcs3
+# Ports nativos de juegos de 8/16 bits
+retro        binary=sm-nshvc       # Super Metroid (port propio)
+retro        binary=spcdeck*       # SPC Deck: música .spc de Super Nintendo
+retro        app~spcdeck
+
+# --- Ports nativos de juegos modernos -------------------------------------
+racing       binary=nfsmw-linux    # Need for Speed: Most Wanted (port nativo)
+adventure    binary=savagewind     # Zelda: Breath of the Wild (SavageWindRecomp)
 
 # --- Juegos de Steam con género conocido ---------------------------------
 fps          steam=730          # Counter-Strike 2

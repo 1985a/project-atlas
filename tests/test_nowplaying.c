@@ -162,7 +162,23 @@ static void test_retro_rule(void)
     TEST_ASSERT_EQ_STR("retro16", fam);
     TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "bsnes_hd_beta", fam, sizeof(fam)));
     TEST_ASSERT_EQ_INT(2, atlas_np_retro_rule(map_txt, "core", "genesis_plus_gx", fam, sizeof(fam)));
-    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "core", "pcsx2", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "pcsx2", fam, sizeof(fam)));     /* PS2: moderna */
+    TEST_ASSERT_EQ_STR("", fam);
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "AEpcsx2", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "mednafen_psx_hw", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "swanstation", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "rpcs3", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "x1box", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "xemu_chihiro", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "core", "xenia_edge", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "core", "mednafen_pce_fast", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "core", "dosbox_pure", fam, sizeof(fam)));  /* no está */
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "bin", "sm-nshvc", fam, sizeof(fam)));     /* port de SNES */
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "bin", "spcdeck-gui", fam, sizeof(fam)));  /* música .spc */
+    TEST_ASSERT_EQ_STR("retro16", fam);
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "bin", "nfsmw-linux", fam, sizeof(fam)));  /* ports modernos */
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule(map_txt, "bin", "savagewind", fam, sizeof(fam)));
     TEST_ASSERT_EQ_INT(1, atlas_np_retro_rule(map_txt, "bin", "snes9x-gtk", fam, sizeof(fam)));
     TEST_ASSERT_EQ_STR("retro16", fam);
     TEST_ASSERT_EQ_INT(2, atlas_np_retro_rule(map_txt, "bin", "mgba-qt", fam, sizeof(fam)));
@@ -173,7 +189,7 @@ static void test_retro_rule(void)
     TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "ext", "iso", fam, sizeof(fam)));
     TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(map_txt, "ext", "", fam, sizeof(fam)));
     /* «-» y orden: la primera regla manda (las del usuario van antes) */
-    TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule("core mesen -\ncore mesen retro8\n", "core", "mesen", fam, sizeof(fam)));
+    TEST_ASSERT_EQ_INT(3, atlas_np_retro_rule("core mesen -\ncore mesen retro8\n", "core", "mesen", fam, sizeof(fam)));
     TEST_ASSERT_EQ_INT(0, atlas_np_retro_rule(NULL, "core", "mesen", fam, sizeof(fam)));
     free(map_txt);
 }

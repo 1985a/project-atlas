@@ -28,7 +28,7 @@ endif
 SRC = \
 	src/main.c \
 	src/atlas_util.c src/atlas_audio.c src/atlas_probe.c src/atlas_health.c \
-	src/atlas_doctor.c src/atlas_recover.c src/atlas_hwdb.c src/atlas_dsp.c \
+	src/atlas_doctor.c src/atlas_rt.c src/atlas_recover.c src/atlas_hwdb.c src/atlas_dsp.c \
 	src/atlas_auto.c src/atlas_watch.c src/atlas_base.c src/atlas_steam.c src/atlas_genre.c src/atlas_mpd.c src/atlas_eq.c src/atlas_nowplaying.c src/atlas_output.c src/atlas_tune.c \
 	src/atlas_ee.c src/atlas_speakers.c src/atlas_transfer.c src/atlas_silence.c \
 	src/profile.c src/profile_apply.c \

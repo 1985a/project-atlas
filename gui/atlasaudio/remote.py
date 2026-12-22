@@ -64,7 +64,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:36px}
 <div class="row" style="margin-top:8px"><button data-act="auto" id="auto">Automático</button></div></section>
 <section><h2>Opciones</h2><div class="grid">
 <button data-tog="upmix" id="t-upmix">Música en todos los altavoces</button>
-<button data-tog="duck" id="t-duck">Bajar la música con vídeos</button>
+<button data-tog="duck" id="t-duck">Bajar volumen en llamadas</button>
 <button data-tog="night" id="t-night">Noche por horario</button>
 <button data-tog="surround" id="t-surround">5.1 directo (vídeo y juegos)</button></div></section>
 <script>
