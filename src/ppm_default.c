@@ -4,6 +4,7 @@
 #include "ppm_default.h"
 #include "ppm_exec.h"
 #include "ppm_lookup.h"
+#include "atlas_i18n.h"
 
 int
 ppm_set_default_sink(const char *name)
@@ -15,11 +16,11 @@ ppm_set_default_sink(const char *name)
 
     node = ppm_find_sink(name);
     if (!node) {
-        puts("Sink no encontrado.");
+        puts(_("Sink no encontrado."));
         return -1;
     }
 
-    printf("Salida por defecto:\n");
+    printf(_("Salida por defecto:\n"));
     printf("  %s\n", node->description[0] ?
         node->description : node->name);
     printf("  node=%u\n\n", node->id);
@@ -41,11 +42,11 @@ ppm_set_default_source(const char *name)
 
     node = ppm_find_source(name);
     if (!node) {
-        puts("Source no encontrado.");
+        puts(_("Source no encontrado."));
         return -1;
     }
 
-    printf("Entrada por defecto:\n");
+    printf(_("Entrada por defecto:\n"));
     printf("  %s\n", node->description[0] ?
         node->description : node->name);
     printf("  node=%u\n\n", node->id);
@@ -68,14 +69,14 @@ ppm_apply_default_sink(const char *name)
 
     if (ppm_context_open(&context) != 0) {
         fprintf(stderr,
-            "No pude conectar con PipeWire para cambiar el sink.\n");
+            _("No pude conectar con PipeWire para cambiar el sink.\n"));
         return -1;
     }
 
     ret = ppm_context_roundtrip(&context);
     if (ret != 0) {
         fprintf(stderr,
-            "No pude actualizar el registro de PipeWire.\n");
+            _("No pude actualizar el registro de PipeWire.\n"));
         ppm_context_close(&context);
         return -1;
     }
@@ -96,14 +97,14 @@ ppm_apply_default_source(const char *name)
 
     if (ppm_context_open(&context) != 0) {
         fprintf(stderr,
-            "No pude conectar con PipeWire para cambiar el source.\n");
+            _("No pude conectar con PipeWire para cambiar el source.\n"));
         return -1;
     }
 
     ret = ppm_context_roundtrip(&context);
     if (ret != 0) {
         fprintf(stderr,
-            "No pude actualizar el registro de PipeWire.\n");
+            _("No pude actualizar el registro de PipeWire.\n"));
         ppm_context_close(&context);
         return -1;
     }

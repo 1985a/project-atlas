@@ -86,7 +86,37 @@ int atlas_duck_capture_is_call(const char *binary, const char *mic_apps, const c
 /* ¿Hay que bajar este stream? Música: con vídeo o llamada; juego: solo con
  * llamada y si games. */
 int atlas_duck_should_lower(const AtlasAutoStream *s, const char *music_apps, int voice, int call, int games);
-/* Volumen bajado: pct % del volumen que tenía (mínimo 1). */
+/* --- detector de voz de las llamadas (puro, con pruebas) ---
+ * Bloques de 100 ms del sonido de la llamada: alguien habla si hay sonido
+ * por encima del umbral durante ATTACK bloques seguidos; deja de hablar tras
+ * HOLD ms de silencio. Meet en silencio da unos -90 dBFS; una voz, -40 a -15. */
+#define ATLAS_VAD_THRESHOLD_DB  -50.0
+#define ATLAS_VAD_ATTACK_BLOCKS 2
+#define ATLAS_VAD_HOLD_MS       4000
+typedef struct {
+    int voice;
+    int loud;
+    long long last_loud;
+} AtlasVad;
+double atlas_vad_dbfs(const short *s, int n);
+/* 1 si cambió voice */
+int atlas_vad_feed(AtlasVad *v, double dbfs, long long now_ms);
+int atlas_vad_expire(AtlasVad *v, long long now_ms);
+
+/* Daemon: lo que suena de la llamada abierta (sink-inputs a escuchar) y lo
+ * que dice el detector (-1 sin detector, 0 silencio, 1 voz). */
+int atlas_duck_call_streams(int *out, int max);
+void atlas_duck_set_voice(int voice);
+/* Cambios de volumen suaves: punto de la curva (puro, con pruebas) y paso
+ * que da el daemon cada ATLAS_DUCK_FADE_STEP_MS mientras atlas_duck_fading(). */
+#define ATLAS_DUCK_FADE_STEP_MS 80
+int atlas_duck_fade_value(int from, int to, long long elapsed_ms, int dur_ms);
+int atlas_duck_fading(void);
+int atlas_duck_fade_step(void);   /* 1 si queda alguno a medias */
+/* Devuelve su volumen a todo lo bajado (al cerrar el daemon). */
+void atlas_duck_restore_all(void);
+
+/* Volumen bajado: pct % de lo que se oía (amplitud; pactl es cúbico), mínimo 1. */
 int atlas_duck_volume(int original, int pct);
 /* Evalúa y devuelve el perfil ganador ("" si no hay streams). */
 int atlas_auto_evaluate(AtlasAutoStream *streams, int n, char *winner, size_t wn,

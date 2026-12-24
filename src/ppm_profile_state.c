@@ -6,6 +6,7 @@
 #include "atlas.h"
 #include "atlas_audio.h"
 #include "ppm_profile_state.h"
+#include "atlas_i18n.h"
 
 /*
  * Instantáneas completas del usuario: `audio-profile save|load <nombre>`.
@@ -21,7 +22,7 @@
 static int snap_dir(const char *name, char *out, size_t n)
 {
     if (!atlas_safe_name(name)) {
-        fprintf(stderr, "Nombre no válido: usa letras, números, '.', '_' o '-'.\n");
+        fprintf(stderr, _("Nombre no válido: usa letras, números, '.', '_' o '-'.\n"));
         return -1;
     }
     snprintf(out, n, "%s/snapshots/%s", atlas_config_dir(), name);
@@ -41,21 +42,21 @@ int ppm_profile_save(const char *name)
         free(a);
         return -1;
     }
-    printf("Guardando instantánea: %s\n", dir);
+    printf(_("Guardando instantánea: %s\n"), dir);
 
     if (atlas_audio_query(a) != 0) {
-        fprintf(stderr, "pipewire-pulse no responde.\n");
+        fprintf(stderr, _("pipewire-pulse no responde.\n"));
         free(a);
         return -1;
     }
     snprintf(path, sizeof(path), "%s/audio.json", dir);
     if (atlas_audio_save_snapshot(a, path) != 0)
         r = -1;
-    printf("  [1/3] defaults, perfiles y volúmenes %s\n", r ? "FALLÓ" : "ok");
+    printf(_("  [1/3] defaults, perfiles y volúmenes %s\n"), r ? _("FALLÓ") : "ok");
 
     snprintf(path, sizeof(path), "%s/alsa.state", dir);
     if (atlas_runl(NULL, 10000, "alsactl", "--file", path, "store", NULL) != 0)
-        printf("  [2/3] controles ALSA: alsactl store falló (se omite)\n");
+        printf(_("  [2/3] controles ALSA: alsactl store falló (se omite)\n"));
     else
         printf("  [2/3] controles ALSA ok\n");
 
@@ -64,7 +65,7 @@ int ppm_profile_save(const char *name)
         atlas_write_file_atomic(path, dump);
     }
     free(dump);
-    printf("  [3/3] pw-dump de referencia ok\n");
+    printf(_("  [3/3] pw-dump de referencia ok\n"));
     free(a);
     return r;
 }
@@ -85,21 +86,21 @@ int ppm_profile_load(const char *name)
         /* compatibilidad: instantáneas v0.1 en ~/.config/audio-profile/profiles/<nombre> */
         snprintf(dir, sizeof(dir), "%s/profiles/%s", atlas_config_dir(), name);
         if (!atlas_dir_exists(dir)) {
-            fprintf(stderr, "No existe la instantánea '%s'.\n", name);
+            fprintf(stderr, _("No existe la instantánea '%s'.\n"), name);
             free(a);
             return -1;
         }
     }
-    printf("Cargando instantánea: %s\n", dir);
+    printf(_("Cargando instantánea: %s\n"), dir);
 
     snprintf(path, sizeof(path), "%s/alsa.state", dir);
     if (!atlas_file_exists(path))
         snprintf(path, sizeof(path), "%s/asound.state", dir);
     if (atlas_file_exists(path)) {
         int r = atlas_runl(NULL, 10000, "alsactl", "--file", path, "restore", NULL);
-        printf("  [1/2] controles ALSA %s\n", r == 0 ? "restaurados" : "restaurados con avisos");
+        printf("  [1/2] controles ALSA %s\n", r == 0 ? "restaurados" : _("restaurados con avisos"));
     } else {
-        printf("  [1/2] sin estado ALSA\n");
+        printf(_("  [1/2] sin estado ALSA\n"));
     }
 
     snprintf(path, sizeof(path), "%s/audio.json", dir);
@@ -107,7 +108,7 @@ int ppm_profile_load(const char *name)
         n = atlas_audio_restore(a, 1, log, sizeof(log));
         printf("  [2/2] %d ajuste(s) restaurados\n%s", n < 0 ? 0 : n, log);
     } else {
-        printf("  [2/2] sin audio.json (instantánea antigua)\n");
+        printf(_("  [2/2] sin audio.json (instantánea antigua)\n"));
     }
     free(a);
     return 0;

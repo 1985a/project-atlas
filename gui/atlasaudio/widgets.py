@@ -11,6 +11,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gtk, Pango, PangoCairo  # noqa: E402  (tras require_version)
 
+from .i18n import tr  # noqa: E402
+
 
 def rgb(hexstr: str, a: float = 1.0):
     h = hexstr.lstrip("#")
@@ -191,7 +193,7 @@ class SpeakerMap(Gtk.DrawingArea):
         cr.set_source_rgba(*rgb("#2c333e"))
         cr.arc(cx, cy, 16, 0, 2 * math.pi)
         cr.fill()
-        draw_text(cr, cx, cy, "tú", size=8, color=TEXT, align="center")
+        draw_text(cr, cx, cy, tr("tú"), size=8, color=TEXT, align="center")
         for i, (px, py, label) in enumerate(self.POS):
             x, y = px * w, py * h
             on = i == self.active

@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_audio.h"
 #include "atlas_probe.h"
 #include "atlas_silence.h"
@@ -266,19 +267,19 @@ static void set_detail(AtlasOutputCheck *r)
 {
     switch (r->verdict) {
     case ATLAS_OUT_SOUND:
-        snprintf(r->detail, sizeof(r->detail), "sale señal por la tarjeta %d (pico %.1f dBFS en What U Hear%s)",
-                 r->card, r->peak_dbfs, r->tone_used ? ", con tono de prueba" : "");
+        snprintf(r->detail, sizeof(r->detail), _("sale señal por la tarjeta %d (pico %.1f dBFS en What U Hear%s)"),
+                 r->card, r->peak_dbfs, r->tone_used ? _(", con tono de prueba") : "");
         break;
     case ATLAS_OUT_MUTE_CHIP:
         snprintf(r->detail, sizeof(r->detail),
-                 "la tarjeta %d reproduce pero sale SILENCIO DIGITAL: ni un tono de prueba llega a la salida "
-                 "(chip mudo, típico al volver de una máquina virtual)", r->card);
+                 _("la tarjeta %d reproduce pero sale SILENCIO DIGITAL: ni un tono de prueba llega a la salida "
+                 "(chip mudo, típico al volver de una máquina virtual)"), r->card);
         break;
     case ATLAS_OUT_QUIET:
-        snprintf(r->detail, sizeof(r->detail), "silencio en la tarjeta %d sin nada sonando (no concluyente)", r->card);
+        snprintf(r->detail, sizeof(r->detail), _("silencio en la tarjeta %d sin nada sonando (no concluyente)"), r->card);
         break;
     case ATLAS_OUT_VOLUME_ZERO:
-        snprintf(r->detail, sizeof(r->detail), "silencio: la salida está en mute o con volumen 0");
+        snprintf(r->detail, sizeof(r->detail), _("silencio: la salida está en mute o con volumen 0"));
         break;
     default:
         break;
@@ -300,7 +301,7 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
     if (!a)
         return -1;
     if (atlas_audio_query(a) != 0 || !(sink = atlas_audio_default_sink(a)) || sink->alsa_card < 0) {
-        snprintf(r->detail, sizeof(r->detail), "la salida por defecto no es una tarjeta ALSA");
+        snprintf(r->detail, sizeof(r->detail), _("la salida por defecto no es una tarjeta ALSA"));
         goto out;
     }
     r->card = sink->alsa_card;
@@ -308,11 +309,11 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
     atlas_card_pci_address(r->card, r->pci, sizeof(r->pci));
     r->device = atlas_loopback_device(r->card);
     if (r->device < 0) {
-        snprintf(r->detail, sizeof(r->detail), "la tarjeta %d no tiene captura What U Hear: no medible", r->card);
+        snprintf(r->detail, sizeof(r->detail), _("la tarjeta %d no tiene captura What U Hear: no medible"), r->card);
         goto out;
     }
     if (capture_levels(r->card, r->device, PASSIVE_CAPTURE_MS, &passive) != 0) {
-        snprintf(r->detail, sizeof(r->detail), "What U Hear (hw:%d,%d) ocupado o sin respuesta", r->card, r->device);
+        snprintf(r->detail, sizeof(r->detail), _("What U Hear (hw:%d,%d) ocupado o sin respuesta"), r->card, r->device);
         goto out;
     }
     volume_zero = volume_is_zero(sink);
@@ -323,7 +324,7 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
             r->tone_used = 1;
             r->peak_dbfs = atlas_level_dbfs(tone.peak);
         } else if (rc == -2) {
-            snprintf(r->detail, sizeof(r->detail), "no se pudo reproducir el tono de prueba (pw-cat)");
+            snprintf(r->detail, sizeof(r->detail), _("no se pudo reproducir el tono de prueba (pw-cat)"));
             goto out;
         }
     }
@@ -361,9 +362,9 @@ static void mark_reset(void)
 static void print_check(const AtlasOutputCheck *r)
 {
     static const char *mark[] = { "✓", "✗", "?", "·", "?" };
-    printf("%s Sonido real en la salida: %s\n", mark[r->verdict], r->detail);
+    printf(_("%s Sonido real en la salida: %s\n"), mark[r->verdict], r->detail);
     if (r->verdict == ATLAS_OUT_MUTE_CHIP)
-        printf("  → audio-profile card-reset   (reinicia la tarjeta %s; pide tu contraseña)\n",
+        printf(_("  → audio-profile card-reset   (reinicia la tarjeta %s; pide tu contraseña)\n"),
                r->pci[0] ? r->pci : "");
 }
 
@@ -423,7 +424,7 @@ int atlas_cmd_card_check(int argc, char **argv)
         if (!strcmp(argv[i], "--auto"))
             autom = 1;
         else {
-            fprintf(stderr, "Uso: audio-profile card-check [--json] [--auto]\n");
+            fprintf(stderr, _("Uso: audio-profile card-check [--json] [--auto]\n"));
             return 2;
         }
     }
@@ -439,14 +440,14 @@ int atlas_cmd_card_check(int argc, char **argv)
         char self[PATH_MAX];
         ssize_t l = readlink("/proc/self/exe", self, sizeof(self) - 1);
         if (reset_is_recent() || l <= 0) {
-            notify_user("La tarjeta de sonido sigue muda",
-                        "Ya se reinició hace poco. Prueba `audio-profile card-reset` o reinicia el PC.");
+            notify_user(_("La tarjeta de sonido sigue muda"),
+                        _("Ya se reinició hace poco. Prueba `audio-profile card-reset` o reinicia el PC."));
         } else {
             self[l] = '\0';
-            notify_user("Tarjeta de sonido muda",
-                        "Volvió sin sonido (¿de la VM?). Se abre una terminal para reiniciarla: pide tu contraseña.");
+            notify_user(_("Tarjeta de sonido muda"),
+                        _("Volvió sin sonido (¿de la VM?). Se abre una terminal para reiniciarla: pide tu contraseña."));
             if (open_reset_terminal(self) != 0)
-                notify_user("No pude abrir una terminal", "Ejecuta: audio-profile card-reset");
+                notify_user(_("No pude abrir una terminal"), "Ejecuta: audio-profile card-reset");
         }
     }
     return r.verdict == ATLAS_OUT_MUTE_CHIP ? 1 : 0;
@@ -497,7 +498,7 @@ static int run_pkexec(const char *helper, const char *pci)
     /* hereda la terminal: pkexec pregunta la contraseña ahí mismo */
     if (!g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_CHILD_INHERITS_STDIN, NULL, NULL,
                       NULL, NULL, &status, &err)) {
-        fprintf(stderr, "No pude ejecutar pkexec: %s\n", err ? err->message : "?");
+        fprintf(stderr, _("No pude ejecutar pkexec: %s\n"), err ? err->message : "?");
         g_clear_error(&err);
         return -1;
     }
@@ -507,7 +508,7 @@ static int run_pkexec(const char *helper, const char *pci)
 static int confirm(const char *pci, int card)
 {
     char line[16];
-    printf("Se reiniciará la tarjeta %d (%s): el audio se corta unos segundos.\n¿Continuar? [s/N] ", card, pci);
+    printf(_("Se reiniciará la tarjeta %d (%s): el audio se corta unos segundos.\n¿Continuar? [s/N] "), card, pci);
     fflush(stdout);
     if (!fgets(line, sizeof(line), stdin))
         return 0;
@@ -526,44 +527,44 @@ int atlas_cmd_card_reset(int argc, char **argv)
         else if (!strcmp(argv[i], "--from-daemon"))
             from_daemon = 1;
         else {
-            fprintf(stderr, "Uso: audio-profile card-reset [--yes]\n");
+            fprintf(stderr, _("Uso: audio-profile card-reset [--yes]\n"));
             return 2;
         }
     }
     if (from_daemon)
-        puts("Atlas: la tarjeta de sonido volvió muda (sale silencio digital).\n");
+        puts(_("Atlas: la tarjeta de sonido volvió muda (sale silencio digital).\n"));
 
     atlas_output_check(0, &before);
     if (before.card < 0 || !before.pci[0]) {
-        fprintf(stderr, "No encuentro la tarjeta PCI de la salida por defecto (%s).\n", before.detail);
+        fprintf(stderr, _("No encuentro la tarjeta PCI de la salida por defecto (%s).\n"), before.detail);
         rc = 1;
         goto done;
     }
     if (!helper_trusted(helper)) {
-        fprintf(stderr, "Falta el ayudante root %s (o no es de root).\nInstálalo con: sudo make install-root\n",
+        fprintf(stderr, _("Falta el ayudante root %s (o no es de root).\nInstálalo con: sudo make install-root\n"),
                 helper);
         rc = 1;
         goto done;
     }
     if (!yes && !confirm(before.pci, before.card)) {
-        puts("Cancelado.");
+        puts(_("Cancelado."));
         rc = 1;
         goto done;
     }
 
     ee_was = unit_active("atlas-easyeffects.service");
     upmix_was = unit_active("atlas-upmix.service");
-    puts("1/3 Parando el audio para soltar la tarjeta…");
+    puts(_("1/3 Parando el audio para soltar la tarjeta…"));
     units_ctl("stop", audio_units_stop);
 
-    puts("2/3 Reiniciando la tarjeta (pkexec pide tu contraseña)…");
+    puts(_("2/3 Reiniciando la tarjeta (pkexec pide tu contraseña)…"));
     fflush(stdout);
     rc = run_pkexec(helper, before.pci);
     if (rc == 0)
         mark_reset();
 
     /* el audio vuelve siempre, haya funcionado el reinicio o no */
-    puts("3/3 Arrancando el audio…");
+    puts(_("3/3 Arrancando el audio…"));
     units_ctl("start", audio_units_start);
     atlas_audio_wait_ready(NULL, 10000);
     if (ee_was)
@@ -572,7 +573,7 @@ int atlas_cmd_card_reset(int argc, char **argv)
         atlas_runl(NULL, 15000, "systemctl", "--user", "start", "atlas-upmix.service", NULL);
 
     if (rc != 0) {
-        fprintf(stderr, "\nEl reinicio no se hizo (contraseña cancelada o error del ayudante).\n");
+        fprintf(stderr, _("\nEl reinicio no se hizo (contraseña cancelada o error del ayudante).\n"));
         goto done;
     }
     atlas_msleep(CARD_RETURN_SETTLE_MS);
@@ -582,7 +583,7 @@ int atlas_cmd_card_reset(int argc, char **argv)
     rc = after.verdict == ATLAS_OUT_MUTE_CHIP ? 1 : 0;
 done:
     if (from_daemon) {
-        printf("\nPulsa Intro para cerrar.");
+        printf(_("\nPulsa Intro para cerrar."));
         fflush(stdout);
         getchar();
     }

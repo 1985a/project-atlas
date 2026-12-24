@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "profile.h"
 
 #define SYS_PROFILE_DIR "/usr/local/share/audio-profile/profiles"
@@ -73,10 +74,12 @@ static void profile_set_key(AudioProfile *p, const char *key, const char *value)
     if (!p || !key || !value)
         return;
 
+    /* nombre y descripción: en el idioma de Atlas si el catálogo los tiene
+     * (scripts/i18n.py los recoge de profiles/<id>/profile.conf) */
     if (!strcmp(key, "name"))
-        copy_field(p->name, sizeof(p->name), value);
+        copy_field(p->name, sizeof(p->name), atlas_tr(value));
     else if (!strcmp(key, "description"))
-        copy_field(p->description, sizeof(p->description), value);
+        copy_field(p->description, sizeof(p->description), atlas_tr(value));
     else if (!strcmp(key, "enabled"))
         p->enabled = parse_bool(value);
     else if (!strcmp(key, "rate"))
@@ -315,51 +318,51 @@ void profile_list(void)
 
 void profile_print(const AudioProfile *p)
 {
-    printf("Perfil: %s\n", p->id);
-    printf("Nombre: %s\n", p->name[0] ? p->name : "(sin nombre)");
-    printf("Descripción: %s\n", p->description[0] ? p->description : "(sin descripción)");
-    printf("Activo: %s\n", p->enabled ? "yes" : "no");
-    printf("Rate: %d\n", p->rate);
-    printf("Quantum: %d\n", p->quantum);
+    printf(_("Perfil: %s\n"), p->id);
+    printf(_("Nombre: %s\n"), p->name[0] ? p->name : _("(sin nombre)"));
+    printf(_("Descripción: %s\n"), p->description[0] ? p->description : _("(sin descripción)"));
+    printf(_("Activo: %s\n"), p->enabled ? "yes" : _("no"));
+    printf(_("Rate: %d\n"), p->rate);
+    printf(_("Quantum: %d\n"), p->quantum);
 
     if (p->default_sink[0])
-        printf("Salida: %s\n", p->default_sink);
+        printf(_("Salida: %s\n"), p->default_sink);
 
     if (p->default_source[0])
-        printf("Entrada: %s\n", p->default_source);
+        printf(_("Entrada: %s\n"), p->default_source);
 
     if (p->alsa_preset[0])
-        printf("Preset ALSA: %s\n", p->alsa_preset);
+        printf(_("Preset ALSA: %s\n"), p->alsa_preset);
 
-    printf("Restaurar volumen: %s\n", p->restore_volume ? "yes" : "no");
-    printf("Restaurar salida/entrada: %s\n", p->restore_defaults ? "yes" : "no");
-    printf("Restaurar enlaces: %s\n", p->restore_links ? "yes" : "no");
+    printf(_("Restaurar volumen: %s\n"), p->restore_volume ? "yes" : _("no"));
+    printf(_("Restaurar salida/entrada: %s\n"), p->restore_defaults ? "yes" : _("no"));
+    printf(_("Restaurar enlaces: %s\n"), p->restore_links ? "yes" : _("no"));
 
     if (p->sink_volume >= 0)
-        printf("Sink volume: %d%%\n", p->sink_volume);
+        printf(_("Sink volume: %d%%\n"), p->sink_volume);
 
     if (p->sink_muted >= 0)
-        printf("Sink muted: %s\n",
-            p->sink_muted ? "yes" : "no");
+        printf(_("Sink muted: %s\n"),
+            p->sink_muted ? "yes" : _("no"));
 
     if (p->source_volume >= 0)
-        printf("Source volume: %d%%\n", p->source_volume);
+        printf(_("Source volume: %d%%\n"), p->source_volume);
 
     if (p->source_muted >= 0)
-        printf("Source muted: %s\n",
-            p->source_muted ? "yes" : "no");
+        printf(_("Source muted: %s\n"),
+            p->source_muted ? "yes" : _("no"));
 
     if (p->wireplumber_profile[0])
-        printf("WirePlumber profile: %s\n", p->wireplumber_profile);
+        printf(_("WirePlumber profile: %s\n"), p->wireplumber_profile);
 
     if (p->easyeffects_preset[0])
-        printf("Preset EasyEffects: %s\n", p->easyeffects_preset);
+        printf(_("Preset EasyEffects: %s\n"), p->easyeffects_preset);
 
     if (p->dsp_preset[0])
-        printf("DSP: %s\n", p->dsp_preset);
+        printf(_("DSP: %s\n"), p->dsp_preset);
 
     if (p->category[0])
-        printf("Categoría: %s\n", p->category);
+        printf(_("Categoría: %s\n"), p->category);
 
-    printf("Prioridad: %d\n", p->priority);
+    printf(_("Prioridad: %d\n"), p->priority);
 }

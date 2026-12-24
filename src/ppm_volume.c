@@ -5,6 +5,7 @@
 #include "ppm_volume.h"
 #include "ppm_lookup.h"
 #include "ppm_exec.h"
+#include "atlas_i18n.h"
 
 static PpmNode *find_audio_target(const char *name)
 {
@@ -40,16 +41,16 @@ int ppm_set_volume(const char *target,const char *volume)
     char id[16],level[32];
 
     if(!n){
-        puts("Destino no encontrado.");
+        puts(_("Destino no encontrado."));
         return -1;
     }
 
     if(!volume_is_valid(volume)){
-        printf("Volumen no válido: '%s' (usa un porcentaje entre 0 y 150).\n",volume ? volume : "");
+        printf(_("Volumen no válido: '%s' (usa un porcentaje entre 0 y 150).\n"),volume ? volume : "");
         return -1;
     }
 
-    printf("Volumen de:\n");
+    printf(_("Volumen de:\n"));
     printf("  %s\n",n->description[0] ? n->description : n->name);
     printf("  node=%u\n",n->id);
     printf("  volume=%s\n\n",volume);
@@ -66,7 +67,7 @@ int ppm_set_mute(const char *target,const char *state)
     int mute;
 
     if(!n){
-        puts("Destino no encontrado.");
+        puts(_("Destino no encontrado."));
         return -1;
     }
 
@@ -75,11 +76,11 @@ int ppm_set_mute(const char *target,const char *state)
     else if(!strcmp(state,"off") || !strcmp(state,"0") || !strcmp(state,"false"))
         mute=0;
     else{
-        puts("Estado no válido. Usa: on/off");
+        puts(_("Estado no válido. Usa: on/off"));
         return -1;
     }
 
-    printf("Silencio de:\n");
+    printf(_("Silencio de:\n"));
     printf("  %s\n",n->description[0] ? n->description : n->name);
     printf("  node=%u\n",n->id);
     printf("  mute=%s\n\n",mute ? "on" : "off");

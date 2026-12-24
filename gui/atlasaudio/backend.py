@@ -17,6 +17,8 @@ import subprocess
 import threading
 from pathlib import Path
 
+from .i18n import tr
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -60,14 +62,14 @@ def run(*args: str, timeout: float = 30, json_out: bool = True):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except FileNotFoundError as e:
-        raise CliError(f"No encuentro la CLI: {CLI}") from e
+        raise CliError(tr("No encuentro la CLI: {0}").format(CLI)) from e
     except subprocess.TimeoutExpired as e:
-        raise CliError(f"Tiempo agotado: {' '.join(args)}") from e
+        raise CliError(tr("Tiempo agotado: {0}").format(' '.join(args))) from e
     if not json_out:
         return p.returncode, (p.stdout + p.stderr).strip()
     out = p.stdout.strip()
     if not out:
-        raise CliError(p.stderr.strip() or f"{' '.join(args)} no devolvió datos")
+        raise CliError(p.stderr.strip() or tr("{0} no devolvió datos").format(' '.join(args)))
     try:
         return json.loads(out)
     except json.JSONDecodeError:
@@ -480,6 +482,11 @@ def conf_get(key: str, default: str = "") -> str:
     return default
 
 
+def lang_set(setting: str):
+    """Idioma de Atlas (es, en o auto): lo guarda la CLI y reinicia la bandeja."""
+    return run("lang", setting, json_out=False)
+
+
 def conf_set(key: str, value: str):
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     path = CONFIG_DIR / "atlas.conf"
@@ -533,6 +540,14 @@ def ee_watchdog(on: bool):
 
 def duck_level(pct: int):
     return run("duck", "level", str(int(pct)), json_out=False)
+
+
+def smartvol_mode(mode: str):
+    return run("smartvol", "mode", mode, json_out=False, timeout=30)
+
+
+def smartvol_level(level: int):
+    return run("smartvol", "level", str(int(level)), json_out=False, timeout=30)
 
 
 def night_hours(start: str, end: str):

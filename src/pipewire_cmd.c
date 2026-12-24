@@ -2,6 +2,7 @@
 
 #include "atlas.h"
 #include "pipewire_cmd.h"
+#include "atlas_i18n.h"
 
 /*
  * Fija clock.force-rate / clock.force-quantum en la metadata "settings".
@@ -15,7 +16,7 @@ static int set_setting(const char *key, int value)
     snprintf(v, sizeof(v), "%d", value);
     r = atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", key, v, NULL);
     if (r != 0)
-        fprintf(stderr, "Advertencia: pw-metadata %s=%s falló (%d)\n", key, v, r);
+        fprintf(stderr, _("Advertencia: pw-metadata %s=%s falló (%d)\n"), key, v, r);
     return r;
 }
 

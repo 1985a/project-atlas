@@ -64,3 +64,8 @@ tests/test_genre
 tests/test_mpd
 tests/test_nowplaying
 tests/test_tune
+
+# Binarios de las pruebas
+tests/test_*
+!tests/test_*.c
+!tests/test_*.h

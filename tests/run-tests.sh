@@ -51,6 +51,19 @@ run_test test_tune
 run_test test_extras
 run_test test_silence
 run_test test_rt
+run_test test_smartvol
+run_test test_i18n
+
+# Catálogo de idiomas: cada frase marcada con _()/tr() debe estar traducida
+echo
+echo "Running i18n catalog check..."
+if python3 scripts/i18n.py check; then
+    echo "i18n check PASS"
+    passed=$((passed + 1))
+else
+    echo "i18n check FAIL"
+    failed=$((failed + 1))
+fi
 
 echo
 echo "=========================="

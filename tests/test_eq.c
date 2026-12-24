@@ -165,8 +165,12 @@ static void test_build(void)
     /* sube el ecualizador → se compensa bajando la salida, y se guarda así */
     TEST_ASSERT(comp < 0.0);
     TEST_ASSERT(NEAR(member_d(eq, "output-gain"), comp, 0.051));
-    /* el resto queda igual: mismos efectos y mismo bass_loudness */
-    TEST_ASSERT_EQ_INT(2, (int)json_array_get_length(json_object_get_array_member(root, "plugins_order")));
+    /* el resto queda igual: mismos efectos y mismo bass_loudness, y al final
+     * las tres etapas del Smart Volume por software (en pausa) */
+    TEST_ASSERT_EQ_INT(5, (int)json_array_get_length(json_object_get_array_member(root, "plugins_order")));
+    TEST_ASSERT_EQ_STR("compressor#90", json_array_get_string_element(json_object_get_array_member(root, "plugins_order"), 2));
+    TEST_ASSERT_EQ_STR("limiter#90", json_array_get_string_element(json_object_get_array_member(root, "plugins_order"), 4));
+    TEST_ASSERT(json_object_get_boolean_member(json_object_get_object_member(root, "compressor#90"), "bypass"));
     TEST_ASSERT(NEAR(member_d(json_object_get_object_member(root, "bass_loudness#0"), "output"), -9.5, 1e-9));
     TEST_ASSERT_EQ_STR("Bell", json_object_get_string_member(json_object_get_object_member(left, "band1"), "type"));
     g_object_unref(p);

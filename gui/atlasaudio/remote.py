@@ -23,6 +23,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import backend as be
+from .i18n import N_, language, tr
 
 PROFILE_RE = re.compile(r"^[a-z0-9_-]{1,48}$")
 FAIL_DELAY_S = 1.0          # cada clave errónea cuesta un segundo
@@ -112,6 +113,22 @@ if (!key) show(new Error("Falta la clave: abre el enlace que da «audio-profile 
 else { refresh(); setInterval(refresh, 4000); }
 </script></body></html>
 """
+
+# Textos de PAGE: se traducen al servirla (los más largos primero, para que
+# «Música» no pise «Música en todos los altavoces»)
+PAGE_TEXTS = (N_("Volumen"), N_("Silencio"), N_("Música"), N_("Salida"), N_("Altavoces 5.1"), N_("Auriculares"),
+              N_("Perfil"), N_("Automático"), N_("Opciones"), N_("Música en todos los altavoces"),
+              N_("Bajar volumen en llamadas"), N_("Noche por horario"), N_("5.1 directo (vídeo y juegos)"),
+              N_("Clave incorrecta: abre el enlace completo."), N_("perfil automático"), N_("perfil fijo"),
+              N_("Falta la clave: abre el enlace que da «audio-profile remote status»."))
+
+
+def page() -> bytes:
+    """PAGE en el idioma de Atlas."""
+    html = PAGE.replace('<html lang="es">', f'<html lang="{language()}">', 1)
+    for text in sorted(PAGE_TEXTS, key=len, reverse=True):
+        html = html.replace(text, tr(text))
+    return html.encode()
 
 
 def _key() -> str:
@@ -242,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):
-            self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+            self._send(200, page(), "text/html; charset=utf-8")
         elif self.path != "/api/state":
             self._json(404, {"error": "no existe"})
         elif not self._authorized():
@@ -274,11 +291,11 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv: list[str]) -> int:
     port = int(os.environ.get("ATLAS_REMOTE_PORT") or be.conf_get("remote.port", "8765") or 8765)
     if not _key():
-        print("Falta la clave: audio-profile remote on", file=sys.stderr)
+        print(tr("Falta la clave: audio-profile remote on"), file=sys.stderr)
         return 1
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True
-    print(f"Atlas remote en el puerto {port}", flush=True)
+    print(tr("Atlas remote en el puerto {0}").format(port), flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         srv.serve_forever()
     return 0

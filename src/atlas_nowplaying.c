@@ -13,6 +13,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_genre.h"
 #include "atlas_mpd.h"
 #include "atlas_nowplaying.h"
@@ -563,28 +564,28 @@ static int online_family(const char *artist, char *fam, size_t n, char *why, siz
         return ATLAS_NP_NONE;
     r = cache_read(artist, fam, n, src, sizeof(src));
     if (r == 1) {
-        snprintf(why, wn, "artista «%s» según %s", artist, src[0] ? src : "internet");
+        snprintf(why, wn, _("artista «%s» según %s"), artist, src[0] ? src : "internet");
         return ATLAS_NP_FAMILY;
     }
     if (r == 0) {
-        snprintf(why, wn, "artista «%s»: sin género conocido en internet", artist);
+        snprintf(why, wn, _("artista «%s»: sin género conocido en internet"), artist);
         return ATLAS_NP_NONE;
     }
     if (!atlas_have_cmd("curl"))
         return ATLAS_NP_NONE;
     if (background_cli[0]) {
         lookup_in_background(artist);
-        snprintf(why, wn, "buscando «%s» en internet", artist);
+        snprintf(why, wn, _("buscando «%s» en internet"), artist);
         return ATLAS_NP_PENDING;
     }
     r = online_lookup(artist, fam, n, src, sizeof(src));
     if (r >= 0)
         cache_write(artist, r == 1 ? fam : "", src);
     if (r == 1) {
-        snprintf(why, wn, "artista «%s» según %s", artist, src);
+        snprintf(why, wn, _("artista «%s» según %s"), artist, src);
         return ATLAS_NP_FAMILY;
     }
-    snprintf(why, wn, r == 0 ? "artista «%s»: sin género conocido en internet" : "artista «%s»: sin red",
+    snprintf(why, wn, r == 0 ? _("artista «%s»: sin género conocido en internet") : _("artista «%s»: sin red"),
              artist);
     return ATLAS_NP_NONE;
 }
@@ -595,12 +596,12 @@ int atlas_cmd_genre_lookup(int argc, char **argv)
     int r;
 
     if (argc < 1 || !argv[0][0]) {
-        fprintf(stderr, "Uso: audio-profile genre-lookup <artista>\n");
+        fprintf(stderr, _("Uso: audio-profile genre-lookup <artista>\n"));
         return 2;
     }
     snprintf(artist, sizeof(artist), "%s", argv[0]);
     if (!atlas_np_informative(artist)) {
-        fprintf(stderr, "«%s» no parece un nombre de artista.\n", artist);
+        fprintf(stderr, _("«%s» no parece un nombre de artista.\n"), artist);
         return 2;
     }
     r = online_lookup(artist, fam, sizeof(fam), src, sizeof(src));
@@ -619,7 +620,7 @@ int atlas_cmd_genre_lookup(int argc, char **argv)
         printf("%s → %s (%s)\n", artist, fam, src);
     } else {
         printf("%s → %s\n", artist,
-               r == 0 ? "sin género conocido" : "MusicBrainz ocupado o sin red (no se guarda; se reintentará)");
+               r == 0 ? _("sin género conocido") : _("MusicBrainz ocupado o sin red (no se guarda; se reintentará)"));
     }
     return r == 1 ? 0 : 1;
 }
@@ -695,19 +696,19 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
     if (!artist[0])
         atlas_mpd_field(info, "AlbumArtist", artist, sizeof(artist));
     if (!file[0]) {
-        snprintf(why, wn, "MPD no está reproduciendo nada");
+        snprintf(why, wn, _("MPD no está reproduciendo nada"));
         return ATLAS_NP_NONE;
     }
     /* 1. extensión y carpetas: tus carpetas (Salsa/, Merengue/...) son una
      * clasificación hecha a mano, más fiable que etiquetas descargadas */
     if (atlas_genre_from_path(genre_map(), file, fam, n) == ATLAS_GENRE_FAMILY) {
-        snprintf(why, wn, "ruta del archivo");
+        snprintf(why, wn, _("ruta del archivo"));
         return ATLAS_NP_FAMILY;
     }
     /* 2. etiqueta de género */
     r = atlas_genre_classify(genre_map(), genre, fam, n);
     if (r == ATLAS_GENRE_FAMILY) {
-        snprintf(why, wn, "etiqueta «%s»", genre);
+        snprintf(why, wn, _("etiqueta «%s»"), genre);
         return ATLAS_NP_FAMILY;
     }
     /* etiqueta sin familia: puede ser un género real (reggae, jazz) o
@@ -715,7 +716,7 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
      * preset base con esta razón */
     tag_other = r == ATLAS_GENRE_OTHER;
     if (tag_other && atlas_np_informative(genre)) {
-        snprintf(why, wn, "etiqueta «%s» (sin preset propio)", genre);
+        snprintf(why, wn, _("etiqueta «%s» (sin preset propio)"), genre);
         return ATLAS_NP_NONE;
     }
     /* 3. el resto de canciones del artista */
@@ -727,7 +728,7 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
         if (r == -2)
             return ATLAS_NP_ERROR;
         if (r == ATLAS_GENRE_FAMILY) {
-            snprintf(why, wn, "otras canciones de «%s»", main_artist[0] ? main_artist : artist);
+            snprintf(why, wn, _("otras canciones de «%s»"), main_artist[0] ? main_artist : artist);
             return ATLAS_NP_FAMILY;
         }
         /* sin ganador claro (pocas etiquetas o mezcladas): sigue la cadena */
@@ -741,7 +742,7 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
         if (r == -2)
             return ATLAS_NP_ERROR;
         if (r == ATLAS_GENRE_FAMILY) {
-            snprintf(why, wn, "otras canciones de la carpeta");
+            snprintf(why, wn, _("otras canciones de la carpeta"));
             return ATLAS_NP_FAMILY;
         }
     }
@@ -755,14 +756,14 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
             return r;
     }
     if (tag_other)
-        snprintf(why, wn, "etiqueta «%s» (sin preset propio)", genre);
+        snprintf(why, wn, _("etiqueta «%s» (sin preset propio)"), genre);
     else if (artist_other)
-        snprintf(why, wn, "«%s»: géneros sin familia o mezclados", main_artist[0] ? main_artist : artist);
+        snprintf(why, wn, _("«%s»: géneros sin familia o mezclados"), main_artist[0] ? main_artist : artist);
     else if (!why[0] && artist[0] && !atlas_conf_bool("eq.online_lookup"))
-        snprintf(why, wn, "«%s» sin género conocido (búsqueda en internet desactivada)",
+        snprintf(why, wn, _("«%s» sin género conocido (búsqueda en internet desactivada)"),
                  main_artist[0] ? main_artist : artist);
     else if (!why[0])
-        snprintf(why, wn, "sin género, artista ni carpeta conocidos");
+        snprintf(why, wn, _("sin género, artista ni carpeta conocidos"));
     return ATLAS_NP_NONE;
 }
 
@@ -837,7 +838,7 @@ int atlas_np_mpd_file_family(const char *file, char *fam, size_t n, char *why, s
     if (mpd_open(&c) != 0)
         return ATLAS_NP_ERROR;
     if (atlas_mpd_command(&c, cmd, &info, MPD_TIMEOUT_MS) < 0 || atlas_mpd_reply_end(info) < 0) {
-        snprintf(why, wn, "MPD no conoce ese archivo");
+        snprintf(why, wn, _("MPD no conoce ese archivo"));
         free(info);
         atlas_mpd_close(&c);
         return ATLAS_NP_NONE;
@@ -999,7 +1000,7 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
     }
     if (n)
         fam[0] = '\0';
-    snprintf(why, wn, "consola sin preset propio");
+    snprintf(why, wn, _("consola sin preset propio"));
     map = read_retro_map();
     if (pid > 0) {
         char path[64], *maps;
@@ -1021,9 +1022,9 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
                 free(lpl);
             }
             r = atlas_np_retro_rule(map, "ext", ext, fam, n);
-            snprintf(why, wn, "RetroArch, núcleo %s, juego .%s", core, ext[0] ? ext : "?");
+            snprintf(why, wn, _("RetroArch, núcleo %s, juego .%s"), core, ext[0] ? ext : "?");
         } else {
-            snprintf(why, wn, "RetroArch, núcleo %s", core);
+            snprintf(why, wn, _("RetroArch, núcleo %s"), core);
         }
     } else if (binary && *binary) {
         r = atlas_np_retro_rule(map, "bin", binary, fam, n);
@@ -1031,9 +1032,9 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
             if (pid > 0)
                 cmdline_ext(pid, ext, sizeof(ext));
             r = atlas_np_retro_rule(map, "ext", ext, fam, n);
-            snprintf(why, wn, "%s, juego .%s", binary, ext[0] ? ext : "?");
+            snprintf(why, wn, _("%s, juego .%s"), binary, ext[0] ? ext : "?");
         } else {
-            snprintf(why, wn, "emulador %s", binary);
+            snprintf(why, wn, _("emulador %s"), binary);
         }
     }
     free(map);
@@ -1041,7 +1042,7 @@ int atlas_np_retro_family(int pid, const char *binary, const char *title,
         fam[0] = '\0';
     if (r == 3) {
         size_t l = strlen(why);
-        snprintf(why + l, wn > l ? wn - l : 0, " (consola moderna, no 8/16 bits)");
+        snprintf(why + l, wn > l ? wn - l : 0, _(" (consola moderna, no 8/16 bits)"));
     }
     last_r = r == 1 ? ATLAS_NP_FAMILY : r == 3 ? ATLAS_NP_MODERN : ATLAS_NP_NONE;
     last_pid = pid;

@@ -1,6 +1,20 @@
 # Changelog
 
 ## Sin publicar
+- Inglés: Atlas entero (ventana, bandeja, página del móvil, mensajes de `audio-profile` y nombres de los perfiles) en español o inglés. `audio-profile lang es|en|auto` o Opciones → Idioma; por defecto, español. Las traducciones están en `i18n/en.json` y `make test` falla si falta alguna (`scripts/i18n.py check`).
+- Smart Volume en cualquier tarjeta (`audio-profile smartvol`, página Opciones, doctor): nivelador de la mezcla completa que sube lo flojo y baja lo fuerte, como el de la Sound Blaster Z. Si la tarjeta lo trae, actúa su chip; si no, Atlas lo hace por software en EasyEffects. Modos Normal (con nivel 0–100), Fuerte y Noche; en los juegos se pausa.
+- Los cambios de volumen de vídeos y llamadas ya no van de golpe: la música baja en 0,6 s y vuelve de forma gradual en 2,5 s. Si mueves el volumen a mano a mitad, se queda donde lo dejes.
+- Bajar volumen en vídeos y llamadas: el nivel («Baja al 30 %») es ahora el % de lo que se oye; antes se aplicaba sobre la escala cúbica de pactl y el 30 % eran -31 dB, casi silencio. Ahora son -10,5 dB y se sigue escuchando.
+- Doctor: las capturas pasivas (visualizadores, medidores, el detector de voz de Atlas) ya no dan el aviso falso de «sin tiempo real».
+
+### Bajar volumen solo cuando alguien habla (2026-12-22)
+- Con una llamada abierta pero nadie hablando (Meet en silencio), la música y los juegos suenan
+  normal. Un detector de voz escucha lo que suena de la llamada (pw-record a 8 kHz mono, solo
+  mientras hay llamada y algo que bajar): baja al haber sonido seguido (200 ms) y devuelve el
+  volumen tras 4 s de silencio. Sin pw-record, se baja durante toda la llamada, como antes.
+- Si cambias tú el volumen de la música o del juego durante la llamada, Atlas ya no lo toca hasta
+  que termine.
+- Al cerrar o reiniciar el daemon, lo que estaba bajado vuelve a su volumen (SIGTERM/SIGINT).
 
 ### Tiempo real y micrófono en el doctor (2026-12-22)
 - `doctor` mira los programas que usan el audio ahora (lo que suena, lo que graba del micrófono,

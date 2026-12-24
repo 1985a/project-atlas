@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_audio.h"
 #include "atlas_hwdb.h"
 
@@ -349,7 +350,7 @@ static void load_dir(AtlasHwDb *db, const char *dir, int user)
                         for (k = 0; k < tmp.nmatch && db->e[i].nmatch < ATLAS_HW_MAX_MATCH; k++)
                             db->e[i].match[db->e[i].nmatch++] = tmp.match[k];
                     else
-                        db_error(db, "match.json inválido: %s", path);
+                        db_error(db, _("match.json inválido: %s"), path);
                 }
             free(json);
             continue;
@@ -361,7 +362,7 @@ static void load_dir(AtlasHwDb *db, const char *dir, int user)
         e = &db->e[db->n];
         memset(e, 0, sizeof(*e));
         if (atlas_hwdb_parse_entry(json, e) != 0) {
-            db_error(db, "card.json inválido: %s", path);
+            db_error(db, _("card.json inválido: %s"), path);
             free(json);
             continue;
         }
@@ -608,32 +609,32 @@ int atlas_hwdb_register(AtlasHwDb *db, const AtlasHwDevice *d, const char *user_
     out_id[0] = '\0';
     if (r == ATLAS_MATCH_UNIQUE) {
         cpy(out_id, n, best->id);
-        snprintf(msg, msgn, "ya registrada como '%s' (%s); no se crea un duplicado",
-                 best->id, best->user ? "base del usuario" : "base versionada");
+        snprintf(msg, msgn, _("ya registrada como '%s' (%s); no se crea un duplicado"),
+                 best->id, best->user ? _("base del usuario") : "base versionada");
         return r;
     }
     if (r == ATLAS_MATCH_AMBIGUOUS) {
-        snprintf(msg, msgn, "coincide con '%s' y '%s' a la vez: corrige los bloques \"match\" "
-                 "o usa `audio-profile hardware-validate` para ver los duplicados",
+        snprintf(msg, msgn, _("coincide con '%s' y '%s' a la vez: corrige los bloques \"match\" "
+                 "o usa `audio-profile hardware-validate` para ver los duplicados"),
                  best->id, second ? second->id : "?");
         return r;
     }
     if (r == ATLAS_MATCH_PARTIAL && !force_new) {
-        snprintf(msg, msgn, "posible coincidencia con '%s' (mismo chip, distinto modelo/subsistema). "
+        snprintf(msg, msgn, _("posible coincidencia con '%s' (mismo chip, distinto modelo/subsistema). "
                  "Si es la misma tarjeta: `audio-profile hardware-register %d --link %s`. "
-                 "Si es otra: añade --new", best->id, d->alsa_card, best->id);
+                 "Si es otra: añade --new"), best->id, d->alsa_card, best->id);
         return r;
     }
     if (!d->vendor[0] || !d->device[0]) {
-        snprintf(msg, msgn, "faltan identificadores estables (%s); no se registra. "
-                 "Obtén los datos con: udevadm info -a /sys/class/sound/card%d | head -40",
+        snprintf(msg, msgn, _("faltan identificadores estables (%s); no se registra. "
+                 "Obtén los datos con: udevadm info -a /sys/class/sound/card%d | head -40"),
                  d->missing[0] ? d->missing : "vendor/device", d->alsa_card);
         return ATLAS_MATCH_ERROR;
     }
 
     if (want_id && *want_id) {
         if (!atlas_safe_name(want_id)) {
-            snprintf(msg, msgn, "id no válido: usa letras, números, '.', '_' o '-'");
+            snprintf(msg, msgn, _("id no válido: usa letras, números, '.', '_' o '-'"));
             return ATLAS_MATCH_ERROR;
         }
         cpy(slug, sizeof(slug), want_id);
@@ -643,7 +644,7 @@ int atlas_hwdb_register(AtlasHwDb *db, const AtlasHwDevice *d, const char *user_
     for (k = 2; atlas_hwdb_find(db, slug) && k < 100; k++) {
         char base[48];
         if (want_id && *want_id) {
-            snprintf(msg, msgn, "ya existe una entrada con id '%s'", want_id);
+            snprintf(msg, msgn, _("ya existe una entrada con id '%s'"), want_id);
             return ATLAS_MATCH_ERROR;
         }
         slugify(d->codec[0] ? d->codec : d->longname, base, sizeof(base));
@@ -695,12 +696,12 @@ int atlas_hwdb_register(AtlasHwDb *db, const AtlasHwDevice *d, const char *user_
     snprintf(dir, sizeof(dir), "%s/%s", user_hw, slug);
     snprintf(path, sizeof(path), "%s/card.json", dir);
     if (dry_run) {
-        snprintf(msg, msgn, "simulación: se crearía %s", path);
+        snprintf(msg, msgn, _("simulación: se crearía %s"), path);
     } else if (atlas_mkdirs(dir) != 0 || atlas_write_file_atomic(path, json) != 0) {
-        snprintf(msg, msgn, "no se pudo escribir %s", path);
+        snprintf(msg, msgn, _("no se pudo escribir %s"), path);
         r = ATLAS_MATCH_ERROR;
     } else {
-        snprintf(msg, msgn, "registrada como '%s' en %s", slug, path);
+        snprintf(msg, msgn, _("registrada como '%s' en %s"), slug, path);
         atlas_hwdb_load(db);
     }
     g_free(json);
@@ -723,14 +724,14 @@ static int link_device(AtlasHwDb *db, const AtlasHwDevice *d, const char *id, ch
     int r;
 
     if (!e) {
-        snprintf(msg, n, "no existe la entrada '%s'", id);
+        snprintf(msg, n, _("no existe la entrada '%s'"), id);
         return -1;
     }
     user_hw_dir(dir, sizeof(dir));
     snprintf(dir + strlen(dir), sizeof(dir) - strlen(dir), "/%s", e->id);
     snprintf(path, sizeof(path), "%s/%s", dir, e->user ? "card.json" : "match.json");
     if (e->user) {
-        snprintf(msg, n, "'%s' es una entrada del usuario: edita su bloque \"match\" en %s", e->id, path);
+        snprintf(msg, n, _("'%s' es una entrada del usuario: edita su bloque \"match\" en %s"), e->id, path);
         return -1;
     }
 
@@ -753,9 +754,9 @@ static int link_device(AtlasHwDb *db, const AtlasHwDevice *d, const char *id, ch
     json = json_generator_to_data(g, NULL);
     r = (atlas_mkdirs(dir) == 0 && atlas_write_file_atomic(path, json) == 0) ? 0 : -1;
     if (r == 0)
-        snprintf(msg, n, "tarjeta %d asociada a '%s' (%s)", d->alsa_card, e->id, path);
+        snprintf(msg, n, _("tarjeta %d asociada a '%s' (%s)"), d->alsa_card, e->id, path);
     else
-        snprintf(msg, n, "no se pudo escribir %s", path);
+        snprintf(msg, n, _("no se pudo escribir %s"), path);
     g_free(json);
     json_node_unref(root);
     g_object_unref(g);
@@ -807,9 +808,9 @@ int atlas_cmd_devices(void)
         b = json_builder_new();
         json_builder_begin_array(b);
     } else {
-        puts("Dispositivos de audio");
+        puts(_("Dispositivos de audio"));
         puts("=====================");
-        puts("(el número ALSA y los IDs de PipeWire son temporales; la identidad estable es la clave)");
+        puts(_("(el número ALSA y los IDs de PipeWire son temporales; la identidad estable es la clave)"));
     }
 
     for (i = 0; i < n; i++) {
@@ -840,36 +841,36 @@ int atlas_cmd_devices(void)
 
         printf("\n[%d] %s\n", d->alsa_card, display);
         if (strcmp(display, c ? c->description : d->longname))
-            printf("    Nombre PCI : %s\n", c ? c->description : d->longname);
-        printf("    Identidad  : %s%s%s\n", d->stable_key, d->codec[0] ? " · códec " : "", d->codec);
-        printf("    Driver     : %s · bus %s\n", d->driver[0] ? d->driver : "?", d->bus[0] ? d->bus : "?");
+            printf(_("    Nombre PCI : %s\n"), c ? c->description : d->longname);
+        printf(_("    Identidad  : %s%s%s\n"), d->stable_key, d->codec[0] ? _(" · códec ") : "", d->codec);
+        printf(_("    Driver     : %s · bus %s\n"), d->driver[0] ? d->driver : "?", d->bus[0] ? d->bus : "?");
         if (c)
-            printf("    PipeWire   : %s · perfil %s\n", c->name, c->active_profile);
+            printf(_("    PipeWire   : %s · perfil %s\n"), c->name, c->active_profile);
         else
-            puts("    PipeWire   : sin tarjeta en pipewire-pulse");
+            puts(_("    PipeWire   : sin tarjeta en pipewire-pulse"));
         switch (r) {
         case ATLAS_MATCH_UNIQUE:
-            printf("    Hardware DB: %s (%s)%s\n", e->id, e->name, e->user ? " · usuario" : "");
-            printf("                 audio-profile hardware-info %s\n", e->id);
+            printf(_("    Hardware DB: %s (%s)%s\n"), e->id, e->name, e->user ? " · usuario" : "");
+            printf(_("                 audio-profile hardware-info %s\n"), e->id);
             break;
         case ATLAS_MATCH_PARTIAL:
-            printf("    Hardware DB: posible coincidencia con '%s' (confirmar)\n", e->id);
-            printf("                 audio-profile hardware-register %d --link %s   (misma tarjeta)\n",
+            printf(_("    Hardware DB: posible coincidencia con '%s' (confirmar)\n"), e->id);
+            printf(_("                 audio-profile hardware-register %d --link %s   (misma tarjeta)\n"),
                    d->alsa_card, e->id);
-            printf("                 audio-profile hardware-register %d --new       (modelo distinto)\n",
+            printf(_("                 audio-profile hardware-register %d --new       (modelo distinto)\n"),
                    d->alsa_card);
             break;
         case ATLAS_MATCH_AMBIGUOUS:
-            printf("    Hardware DB: AMBIGUA ('%s' y '%s') → audio-profile hardware-validate\n",
+            printf(_("    Hardware DB: AMBIGUA ('%s' y '%s') → audio-profile hardware-validate\n"),
                    e->id, e2 ? e2->id : "?");
             break;
         default:
-            puts("    Hardware DB: no registrada");
-            printf("                 audio-profile hardware-register %d\n", d->alsa_card);
+            puts(_("    Hardware DB: no registrada"));
+            printf(_("                 audio-profile hardware-register %d\n"), d->alsa_card);
             break;
         }
         if (d->missing[0])
-            printf("    Faltan     : %s → udevadm info -a /sys/class/sound/card%d\n", d->missing,
+            printf(_("    Faltan     : %s → udevadm info -a /sys/class/sound/card%d\n"), d->missing,
                    d->alsa_card);
     }
 
@@ -936,8 +937,8 @@ int atlas_cmd_hardware_info(const char *q)
                 atlas_hwdb_match(db, &devs[i], &e, NULL);
     }
     if (!e) {
-        fprintf(stderr, "No hay entrada '%s' en la Hardware DB.\n"
-                        "Mira `audio-profile devices` para ver ids y tarjetas.\n", q ? q : "");
+        fprintf(stderr, _("No hay entrada '%s' en la Hardware DB.\n"
+                        "Mira `audio-profile devices` para ver ids y tarjetas.\n"), q ? q : "");
         free(db);
         return 1;
     }
@@ -978,37 +979,37 @@ int atlas_cmd_hardware_info(const char *q)
         return 0;
     }
 
-    printf("Hardware DB · %s\n", e->id);
+    printf(_("Hardware DB · %s\n"), e->id);
     printf("========================================\n");
-    printf("Nombre     : %s\n", e->name);
+    printf(_("Nombre     : %s\n"), e->name);
     if (e->chip[0])
-        printf("Chip       : %s\n", e->chip);
+        printf(_("Chip       : %s\n"), e->chip);
     if (e->speakers[0])
-        printf("Altavoces  : %s\n", e->speakers);
-    printf("Origen     : %s (%s)\n", e->user ? "usuario" : "versionada", e->dir);
-    printf("Presente   : %s", present >= 0 ? "sí, tarjeta ALSA " : "no detectada ahora\n");
+        printf(_("Altavoces  : %s\n"), e->speakers);
+    printf(_("Origen     : %s (%s)\n"), e->user ? "usuario" : "versionada", e->dir);
+    printf(_("Presente   : %s"), present >= 0 ? _("sí, tarjeta ALSA ") : _("no detectada ahora\n"));
     if (present >= 0)
         printf("%d\n", present);
-    printf("Coincide con:\n");
+    printf(_("Coincide con:\n"));
     for (k = 0; k < e->nmatch; k++) {
         const AtlasHwMatcher *m = &e->match[k];
         printf("  - %s %s:%s%s%s%s%s%s%s\n", m->bus, m->vendor, m->device,
                m->subsystem_vendor[0] ? " subsys " : "", m->subsystem_vendor,
                m->subsystem_vendor[0] ? ":" : "", m->subsystem_device,
-               m->codec[0] ? " códec~" : "", m->codec);
+               m->codec[0] ? _(" códec~") : "", m->codec);
     }
     if (!e->nmatch)
-        puts("  (sin bloque \"match\": solo coincidencias parciales por chip)");
+        puts(_("  (sin bloque \"match\": solo coincidencias parciales por chip)"));
     if (e->quirks[0])
-        printf("Quirks     : %s\n", e->quirks);
+        printf(_("Quirks     : %s\n"), e->quirks);
     snprintf(path, sizeof(path), "%s/dsp", e->dir);
     list_dir_files(path, ".conf", list, sizeof(list));
     if (list[0])
-        printf("Presets DSP: %s\n", list);
+        printf(_("Presets DSP: %s\n"), list);
     snprintf(path, sizeof(path), "%s/profiles", e->dir);
     list_dir_files(path, ".json", list, sizeof(list));
     if (list[0])
-        printf("Perfiles HW: %s\n", list);
+        printf(_("Perfiles HW: %s\n"), list);
     snprintf(path, sizeof(path), "%s/known_bugs.json", e->dir);
     print_json_file("Errores conocidos", path);
     free(db);
@@ -1038,8 +1039,8 @@ int atlas_cmd_hardware_register(int argc, char **argv)
             target = argv[i];
     }
     if (!target) {
-        fprintf(stderr, "Uso: audio-profile hardware-register <tarjeta-alsa|all> "
-                        "[--id nombre] [--new] [--link id] [--dry-run]\n");
+        fprintf(stderr, _("Uso: audio-profile hardware-register <tarjeta-alsa|all> "
+                        "[--id nombre] [--new] [--link id] [--dry-run]\n"));
         free(db);
         return 2;
     }
@@ -1066,7 +1067,7 @@ int atlas_cmd_hardware_register(int argc, char **argv)
             rc = 1;
     }
     if (!done) {
-        fprintf(stderr, "No existe la tarjeta ALSA '%s'. Mira `audio-profile devices`.\n", target);
+        fprintf(stderr, _("No existe la tarjeta ALSA '%s'. Mira `audio-profile devices`.\n"), target);
         rc = 1;
     }
     free(db);
@@ -1112,12 +1113,12 @@ static void validate_json_file(Val *v, const char *path, int required)
     GError *err = NULL;
     if (!s) {
         if (required)
-            vreport(v, 1, path, "no existe%s", "");
+            vreport(v, 1, path, _("no existe%s"), "");
         return;
     }
     p = json_parser_new();
     if (!json_parser_load_from_data(p, s, -1, &err)) {
-        vreport(v, 1, path, "JSON inválido: %s", err ? err->message : "?");
+        vreport(v, 1, path, _("JSON inválido: %s"), err ? err->message : "?");
         g_clear_error(&err);
     }
     g_object_unref(p);
@@ -1139,9 +1140,9 @@ static void validate_dsp_file(Val *v, const char *path)
             continue;
         snprintf(where, sizeof(where), "%s:%d", path, ln);
         if (!strchr(line, '='))
-            vreport(v, 1, where, "línea sin '=': %s", line);
+            vreport(v, 1, where, _("línea sin '=': %s"), line);
         else if (strchr(line, '`') || strchr(line, '$') || strchr(line, ';'))
-            vreport(v, 1, where, "caracteres no permitidos: %s", line);
+            vreport(v, 1, where, _("caracteres no permitidos: %s"), line);
     }
     free(s);
 }
@@ -1157,13 +1158,13 @@ static void validate_entry_dir(Val *v, const AtlasHwEntry *e)
     snprintf(path, sizeof(path), "%s/card.json", e->dir);
     validate_json_file(v, path, 1);
     if (strcmp(base, e->id))
-        vreport(v, 1, path, "el id no coincide con el nombre de la carpeta (%s)", base);
+        vreport(v, 1, path, _("el id no coincide con el nombre de la carpeta (%s)"), base);
     if (!atlas_safe_name(e->id))
-        vreport(v, 1, path, "id con caracteres no permitidos: %s", e->id);
+        vreport(v, 1, path, _("id con caracteres no permitidos: %s"), e->id);
     if (!e->name[0])
         vreport(v, 0, path, "falta \"name\"%s", "");
     if (!e->nmatch)
-        vreport(v, 0, path, "sin bloque \"match\": no se puede asociar de forma estable%s", "");
+        vreport(v, 0, path, _("sin bloque \"match\": no se puede asociar de forma estable%s"), "");
 
     snprintf(path, sizeof(path), "%s/known_bugs.json", e->dir);
     validate_json_file(v, path, 0);
@@ -1187,7 +1188,7 @@ static void validate_entry_dir(Val *v, const AtlasHwEntry *e)
                         snprintf(rel, sizeof(rel), "%.*s", (int)(e2 - k - 1), k + 1);
                         snprintf(ref, sizeof(ref), "%s/%s", atlas_data_dir(), rel);
                         if (!atlas_file_exists(ref))
-                            vreport(v, 1, f, "alsa_state apunta a un archivo inexistente: %s", rel);
+                            vreport(v, 1, f, _("alsa_state apunta a un archivo inexistente: %s"), rel);
                     }
                 }
                 free(s);
@@ -1257,7 +1258,7 @@ int atlas_cmd_hardware_validate(void)
         json_builder_set_member_name(v.b, "issues");
         json_builder_begin_array(v.b);
     } else {
-        printf("Validando Hardware DB (%d entradas) y perfiles...\n", db->n);
+        printf(_("Validando Hardware DB (%d entradas) y perfiles...\n"), db->n);
     }
 
     for (i = 0; i < db->nerrors; i++)
@@ -1273,7 +1274,7 @@ int atlas_cmd_hardware_validate(void)
                     if (!memcmp(&db->e[i].match[a], &db->e[j].match[b], sizeof(AtlasHwMatcher))) {
                         char where[200];
                         snprintf(where, sizeof(where), "%s / %s", db->e[i].id, db->e[j].id);
-                        vreport(&v, 1, where, "misma regla de coincidencia en dos entradas%s", "");
+                        vreport(&v, 1, where, _("misma regla de coincidencia en dos entradas%s"), "");
                     }
 
     validate_profiles(&v);
@@ -1286,7 +1287,7 @@ int atlas_cmd_hardware_validate(void)
         json_builder_end_object(v.b);
         atlas_json_print(v.b);
     } else {
-        printf("\n%s: %d error(es), %d advertencia(s)\n", v.errors ? "FALLO" : "OK", v.errors, v.warnings);
+        printf(_("\n%s: %d error(es), %d advertencia(s)\n"), v.errors ? _("FALLO") : "OK", v.errors, v.warnings);
     }
     free(db);
     return v.errors ? 1 : 0;

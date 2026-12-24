@@ -51,7 +51,14 @@ Valen para todo lo nuevo y para lo que se toque.
   `.c` cuentan el **porqué**, no el qué.
 - Constantes con nombre (`#define BACKGROUND_RETRY_MS ...`) en vez de números
   sueltos.
-- Código y mensajes en español, como el resto del proyecto.
+- Código y mensajes en español, como el resto del proyecto. Todo texto que vea el
+  usuario se marca para traducir: `_("…")` en C (`N_()` en tablas estáticas y
+  `_()` al usarlas) y `tr("…")` en Python (`tr("… {0}").format(x)`, nunca una
+  f-string con texto). Los identificadores (ids, claves JSON, valores de
+  configuración, nombres de controles ALSA) no se marcan. Luego
+  `scripts/i18n.py missing` da lo nuevo; se traduce en un JSON y
+  `scripts/i18n.py merge archivo` lo añade a `i18n/en.json`. `make test` falla si
+  falta alguna traducción o no conserva los `%s` / `{0}`.
 
 **Seguridad**
 - **Nunca** `system()` ni `popen()`: se ejecuta con `atlas_run()`,

@@ -5,6 +5,7 @@
 #include <wp/wp.h>
 
 #include "ppm_wp_core.h"
+#include "atlas_i18n.h"
 
 typedef struct
 {
@@ -46,7 +47,7 @@ void ppm_wp_dump_objects(void)
 
     if(ppm_wp_core_open(&ctx))
     {
-        puts("No pude abrir WirePlumber.");
+        puts(_("No pude abrir WirePlumber."));
         return;
     }
 
@@ -87,7 +88,7 @@ void ppm_wp_dump_objects(void)
     g_main_loop_run(loop);
 
     if(d.timed_out)
-        puts("TIMEOUT: ObjectManager no activó en 3 segundos.");
+        puts(_("TIMEOUT: ObjectManager no activó en 3 segundos."));
     else
         puts("ObjectManager activado correctamente.");
 

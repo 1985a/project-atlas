@@ -5,6 +5,7 @@
 
 #include "atlas.h"
 #include "ppm_alsa_preset.h"
+#include "atlas_i18n.h"
 
 /*
  * Presets ALSA completos (alsactl). Reglas de seguridad (informe 26-10-2026):
@@ -66,24 +67,24 @@ int ppm_alsa_apply_preset(const char *preset)
     int r;
 
     if (preset_path(preset, path, sizeof(path)) != 0) {
-        fprintf(stderr, "No existe o no es válido el preset ALSA: %s\n", preset ? preset : "(null)");
+        fprintf(stderr, _("No existe o no es válido el preset ALSA: %s\n"), preset ? preset : "(null)");
         return -1;
     }
     if (card_from_state(path, card, sizeof(card)) != 0) {
-        fprintf(stderr, "El preset %s no indica la tarjeta (state.<ID>).\n", path);
+        fprintf(stderr, _("El preset %s no indica la tarjeta (state.<ID>).\n"), path);
         return -1;
     }
     if (backup_card(card, backup, sizeof(backup)) == 0)
         printf("[*] %-28s %s\n", "Copia ALSA previa", backup);
     else
-        fprintf(stderr, "Advertencia: no pude guardar copia de %s antes de restaurar.\n", card);
+        fprintf(stderr, _("Advertencia: no pude guardar copia de %s antes de restaurar.\n"), card);
 
     printf("[*] %-28s %s → %s\n", "Restaurando preset ALSA", preset, card);
     r = atlas_runl(NULL, 10000, "alsactl", "--file", path, "restore", card, NULL);
     if (r != 0) {
         /* CA0132-0001: algunos controles (Wedge Angle) se rechazan; el resto sí se aplica */
-        fprintf(stderr, "Advertencia: alsactl restore devolvió %d (puede ser un control "
-                        "rechazado por el driver; el resto se aplicó).\n", r);
+        fprintf(stderr, _("Advertencia: alsactl restore devolvió %d (puede ser un control "
+                        "rechazado por el driver; el resto se aplicó).\n"), r);
         return r == 99 ? 0 : -1;
     }
     return 0;
@@ -100,22 +101,22 @@ int ppm_alsa_save_preset(const char *name, const char *card, int force)
     char dir[PATH_MAX], path[PATH_MAX], file[96];
 
     if (!atlas_safe_name(name) || !atlas_safe_name(card)) {
-        fprintf(stderr, "Nombre o tarjeta no válidos.\n");
+        fprintf(stderr, _("Nombre o tarjeta no válidos.\n"));
         return -1;
     }
     snprintf(file, sizeof(file), "%s%s", name, strstr(name, ".state") ? "" : ".state");
     snprintf(path, sizeof(path), "%s/presets/alsa/%s", atlas_data_dir(), file);
     if (atlas_file_exists(path))
-        printf("Nota: existe un preset versionado %s; el tuyo tendrá prioridad solo para tu usuario.\n", file);
+        printf(_("Nota: existe un preset versionado %s; el tuyo tendrá prioridad solo para tu usuario.\n"), file);
     snprintf(dir, sizeof(dir), "%s/presets/alsa", atlas_config_dir());
     atlas_mkdirs(dir);
     snprintf(path, sizeof(path), "%s/%s", dir, file);
     if (atlas_file_exists(path) && !force) {
-        fprintf(stderr, "Ya existe %s. Usa --force para reemplazarlo.\n", path);
+        fprintf(stderr, _("Ya existe %s. Usa --force para reemplazarlo.\n"), path);
         return -1;
     }
     if (atlas_runl(NULL, 8000, "alsactl", "--file", path, "store", card, NULL) != 0) {
-        fprintf(stderr, "alsactl store falló.\n");
+        fprintf(stderr, _("alsactl store falló.\n"));
         return -1;
     }
     printf("Preset ALSA guardado: %s\n", path);

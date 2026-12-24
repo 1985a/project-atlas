@@ -131,6 +131,68 @@ Hecho fuera del repo (configuración del sistema y de EasyEffects), en una sesi�
   doctor y notificación; el preset `.bak` de antes del arreglo → aviso con los dos problemas.
   20/20 pruebas (nueva `test_rt`), ASan y lint limpios. SIN COMMIT.
 
+## 2026-12-22 (noche): bajar volumen solo cuando alguien habla
+- Problema: con Meet abierto y nadie hablando, la música seguía al 30 % (la llamada se detecta por
+  el micrófono abierto). Ahora decide un detector de voz sobre la salida de la llamada
+  (`pw-record --target <sink-input> --raw` 8 kHz mono, `node.dont-fallback` para no escuchar el
+  micrófono si el stream desaparece). Umbral -50 dBFS (Meet en silencio ≈ -88), 2 bloques de 100 ms
+  para bajar, 4 s de silencio para volver (con 2,5 s subía y bajaba entre frases).
+- Volumen cambiado a mano durante la llamada = se respeta. Al cerrar el daemon se devuelve todo
+  (antes moría con SIGTERM y dejaba la música al 30 %).
+- Probado en vivo con Meet real (voz real de la llamada) y con voz simulada a un null-sink:
+  baja/devuelve, respeta 60 % puesto a mano, reinicio con música bajada → 100 %.
+
+## 2026-12-23: aviso de tiempo real falso con capturas pasivas
+- El doctor avisaba «pw-cat sin tiempo real» por el visualizador de Zebamp (`pw-record`, node.passive).
+  Reiniciarlo no servía: pw-record es de un solo hilo y nunca recibe tiempo real (comprobado con uno nuevo).
+- Las capturas con `node.passive=true` (visualizadores, medidores, el detector de voz de Atlas) ya no se
+  revisan: si se retrasan no cortan lo que suena ni lo que oye la otra persona. Doctor: ✓. Instalado, sin commit.
+
+## 2026-12-23: la música bajaba casi a silencio con vídeos y llamadas
+- Causa: `atlas_duck_volume` multiplicaba el % de pactl, que es cúbico: «30 %» = -31 dB.
+- Ahora `duck.level` es el % de lo que se oye (amplitud): pactl = original × ∛(nivel/100). 30 % → 67 % de
+  pactl = -10,5 dB. Silencio total lo decide el usuario con el volumen del propio programa (decisión suya).
+- Probado: llamada simulada en un null-sink, MPD 100 % → 67 % → 100 %. 20/20, ASan, lint. Instalado, sin commit.
+
+## 2026-12-23: bajar y devolver el volumen de forma suave
+- Pedido del usuario: nada de golpe si suena una canción. Motor de fundidos en atlas_auto.c
+  (`fade_start`/`atlas_duck_fade_step`, curva smoothstep): baja en 600 ms, vuelve en 2500 ms; el daemon da
+  pasos cada 80 ms con un g_timeout propio (`fade_sync`), solo mientras haya alguno a medias.
+- Cambio a mano detectado aunque esté a medias (`fade_passed`: lo leído debe estar en el tramo ya recorrido,
+  ±1); si vuelve a bajar mientras subía, guarda el volumen al que volvía; al cerrar el daemon, directo.
+- Probado: 100→67 en ~0,5 s, 67→100 en ~2,5 s a pasos de 1–2 %; mover a 50 % a media subida se respeta.
+
+## 2026-12-23: Smart Volume en cualquier tarjeta
+- Pedido: lo de la SBZ (la música queda debajo de un vídeo pero se oye) en cualquier tarjeta. El driver
+  `ca0132.c` no tiene «SmartAudio» ni bajada por programa: es Smart Volume, un nivelador del DSP sobre la
+  mezcla (el driver solo pasa switch, nivel 0–100 y modo Normal/Loud/Night). Diseño aprobado en
+  `docs/superpowers/specs/2026-12-23-smart-volume-software-design.md` (enfoque A, dentro de EasyEffects).
+- `atlas_smartvol.c`: motor según la salida actual (chip si la tarjeta tiene el control, si no software);
+  etapas `compressor#90` (Boosting), `compressor#91` (Downward), `limiter#90` al final de los `Atlas_*`;
+  el daemon ajusta en vivo con `set_property` (nombres kcfg en camelCase, enums por índice) tras cada carga.
+  Curvas medidas con el LSP en un filter-chain aparte → null-sink (`scripts/medir-smartvol.py <dir> --generar` y luego con umbral/subida/relación):
+  Normal 74: −70→−47, −20→−21, −3→−15 dBFS (+4 dB de compensación). Encendido por defecto.
+- Ojo: EasyEffects guarda la base de datos de un plugin aunque ya no esté en la cadena: `get_property`
+  no prueba que la etapa esté activa; mirar los nodos `ee_soe_*` en `pw-cli ls Node`.
+- La base del ecualizador del usuario es su preset `Musica` (no se toca): con la base sola no hay nivelador
+  por software (el doctor lo avisa). En la SBZ no cambia nada: actúa el chip.
+- Probado en vivo: engine software → chip off, etapas activas en Atlas_Pop, modo noche al momento;
+  engine auto → chip on (66, Normal) y `Musica` cargado otra vez. 21/21, ASan, lint. Instalado, sin commit.
+
+## 2026-12-23: inglés
+- Pedido: el inglés en Atlas «como en los demás» (Zebamp, SPC Deck): texto en español en el código,
+  catálogo JSON, ajuste es/en/auto, español por defecto, prueba que falla si falta una traducción.
+- C: `atlas_i18n.c` (`_()`, `N_()`, `atlas_lang_pick` pura y probada en `tests/test_i18n.c`), comando
+  `lang`, `ui.language=es`, `ATLAS_LANG` para una orden. ~880 frases marcadas (las secciones del doctor
+  siguen siendo ids en español en el JSON; solo se traducen en la salida de texto).
+- Ventana: `gui/atlasaudio/i18n.py` (pregunta idioma y catálogo a `audio-profile lang status --json` y se
+  fija en el lanzador antes de importar las ventanas), `tr()` en app/tray/widgets/remote/backend, la
+  página del móvil se traduce al servirla (`PAGE_TEXTS`), Opciones → Idioma con «Reabrir ahora».
+- Nombres y descripciones de los perfiles de fábrica: se traducen al cargarlos (`profile.c`).
+- `i18n/en.json`: ~1270 frases. `scripts/i18n.py check` va en `make test` (23/23), ASan y lint limpios.
+- Probado: ventana en inglés (Inicio, Opciones), `audio-profile list/doctor/smartvol/duck` en inglés y
+  español por defecto intacto.
+
 ## Pendiente
 1. ~~Cerrar BUG-001~~ — cerrado el 2026-11-04 (ver `docs/BUG-001.md`).
 2. Probar auriculares enchufando de verdad (el jack de la SBZ siempre marca "on";

@@ -5,6 +5,7 @@
 #include <wp/wp.h>
 
 #include "ppm_wp_core.h"
+#include "atlas_i18n.h"
 
 int ppm_wp_core_available(void)
 {
@@ -72,7 +73,7 @@ void ppm_wp_core_print_info(void)
 
     if(ppm_wp_core_open(&ctx))
     {
-        puts("No pude conectar.");
+        puts(_("No pude conectar."));
         return;
     }
 

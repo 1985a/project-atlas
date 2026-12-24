@@ -10,6 +10,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_steam.h"
 
 typedef struct {
@@ -338,7 +339,7 @@ int atlas_cmd_steam_genre(int argc, char **argv)
     char *raw = NULL;
 
     if (argc < 1 || !appid_ok(argv[0])) {
-        fprintf(stderr, "Uso: audio-profile steam-genre <appid> [--refresh]\n");
+        fprintf(stderr, _("Uso: audio-profile steam-genre <appid> [--refresh]\n"));
         return 2;
     }
     cache_dir(dir, sizeof(dir));
@@ -350,10 +351,10 @@ int atlas_cmd_steam_genre(int argc, char **argv)
     if (lookup(argv[0], cls, sizeof(cls), name, sizeof(name), &raw) != 0) {
         long age = 0;
         if (read_cache(path, cls, sizeof(cls), &age) == 0 && cls[0]) {
-            printf("%s → %s (de la caché; sin red)\n", argv[0], cls);
+            printf(_("%s → %s (de la caché; sin red)\n"), argv[0], cls);
         } else {
             write_cache(path, argv[0], "", "");   /* reintento en 1 día, no en cada pasada */
-            printf("%s → sin clasificar (sin red o sin etiquetas)\n", argv[0]);
+            printf(_("%s → sin clasificar (sin red o sin etiquetas)\n"), argv[0]);
         }
         free(raw);
         return 1;
@@ -368,8 +369,8 @@ int atlas_cmd_steam_genre(int argc, char **argv)
         json_builder_end_object(b);
         atlas_json_print(b);
     } else {
-        printf("%s · %s → perfil %s\n", argv[0], name[0] ? name : "?", cls);
-        printf("(para fijar otro: audio-profile auto assign <perfil> steam=%s)\n", argv[0]);
+        printf(_("%s · %s → perfil %s\n"), argv[0], name[0] ? name : "?", cls);
+        printf(_("(para fijar otro: audio-profile auto assign <perfil> steam=%s)\n"), argv[0]);
     }
     free(raw);
     return 0;

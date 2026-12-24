@@ -9,6 +9,7 @@
 
 #include "atlas.h"
 #include "atlas_probe.h"
+#include "atlas_i18n.h"
 
 /* ================================================== funciones puras */
 
@@ -47,7 +48,7 @@ const char *atlas_probe_result_name(AtlasProbeResult r)
     case ATLAS_PROBE_START_FAILED: return "start-failed";
     case ATLAS_PROBE_UNSUPPORTED: return "unsupported";
     case ATLAS_PROBE_IDLE: return "idle";
-    case ATLAS_PROBE_NO_SINK: return "no-sink";
+    case ATLAS_PROBE_NO_SINK: return _("no-sink");
     }
     return "unknown";
 }
@@ -261,27 +262,27 @@ static void measure(AtlasProbe *p)
     case ATLAS_FLOW_ADVANCING:
         p->result = ATLAS_PROBE_OK;
         snprintf(p->detail, sizeof(p->detail),
-                 "hw:%d,%d sub%d avanza %lu frames en %d ms (%d Hz)%s",
+                 _("hw:%d,%d sub%d avanza %lu frames en %d ms (%d Hz)%s"),
                  p->card, p->device, p->sub, p->frames, p->window_ms, p->rate,
-                 p->active ? " con flujo de silencio" : " con la reproducción actual");
+                 p->active ? _(" con flujo de silencio") : _(" con la reproducción actual"));
         break;
     case ATLAS_FLOW_SLOW:
         p->result = ATLAS_PROBE_STALLED;
         snprintf(p->detail, sizeof(p->detail),
-                 "hw:%d,%d avanza demasiado lento: %lu frames en %d ms (%.0f%% de lo esperado)",
+                 _("hw:%d,%d avanza demasiado lento: %lu frames en %d ms (%.0f%% de lo esperado)"),
                  p->card, p->device, p->frames, p->window_ms, p->ratio * 100);
         break;
     case ATLAS_FLOW_STALLED:
         p->result = ATLAS_PROBE_STALLED;
         snprintf(p->detail, sizeof(p->detail),
-                 "hw:%d,%d sub%d está RUNNING pero hw_ptr no se mueve (%lu); appl_ptr=%lu. "
-                 "El hardware no consume audio (BUG-001)",
+                 _("hw:%d,%d sub%d está RUNNING pero hw_ptr no se mueve (%lu); appl_ptr=%lu. "
+                 "El hardware no consume audio (BUG-001)"),
                  p->card, p->device, p->sub, p->after.hw_ptr, p->after.appl_ptr);
         break;
     default:
         p->result = ATLAS_PROBE_NOT_OPENED;
         snprintf(p->detail, sizeof(p->detail),
-                 "hw:%d,%d dejó de estar RUNNING durante la medición (%s)",
+                 _("hw:%d,%d dejó de estar RUNNING durante la medición (%s)"),
                  p->card, p->device, atlas_pcm_state_name(p->after.state));
         break;
     }
@@ -301,7 +302,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
 
     if (!sink) {
         p->result = ATLAS_PROBE_NO_SINK;
-        snprintf(p->detail, sizeof(p->detail), "no hay sink por defecto");
+        snprintf(p->detail, sizeof(p->detail), _("no hay sink por defecto"));
         return -1;
     }
     snprintf(p->sink, sizeof(p->sink), "%s", sink->name);
@@ -311,7 +312,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
     if (sink->alsa_card < 0) {
         p->result = ATLAS_PROBE_UNSUPPORTED;
         snprintf(p->detail, sizeof(p->detail),
-                 "el sink '%s' no es ALSA (api=%s); no se puede medir el hardware",
+                 _("el sink '%s' no es ALSA (api=%s); no se puede medir el hardware"),
                  sink->description, sink->api[0] ? sink->api : "?");
         return 0;
     }
@@ -319,7 +320,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
     if (atlas_pcm_read_any(p->card, p->device, &p->sub, &p->before) != 0) {
         p->result = ATLAS_PROBE_NOT_OPENED;
         snprintf(p->detail, sizeof(p->detail),
-                 "no existe /proc/asound/card%d/pcm%dp (¿tarjeta desaparecida?)", p->card, p->device);
+                 _("no existe /proc/asound/card%d/pcm%dp (¿tarjeta desaparecida?)"), p->card, p->device);
         return 0;
     }
 
@@ -332,7 +333,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
     if (!allow_active) {
         p->result = ATLAS_PROBE_IDLE;
         snprintf(p->detail, sizeof(p->detail),
-                 "hw:%d,%d está %s; no hay reproducción que medir (usa --probe para enviar silencio)",
+                 _("hw:%d,%d está %s; no hay reproducción que medir (usa --probe para enviar silencio)"),
                  p->card, p->device, atlas_pcm_state_name(p->before.state));
         return 0;
     }
@@ -368,7 +369,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
         if (zero_fd >= 0)
             close(zero_fd);
         p->result = ATLAS_PROBE_START_FAILED;
-        snprintf(p->detail, sizeof(p->detail), "no se pudo lanzar pw-cat");
+        snprintf(p->detail, sizeof(p->detail), _("no se pudo lanzar pw-cat"));
         return 0;
     }
     close(zero_fd);
@@ -380,7 +381,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
             pid = -1;
             p->result = ATLAS_PROBE_START_FAILED;
             snprintf(p->detail, sizeof(p->detail),
-                     "pw-cat terminó antes de tiempo (¿PipeWire no acepta clientes?)");
+                     _("pw-cat terminó antes de tiempo (¿PipeWire no acepta clientes?)"));
             return 0;
         }
         if (atlas_pcm_read_any(p->card, p->device, &p->sub, &p->before) == 0 &&
@@ -392,8 +393,8 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
         atlas_spawn_kill(pid);
         p->result = ATLAS_PROBE_NOT_OPENED;
         snprintf(p->detail, sizeof(p->detail),
-                 "se envió silencio a '%s' durante 3 s pero hw:%d,%d nunca pasó a RUNNING (%s). "
-                 "El grafo no está llevando audio al hardware",
+                 _("se envió silencio a '%s' durante 3 s pero hw:%d,%d nunca pasó a RUNNING (%s). "
+                 "El grafo no está llevando audio al hardware"),
                  sink->description, p->card, p->device, atlas_pcm_state_name(p->before.state));
         return 0;
     }

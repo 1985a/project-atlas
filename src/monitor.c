@@ -4,6 +4,7 @@
 #include <signal.h>
 
 #include "ppm_pipewire.h"
+#include "atlas_i18n.h"
 
 static volatile sig_atomic_t running = 1;
 
@@ -39,12 +40,12 @@ void monitor_run(void) {
     while (running) {
         printf("\033[H");
 
-        puts("PPM Monitor - PipeWire Profile Manager");
+        puts(_("PPM Monitor - PipeWire Profile Manager"));
         puts("======================================");
         puts("");
 
         if (!ppm_get_main_audio_node(&n)) {
-            puts("No pude detectar el nodo principal.");
+            puts(_("No pude detectar el nodo principal."));
             printf("\033[J");
             sleep(1);
             continue;
@@ -54,38 +55,38 @@ void monitor_run(void) {
         double budget = ppm_budget_us(&n);
         double usage = ppm_dsp_usage_percent(&n);
 
-        printf("Nodo:      %s\n", n.name);
-        printf("ID:        %d\n", n.id);
-        printf("Formato:   %s / %d canales / %d Hz\n", n.format, n.channels, n.format_rate);
+        printf(_("Nodo:      %s\n"), n.name);
+        printf(_("ID:        %d\n"), n.id);
+        printf(_("Formato:   %s / %d canales / %d Hz\n"), n.format, n.channels, n.format_rate);
         puts("");
 
-        printf("Rate:      %d Hz\n", n.rate);
-        printf("Quantum:   %d samples\n", n.quantum);
-        printf("Latencia:  %.2f ms\n", latency);
+        printf(_("Rate:      %d Hz\n"), n.rate);
+        printf(_("Quantum:   %d samples\n"), n.quantum);
+        printf(_("Latencia:  %.2f ms\n"), latency);
         puts("");
 
-        printf("Busy:      %.2f us\n", n.busy_us);
-        printf("Budget:    %.2f us\n", budget);
-        printf("DSP Load:  %.2f %% ", usage);
+        printf(_("Busy:      %.2f us\n"), n.busy_us);
+        printf(_("Budget:    %.2f us\n"), budget);
+        printf(_("DSP Load:  %.2f %% "), usage);
         bar(usage);
         puts("");
 
         printf("W/Q:       %.3f\n", n.wq);
         printf("B/Q:       %.3f\n", n.bq);
-        printf("ERR count: %d\n", n.err);
+        printf(_("ERR count: %d\n"), n.err);
         puts("");
 
         if (usage < 30.0)
-            puts("Estado:    Excelente");
+            puts(_("Estado:    Excelente"));
         else if (usage < 60.0)
-            puts("Estado:    Bueno");
+            puts(_("Estado:    Bueno"));
         else if (usage < 85.0)
-            puts("Estado:    Carga alta");
+            puts(_("Estado:    Carga alta"));
         else
-            puts("Estado:    Riesgo de cortes");
+            puts(_("Estado:    Riesgo de cortes"));
 
         puts("");
-        puts("Ctrl+C para salir.");
+        puts(_("Ctrl+C para salir."));
 
         printf("\033[J");
         sleep(1);

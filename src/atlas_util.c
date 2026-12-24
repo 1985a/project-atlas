@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_ee.h"
 
 int atlas_json_mode = 0;
@@ -423,7 +424,7 @@ char *atlas_read_file(const char *path, size_t max)
     if (buf) {
         buf[len] = '\0';
         if (len == max && fgetc(f) != EOF)
-            fprintf(stderr, "Aviso: %s supera %zu bytes; solo se lee el principio.\n", path, max);
+            fprintf(stderr, _("Aviso: %s supera %zu bytes; solo se lee el principio.\n"), path, max);
     }
     fclose(f);
     return buf;
@@ -610,6 +611,14 @@ static const char *conf_defaults[][2] = {
     { "duck.games", "yes" },                   /* los juegos también bajan durante una llamada */
     /* navegadores: si graban del micrófono hay una llamada (WhatsApp Web, Meet...) */
     { "duck.mic_apps", "brave,firefox,librewolf,chromium,chrome,google-chrome,vivaldi-bin,opera,epiphany,vesktop,whatsapp-for-linux,zapzap" },
+    /* idioma de la interfaz: es | en | auto (el del sistema) */
+    { "ui.language", "es" },
+    /* Smart Volume: nivelador de la mezcla (el del chip si la tarjeta lo tiene, si no software) */
+    { "smartvol.enabled", "yes" },
+    { "smartvol.engine", "auto" },             /* auto | software */
+    { "smartvol.mode", "normal" },             /* normal | loud | night */
+    { "smartvol.level", "74" },                /* 0-100, solo en normal (74 = Creative) */
+    { "smartvol.hw_was", "on" },               /* el chip antes de forzar software */
     /* perfil de noche por horario */
     { "night.auto", "no" },
     { "night.start", "23:00" },

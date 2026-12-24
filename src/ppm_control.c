@@ -4,6 +4,7 @@
 #include "ppm_control.h"
 #include "ppm_lookup.h"
 #include "ppm_metadata.h"
+#include "atlas_i18n.h"
 
 int ppm_move_prepare(const char *stream,const char *sink)
 {
@@ -11,12 +12,12 @@ int ppm_move_prepare(const char *stream,const char *sink)
     PpmNode *d=ppm_find_sink(sink);
 
     if(!s){
-        puts("Stream no encontrado.");
+        puts(_("Stream no encontrado."));
         return -1;
     }
 
     if(!d){
-        puts("Sink no encontrado.");
+        puts(_("Sink no encontrado."));
         return -1;
     }
 

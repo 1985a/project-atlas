@@ -21,14 +21,15 @@ gi.require_version("Dbusmenu", "0.4")
 from gi.repository import Dbusmenu, Gio, GLib  # noqa: E402
 
 from . import backend as be  # noqa: E402
+from .i18n import tr  # noqa: E402
 
 REFRESH_S = 5
 ICON = "org.atlas.AudioControl"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 WATCHER = "org.kde.StatusNotifierWatcher"
-TOGGLES = (("upmix", "Música en todos los altavoces"), ("duck", "Bajar música y juegos en llamadas"),
-           ("night", "Perfil de noche por horario"), ("surround", "5.1 directo para vídeo y juegos"))
+TOGGLES = (("upmix", tr("Música en todos los altavoces")), ("duck", tr("Bajar música y juegos en llamadas")),
+           ("night", tr("Perfil de noche por horario")), ("surround", tr("5.1 directo para vídeo y juegos")))
 
 SNI_XML = """
 <node>
@@ -137,24 +138,24 @@ class Tray:
         self.server = Dbusmenu.Server.new(MENU_PATH)
         root = Dbusmenu.Menuitem.new()
         self.header = self._item(root, "Atlas Audio", enabled=False)
-        self._item(root, "Abrir Atlas Audio", on_click=_open_app)
+        self._item(root, tr("Abrir Atlas Audio"), on_click=_open_app)
         self._item(root, sep=True)
-        self.prof_menu = self._item(root, "Perfil")
+        self.prof_menu = self._item(root, tr("Perfil"))
         self.prof_menu.property_set(Dbusmenu.MENUITEM_PROP_CHILD_DISPLAY, Dbusmenu.MENUITEM_CHILD_DISPLAY_SUBMENU)
         self.prof_items: dict[str, Dbusmenu.Menuitem] = {}
-        self.auto = self._item(root, "Perfil automático", Dbusmenu.MENUITEM_TOGGLE_CHECK,
+        self.auto = self._item(root, tr("Perfil automático"), Dbusmenu.MENUITEM_TOGGLE_CHECK,
                                lambda: self._cli("auto", "off" if self._on(self.auto) else "on"))
-        self.out = self._item(root, "Pasar a auriculares", on_click=lambda: self._cli("output", "toggle"))
+        self.out = self._item(root, tr("Pasar a auriculares"), on_click=lambda: self._cli("output", "toggle"))
         self._item(root, sep=True)
         self.toggles = {}
         for key, label in TOGGLES:
             self.toggles[key] = self._item(root, label, Dbusmenu.MENUITEM_TOGGLE_CHECK,
                                            lambda k=key: self._cli(k, "off" if self._on(self.toggles[k]) else "on"))
-        self.fiesta = self._item(root, "Modo fiesta (traseros fuertes)", Dbusmenu.MENUITEM_TOGGLE_CHECK,
+        self.fiesta = self._item(root, tr("Modo fiesta (traseros fuertes)"), Dbusmenu.MENUITEM_TOGGLE_CHECK,
                                  lambda: self._cli("upmix", "mode", "suave" if self._on(self.fiesta) else "fiesta"))
         self._item(root, sep=True)
-        self._item(root, "Silencio", on_click=lambda: self._bg(["amixer", "-q", "set", "Master", "toggle"]))
-        self._item(root, "Reiniciar EasyEffects", on_click=lambda: self._cli("ee", "restart"))
+        self._item(root, tr("Silencio"), on_click=lambda: self._bg(["amixer", "-q", "set", "Master", "toggle"]))
+        self._item(root, tr("Reiniciar EasyEffects"), on_click=lambda: self._cli("ee", "restart"))
         self.server.set_root(root)
 
     @staticmethod
@@ -208,15 +209,16 @@ class Tray:
         eq = s["eq"]
         now = f" · {eq['family']} → {eq['preset']}" if eq.get("family") and eq.get("preset") else ""
         name = names.get(cur, cur or "—")
-        self.header.property_set(Dbusmenu.MENUITEM_PROP_LABEL, f"Ahora: {name}{now}")
-        self.prof_menu.property_set(Dbusmenu.MENUITEM_PROP_LABEL, f"Perfil: {name}")
+        self.header.property_set(Dbusmenu.MENUITEM_PROP_LABEL, tr("Ahora: {0}{1}").format(name, now))
+        self.prof_menu.property_set(Dbusmenu.MENUITEM_PROP_LABEL, tr("Perfil: {0}").format(name))
         self._set(self.auto, s["auto"].get("mode") == "auto")
         hp = s["out"].get("mode") == "headphones"
-        self.out.property_set(Dbusmenu.MENUITEM_PROP_LABEL, "Pasar a los altavoces" if hp else "Pasar a auriculares")
+        out_text = tr("Pasar a los altavoces") if hp else tr("Pasar a auriculares")
+        self.out.property_set(Dbusmenu.MENUITEM_PROP_LABEL, out_text)
         for k, item in self.toggles.items():
             self._set(item, bool(s[k].get("enabled")))
         self._set(self.fiesta, s["upmix"].get("mode") == "fiesta")
-        tip = f"Perfil: {name}{now}" + (" · auriculares" if hp else "")
+        tip = tr("Perfil: {0}{1}").format(name, now) + (tr(" · auriculares") if hp else "")
         if tip != self.tooltip:
             self.tooltip = tip
             self.bus.emit_signal(None, ITEM_PATH, "org.kde.StatusNotifierItem", "NewToolTip", None)

@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "backup.h"
 
 /* Rutas relativas a $HOME que se guardan si existen. */
@@ -30,13 +31,13 @@ int backup_create(void)
     int argc = 0, i, rc;
 
     if (!home || !*home) {
-        fprintf(stderr, "HOME no está definido.\n");
+        fprintf(stderr, _("HOME no está definido.\n"));
         return -1;
     }
     atlas_timestamp(ts, sizeof(ts), 1);
     snprintf(dir, sizeof(dir), "%s/backups", atlas_state_dir());
     if (atlas_mkdirs(dir) != 0) {
-        fprintf(stderr, "No pude crear %s\n", dir);
+        fprintf(stderr, _("No pude crear %s\n"), dir);
         return -1;
     }
     snprintf(out, sizeof(out), "%s/atlas-backup-%s.tar.gz", dir, ts);
@@ -69,10 +70,10 @@ int backup_create(void)
     if (cards_state[0])
         unlink(cards_state);
     if (rc != 0) {
-        fprintf(stderr, "tar falló (código %d); no se creó la copia.\n", rc);
+        fprintf(stderr, _("tar falló (código %d); no se creó la copia.\n"), rc);
         unlink(out);
         return -1;
     }
-    printf("Copia creada: %s\n", out);
+    printf(_("Copia creada: %s\n"), out);
     return 0;
 }

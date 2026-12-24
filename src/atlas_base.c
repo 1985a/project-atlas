@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
 #include "atlas_base.h"
@@ -458,7 +459,7 @@ int atlas_base_enforce(char *log, size_t logn)
             continue;
         if (k < 32 && ++strikes[k] == 3 && log)
             used += snprintf(log + used, used < logn ? logn - used : 0,
-                             "%s%s (no se mantiene, dejo de corregirlo)", used ? "; " : "", nm);
+                             _("%s%s (no se mantiene, dejo de corregirlo)"), used ? "; " : "", nm);
         snprintf(namearg, sizeof(namearg), "name=%s", nm);
         if (atlas_runl(NULL, 3000, "amixer", "-c", cards, "-q", "cset", namearg, values[diff[i]], NULL) == 0) {
             fixed++;
@@ -514,22 +515,22 @@ static int hwlock(int argc, char **argv)
         c = atlas_audio_card_by_alsa(a, card);
 
     if (!strcmp(sub, "status")) {
-        printf("Bloqueo del mezclador de hardware: %s\n", on ? "ACTIVADO" : "desactivado");
-        printf("  %s\n", on ? "PipeWire no toca Master/PCM/Front: tu base se mantiene siempre."
-                            : "PipeWire reescribe el mezclador al reconstruir la tarjeta "
-                              "(suspensión, recuperación, auriculares).");
-        printf("  Regla: %s\n", path);
+        printf(_("Bloqueo del mezclador de hardware: %s\n"), on ? _("ACTIVADO") : _("desactivado"));
+        printf("  %s\n", on ? _("PipeWire no toca Master/PCM/Front: tu base se mantiene siempre.")
+                            : _("PipeWire reescribe el mezclador al reconstruir la tarjeta "
+                              "(suspensión, recuperación, auriculares)."));
+        printf(_("  Regla: %s\n"), path);
         free(a);
         return 0;
     }
     if (strcmp(sub, "on") && strcmp(sub, "off")) {
-        fprintf(stderr, "Uso: audio-profile base hw-lock [status|on|off]\n");
+        fprintf(stderr, _("Uso: audio-profile base hw-lock [status|on|off]\n"));
         free(a);
         return 2;
     }
     if (!strcmp(sub, "on")) {
         if (!c) {
-            fprintf(stderr, "No encuentro la tarjeta en PipeWire.\n");
+            fprintf(stderr, _("No encuentro la tarjeta en PipeWire.\n"));
             free(a);
             return 1;
         }
@@ -550,17 +551,17 @@ static int hwlock(int argc, char **argv)
             atlas_mkdirs(dir);
         }
         if (atlas_write_file_atomic(path, text) != 0) {
-            fprintf(stderr, "No pude escribir %s\n", path);
+            fprintf(stderr, _("No pude escribir %s\n"), path);
             free(a);
             return 1;
         }
     } else if (on && remove(path) != 0) {
-        fprintf(stderr, "No pude borrar %s\n", path);
+        fprintf(stderr, _("No pude borrar %s\n"), path);
         free(a);
         return 1;
     }
 
-    puts("Reiniciando WirePlumber para aplicar…");
+    puts(_("Reiniciando WirePlumber para aplicar…"));
     atlas_runl(NULL, 15000, "systemctl", "--user", "restart", "wireplumber.service", NULL);
     atlas_audio_wait_ready(NULL, 8000);
     atlas_msleep(1500);
@@ -576,7 +577,7 @@ static int hwlock(int argc, char **argv)
         if (!strcmp(cur, "ninguno") || atlas_apply_profile_id(cur, 1) != 0)
             atlas_base_apply();
     }
-    printf("Bloqueo del mezclador: %s\n", !strcmp(sub, "on") ? "ACTIVADO" : "desactivado");
+    printf(_("Bloqueo del mezclador: %s\n"), !strcmp(sub, "on") ? _("ACTIVADO") : _("desactivado"));
     free(a);
     return 0;
 }
@@ -586,14 +587,14 @@ static int hwlock(int argc, char **argv)
 static void usage(void)
 {
     fprintf(stderr,
-        "Uso:\n"
+        _("Uso:\n"
         "  audio-profile base import [archivo] [--card ID] [--no-speakers] [--no-personal] [--dry-run]\n"
         "        importa tu asound.state (por defecto ~/.config/asound.state) como base\n"
         "  audio-profile base save      guarda los volúmenes y altavoces actuales como base\n"
         "  audio-profile base show      muestra la base activa\n"
         "  audio-profile base apply     aplica base de altavoces + volúmenes\n"
         "  audio-profile base hw-lock [status|on|off]\n"
-        "        impide que PipeWire reescriba el mezclador de hardware\n");
+        "        impide que PipeWire reescriba el mezclador de hardware\n"));
 }
 
 int atlas_cmd_base(int argc, char **argv)
@@ -623,7 +624,7 @@ int atlas_cmd_base(int argc, char **argv)
         return hwlock(argc, argv);
 
     if (card_target(card_id, &card, hw_id, sizeof(hw_id)) != 0) {
-        fprintf(stderr, "La tarjeta '%s' no está en la Hardware DB (audio-profile devices).\n", card_id);
+        fprintf(stderr, _("La tarjeta '%s' no está en la Hardware DB (audio-profile devices).\n"), card_id);
         return 1;
     }
     layer_dir(hw_id, dir, sizeof(dir));
@@ -634,7 +635,7 @@ int atlas_cmd_base(int argc, char **argv)
             char *t;
             snprintf(path, sizeof(path), "%s/%s.conf", dir, layers[i]);
             t = atlas_read_file(path, 1 << 16);
-            printf("== %s %s\n", path, t ? "" : "(no existe: se usa el de fábrica o nada)");
+            printf("== %s %s\n", path, t ? "" : _("(no existe: se usa el de fábrica o nada)"));
             if (t) {
                 fputs(t, stdout);
                 free(t);
@@ -656,34 +657,34 @@ int atlas_cmd_base(int argc, char **argv)
             }
             text = atlas_read_file(file, 4 << 20);
             if (!text) {
-                fprintf(stderr, "No puedo leer %s\n", file);
+                fprintf(stderr, _("No puedo leer %s\n"), file);
                 return 1;
             }
             if (atlas_state_parse(text, card_id, &s) != 0) {
-                fprintf(stderr, "%s no contiene el bloque state.%s\n", file, card_id);
+                fprintf(stderr, _("%s no contiene el bloque state.%s\n"), file, card_id);
                 free(text);
                 return 1;
             }
             free(text);
         } else {
             if (live_state(card, &s) != 0) {
-                fprintf(stderr, "No pude leer los controles de la tarjeta %d.\n", card);
+                fprintf(stderr, _("No pude leer los controles de la tarjeta %d.\n"), card);
                 return 1;
             }
             personal = 0;   /* save captura volúmenes y altavoces, no efectos */
-            file = "estado actual de la tarjeta";
+            file = _("estado actual de la tarjeta");
         }
 
         atlas_timestamp(ts, sizeof(ts), 0);
         if (dry) {
             for (i = 0; i < s.n; i++) {
-                const char *k[] = { "volumen", "altavoces", "efecto", "ignorado" };
-                printf("%-10s %s=%s\n", k[atlas_ctl_classify(&s.c[i])], s.c[i].name, s.c[i].value);
+                const char *k[] = { N_("volumen"), N_("altavoces"), N_("efecto"), N_("ignorado") };
+                printf("%-10s %s=%s\n", _(k[atlas_ctl_classify(&s.c[i])]), s.c[i].name, s.c[i].value);
             }
             return 0;
         }
         if (atlas_mkdirs(dir) != 0) {
-            fprintf(stderr, "No pude crear %s\n", dir);
+            fprintf(stderr, _("No pude crear %s\n"), dir);
             return 1;
         }
 
@@ -692,10 +693,10 @@ int atlas_cmd_base(int argc, char **argv)
                  "# Origen: %s · %s\n", file, ts);
         snprintf(path, sizeof(path), "%s/volumes.conf", dir);
         if (write_layer(path, header, &s, ATLAS_CTL_VOLUME, &nv) != 0) {
-            fprintf(stderr, "No pude escribir %s\n", path);
+            fprintf(stderr, _("No pude escribir %s\n"), path);
             return 1;
         }
-        printf("✓ Volúmenes base: %d controles → %s\n", nv, path);
+        printf(_("✓ Volúmenes base: %d controles → %s\n"), nv, path);
 
         if (speakers) {
             snprintf(header, sizeof(header),
@@ -703,7 +704,7 @@ int atlas_cmd_base(int argc, char **argv)
                      "# Origen: %s · %s\n", file, ts);
             snprintf(path, sizeof(path), "%s/base.conf", dir);
             write_layer(path, header, &s, ATLAS_CTL_SPEAKER, &ns);
-            printf("✓ Altavoces: %d controles → %s\n", ns, path);
+            printf(_("✓ Altavoces: %d controles → %s\n"), ns, path);
         }
         if (personal) {
             snprintf(header, sizeof(header),
@@ -711,7 +712,7 @@ int atlas_cmd_base(int argc, char **argv)
             snprintf(path, sizeof(path), "%s/personal.conf", dir);
             write_layer(path, header, &s, ATLAS_CTL_EFFECT, &ne);
             write_personal_profile();
-            printf("✓ Efectos: %d controles → %s (perfil 'personal')\n", ne, path);
+            printf(_("✓ Efectos: %d controles → %s (perfil 'personal')\n"), ne, path);
         }
 
         /* copia íntegra como preset ALSA del usuario, por si se quiere restaurar entero */
@@ -720,7 +721,7 @@ int atlas_cmd_base(int argc, char **argv)
             snprintf(pdir, sizeof(pdir), "%s/presets/alsa", atlas_config_dir());
             snprintf(dst, sizeof(dst), "%s/base-usuario.state", pdir);
             if (t && atlas_mkdirs(pdir) == 0 && atlas_write_file_atomic(dst, t) == 0)
-                printf("✓ Copia íntegra: %s\n", dst);
+                printf(_("✓ Copia íntegra: %s\n"), dst);
             free(t);
         }
         return 0;

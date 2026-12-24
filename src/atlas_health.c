@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_health.h"
 
 static const char *audio_units[] = {
@@ -112,26 +113,26 @@ int atlas_health_check(AtlasHealth *h, int allow_active_probe)
     h->services = down ? ATLAS_FAIL : ATLAS_OK;
     if (!down)
         snprintf(h->services_detail, sizeof(h->services_detail),
-                 "pipewire, pipewire-pulse y wireplumber activos");
+                 _("pipewire, pipewire-pulse y wireplumber activos"));
     query_portals(h);
 
     /* 2. conexión */
     if (atlas_audio_query(&h->audio) != 0) {
         h->connection = ATLAS_FAIL;
         snprintf(h->connection_detail, sizeof(h->connection_detail),
-                 "pipewire-pulse no responde a pactl");
+                 _("pipewire-pulse no responde a pactl"));
     } else if (!(sink = atlas_audio_default_sink(&h->audio))) {
         h->connection = ATLAS_FAIL;
         snprintf(h->connection_detail, sizeof(h->connection_detail),
-                 "no hay sink por defecto válido (default='%s')", h->audio.default_sink);
+                 _("no hay sink por defecto válido (default='%s')"), h->audio.default_sink);
     } else if (!strcmp(sink->name, "auto_null") || strstr(sink->name, "null")) {
         h->connection = ATLAS_FAIL;
         snprintf(h->connection_detail, sizeof(h->connection_detail),
-                 "el sink por defecto es el sumidero nulo (%s): no hay salida real", sink->name);
+                 _("el sink por defecto es el sumidero nulo (%s): no hay salida real"), sink->name);
     } else {
         h->connection = sink->mute ? ATLAS_WARN : ATLAS_OK;
         snprintf(h->connection_detail, sizeof(h->connection_detail),
-                 "%s (%s, %.0f%%%s), %d stream(s) de reproducción",
+                 _("%s (%s, %.0f%%%s), %d stream(s) de reproducción"),
                  sink->description, sink->state, atlas_volume_percent(&sink->volume),
                  sink->mute ? ", SILENCIADO" : "", h->audio.playback_streams);
     }
@@ -141,7 +142,7 @@ int atlas_health_check(AtlasHealth *h, int allow_active_probe)
     if (h->connection == ATLAS_FAIL || !sink) {
         h->hardware = ATLAS_UNKNOWN;
         snprintf(h->hardware_detail, sizeof(h->hardware_detail),
-                 "no evaluable sin conexión al servidor de audio");
+                 _("no evaluable sin conexión al servidor de audio"));
     } else {
         h->probed = 1;
         atlas_probe_sink(sink, allow_active_probe && atlas_conf_bool("probe.active"), &h->probe);
@@ -194,7 +195,7 @@ void atlas_health_json(JsonBuilder *b, const AtlasHealth *h)
     LVL("connection", h->connection, h->connection_detail);
     LVL("hardware", h->hardware, h->hardware_detail);
     LVL("acoustic", h->acoustic,
-        "no medible automáticamente: confirma con audio-profile test-tone");
+        _("no medible automáticamente: confirma con audio-profile test-tone"));
 #undef LVL
     json_builder_end_object(b);
     units_json(b, "units", h->units, h->nunits);
@@ -212,16 +213,16 @@ void atlas_health_print(const AtlasHealth *h)
 {
     int i;
 
-    printf("  %s Servicios   %s\n", atlas_level_icon(h->services), h->services_detail);
+    printf(_("  %s Servicios   %s\n"), atlas_level_icon(h->services), h->services_detail);
     for (i = 0; i < h->nportals; i++)
         if (strcmp(h->portals[i].active, "active") != 0)
-            printf("  %s Portal      %s está %s (%s)\n",
+            printf(_("  %s Portal      %s está %s (%s)\n"),
                    !strcmp(h->portals[i].active, "failed") ? "⚠" : "·",
                    h->portals[i].unit, h->portals[i].active,
                    h->portals[i].result[0] ? h->portals[i].result : "-");
-    printf("  %s Conexión    %s\n", atlas_level_icon(h->connection), h->connection_detail);
-    printf("  %s Hardware    %s\n", atlas_level_icon(h->hardware), h->hardware_detail);
-    printf("  %s Acústica    no medible automáticamente (audio-profile test-tone)\n",
+    printf(_("  %s Conexión    %s\n"), atlas_level_icon(h->connection), h->connection_detail);
+    printf(_("  %s Hardware    %s\n"), atlas_level_icon(h->hardware), h->hardware_detail);
+    printf(_("  %s Acústica    no medible automáticamente (audio-profile test-tone)\n"),
            atlas_level_icon(h->acoustic));
 }
 
@@ -346,34 +347,34 @@ int atlas_cmd_status(int probe)
 
     puts("Project Atlas · audio-profile " ATLAS_VERSION);
     puts("==========================================");
-    printf("Perfil actual : %s\n", prof);
+    printf(_("Perfil actual : %s\n"), prof);
     if (c.ok) {
         int q = c.force_quantum ? c.force_quantum : c.quantum;
         int r = c.force_rate ? c.force_rate : c.rate;
-        printf("Reloj         : %d Hz, quantum %d (≈%.1f ms)%s%s\n", r, q, 1000.0 * q / r,
-               c.force_rate ? " · rate forzado" : "", c.force_quantum ? " · quantum forzado" : "");
+        printf(_("Reloj         : %d Hz, quantum %d (≈%.1f ms)%s%s\n"), r, q, 1000.0 * q / r,
+               c.force_rate ? _(" · rate forzado") : "", c.force_quantum ? _(" · quantum forzado") : "");
     } else {
-        puts("Reloj         : no disponible (pw-metadata no responde)");
+        puts(_("Reloj         : no disponible (pw-metadata no responde)"));
     }
 
     sink = atlas_audio_default_sink(&h->audio);
     src = atlas_audio_default_source(&h->audio);
     if (sink)
-        printf("Salida        : %s · %.0f%%%s\n", sink->description,
+        printf(_("Salida        : %s · %.0f%%%s\n"), sink->description,
                atlas_volume_percent(&sink->volume), sink->mute ? " · silenciada" : "");
     if (src)
-        printf("Entrada       : %s · %.0f%%%s\n", src->description,
+        printf(_("Entrada       : %s · %.0f%%%s\n"), src->description,
                atlas_volume_percent(&src->volume), src->mute ? " · silenciada" : "");
     puts("");
-    puts("Salud por niveles:");
+    puts(_("Salud por niveles:"));
     atlas_health_print(h);
     puts("");
     if (h->overall == ATLAS_FAIL)
-        puts("Resultado: FALLO → ejecuta `audio-profile recover`");
+        puts(_("Resultado: FALLO → ejecuta `audio-profile recover`"));
     else if (h->hardware == ATLAS_UNKNOWN && h->probe.result == ATLAS_PROBE_IDLE)
-        puts("Resultado: servicios y conexión bien; hardware sin verificar (usa `audio-profile status --probe`)");
+        puts(_("Resultado: servicios y conexión bien; hardware sin verificar (usa `audio-profile status --probe`)"));
     else
-        printf("Resultado: %s\n", h->overall == ATLAS_OK ? "OK" : "con advertencias");
+        printf(_("Resultado: %s\n"), h->overall == ATLAS_OK ? "OK" : _("con advertencias"));
 
     free(h);
     return ret;
@@ -418,8 +419,8 @@ int atlas_cmd_test_tone(int argc, char **argv)
     if (!sink && a && atlas_audio_query(a) == 0 && a->default_sink[0])
         sink = a->default_sink;
     if (!atlas_json_mode)
-        printf("Reproduciendo tono suave de %.0f Hz durante %.1f s en %s...\n",
-               freq, secs, sink ? sink : "(sink por defecto)");
+        printf(_("Reproduciendo tono suave de %.0f Hz durante %.1f s en %s...\n"),
+               freq, secs, sink ? sink : _("(sink por defecto)"));
     r = atlas_test_tone(sink, secs, freq, 0.12);
     if (atlas_json_mode) {
         JsonBuilder *b = json_builder_new();
@@ -429,8 +430,8 @@ int atlas_cmd_test_tone(int argc, char **argv)
         json_builder_end_object(b);
         atlas_json_print(b);
     } else {
-        puts(r == 0 ? "Tono enviado. ¿Lo oíste? Si no, ejecuta `audio-profile recover --confirm`."
-                    : "No se pudo reproducir el tono (pw-cat falló).");
+        puts(r == 0 ? _("Tono enviado. ¿Lo oíste? Si no, ejecuta `audio-profile recover --confirm`.")
+                    : _("No se pudo reproducir el tono (pw-cat falló)."));
     }
     free(a);
     return r == 0 ? 0 : 1;

@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_eq.h"
 #include "atlas_output.h"
 #include "atlas_tune.h"
@@ -482,18 +483,18 @@ int atlas_tune_bass_management(const char *output_select, const char *channel_cf
         return 0;
     if (!is_on(redirect) || is_on(full_front)) {
         snprintf(what, n, "%s", !is_on(redirect)
-                 ? "la redirección de graves está apagada"
-                 : "los frontales están como full-range");
+                 ? _("la redirección de graves está apagada")
+                 : _("los frontales están como full-range"));
         return 1;
     }
     if (hz < TUNE_XOVER_MIN_HZ || hz > TUNE_XOVER_MAX_HZ) {
-        snprintf(what, n, "crossover de %d Hz (lo sensato para satélites pequeños: %d-%d Hz)", hz,
+        snprintf(what, n, _("crossover de %d Hz (lo sensato para satélites pequeños: %d-%d Hz)"), hz,
                  TUNE_XOVER_MIN_HZ, TUNE_XOVER_MAX_HZ);
         return 1;
     }
     if (xbass_xover != xover) {
-        snprintf(what, n, "el crossover de X-Bass (%d Hz) no es el de la redirección (%d Hz): el driver "
-                 "usa el de X-Bass al cambiar de salida o al reanudar", atlas_tune_xover_hz(xbass_xover), hz);
+        snprintf(what, n, _("el crossover de X-Bass (%d Hz) no es el de la redirección (%d Hz): el driver "
+                 "usa el de X-Bass al cambiar de salida o al reanudar"), atlas_tune_xover_hz(xbass_xover), hz);
         return 1;
     }
     return 0;
@@ -594,7 +595,7 @@ int atlas_tune_configured(void)
 
 static const char *mode_text(void)
 {
-    return atlas_output_mode() == ATLAS_OUT_HEADPHONES ? "auriculares" : "altavoces";
+    return atlas_output_mode() == ATLAS_OUT_HEADPHONES ? _("auriculares") : _("altavoces");
 }
 
 /* Tras cambiar la corrección: presets regenerados y el actual recargado. */
@@ -604,24 +605,24 @@ static int after_change(const char *what, AtlasOutputMode only_mode)
     if (atlas_eq_correction_changed(1) < 0)
         return 1;
     printf("%s%s\n", what, on_now ? "" : only_mode == ATLAS_OUT_HEADPHONES
-                                         ? " Se aplicará al pasar a auriculares."
-                                         : " Se aplicará al volver a los altavoces.");
+                                         ? _(" Se aplicará al pasar a auriculares.")
+                                         : _(" Se aplicará al volver a los altavoces."));
     return 0;
 }
 
 int atlas_cmd_tune_crossfeed(int argc, char **argv)
 {
     if (argc == 0) {
-        printf("Crossfeed (auriculares): %s\n", atlas_conf_bool("tune.crossfeed") ? "sí" : "no");
+        printf(_("Crossfeed (auriculares): %s\n"), atlas_conf_bool("tune.crossfeed") ? _("sí") : _("no"));
         return 0;
     }
     if (strcmp(argv[0], "on") && strcmp(argv[0], "off")) {
-        fprintf(stderr, "Uso: audio-profile eq crossfeed [on|off]\n");
+        fprintf(stderr, _("Uso: audio-profile eq crossfeed [on|off]\n"));
         return 2;
     }
     atlas_conf_set("tune.crossfeed", !strcmp(argv[0], "on") ? "yes" : "no");
     return after_change(!strcmp(argv[0], "on")
-                            ? "Crossfeed activado: la música deja de sonar «dentro de la cabeza» con auriculares."
+                            ? _("Crossfeed activado: la música deja de sonar «dentro de la cabeza» con auriculares.")
                             : "Crossfeed apagado.",
                         ATLAS_OUT_HEADPHONES);
 }
@@ -637,20 +638,20 @@ int atlas_cmd_tune_room(int argc, char **argv)
     if (argc == 0) {
         atlas_tune_room_parse(atlas_conf_get("tune.room"), &c);
         atlas_tune_room_format(&c, canon, sizeof(canon));
-        printf("Cortes de sala: %s\n", canon[0] ? canon : "ninguno");
+        printf(_("Cortes de sala: %s\n"), canon[0] ? canon : _("ninguno"));
         return 0;
     }
     for (i = 0; i < argc; i++) {
         int w = snprintf(text + o, sizeof(text) - o, "%s%s", i ? " " : "", argv[i]);
         if (w < 0 || (size_t)w >= sizeof(text) - o) {
-            fprintf(stderr, "Demasiados puntos.\n");
+            fprintf(stderr, _("Demasiados puntos.\n"));
             return 2;
         }
         o += (size_t)w;
     }
     if (atlas_tune_room_parse(text, &c) != 0) {
-        fprintf(stderr, "Puntos no válidos: «%s».\nFormato: <Hz>:<dB> con Hz entre %.0f y %.0f y dB entre %.0f "
-                        "y -0.5 (hasta %d). Ejemplo: audio-profile eq room 63:-4 100:-3\n",
+        fprintf(stderr, _("Puntos no válidos: «%s».\nFormato: <Hz>:<dB> con Hz entre %.0f y %.0f y dB entre %.0f "
+                        "y -0.5 (hasta %d). Ejemplo: audio-profile eq room 63:-4 100:-3\n"),
                 text, ATLAS_TUNE_CUT_MIN_HZ, ATLAS_TUNE_CUT_MAX_HZ, ATLAS_TUNE_CUT_MIN_DB, ATLAS_TUNE_MAX_CUTS);
         return 2;
     }
@@ -658,8 +659,8 @@ int atlas_cmd_tune_room(int argc, char **argv)
     if (atlas_conf_set("tune.room", canon) != 0)
         return 1;
     if (c.ncuts)
-        printf("Cortes de sala: %s\n", canon);
-    return after_change(c.ncuts ? "Corrección de sala guardada." : "Corrección de sala quitada.", ATLAS_OUT_SPEAKERS);
+        printf(_("Cortes de sala: %s\n"), canon);
+    return after_change(c.ncuts ? _("Corrección de sala guardada.") : _("Corrección de sala quitada."), ATLAS_OUT_SPEAKERS);
 }
 
 int atlas_cmd_tune_balance(int argc, char **argv)
@@ -669,18 +670,18 @@ int atlas_cmd_tune_balance(int argc, char **argv)
 
     if (argc == 0) {
         atlas_tune_balance_parse(atlas_conf_get("tune.balance"), &v);
-        printf("Balance: %+.1f (%s)\n", v, v < 0 ? "hacia la izquierda" : v > 0 ? "hacia la derecha" : "centrado");
+        printf(_("Balance: %+.1f (%s)\n"), v, v < 0 ? _("hacia la izquierda") : v > 0 ? _("hacia la derecha") : "centrado");
         return 0;
     }
     if (atlas_tune_balance_parse(argv[0], &v) != 0) {
-        fprintf(stderr, "Balance no válido: «%s» (de -%.0f a %.0f; 0 = centro).\n", argv[0],
+        fprintf(stderr, _("Balance no válido: «%s» (de -%.0f a %.0f; 0 = centro).\n"), argv[0],
                 ATLAS_TUNE_BALANCE_MAX, ATLAS_TUNE_BALANCE_MAX);
         return 2;
     }
     snprintf(text, sizeof(text), "%g", v);
     if (atlas_conf_set("tune.balance", fabs(v) < 0.05 ? "" : text) != 0)
         return 1;
-    printf("Balance: %+.1f\n", v);
+    printf(_("Balance: %+.1f\n"), v);
     return after_change("Balance guardado.", ATLAS_OUT_SPEAKERS);
 }
 
@@ -700,15 +701,15 @@ static char *index_text(int verbose)
     if (!fresh) {
         atlas_mkdirs(atlas_state_dir());
         if (verbose)
-            fprintf(stderr, "Descargando el índice de AutoEq...\n");
+            fprintf(stderr, _("Descargando el índice de AutoEq...\n"));
         if (atlas_runl(NULL, TUNE_NET_TIMEOUT_MS, "curl", "-fsSL", "-m", "30", "-A", TUNE_UA, "-o", tmp,
                        TUNE_INDEX_URL, NULL) == 0 && rename(tmp, path) == 0) {
             fresh = 1;
         } else {
             unlink(tmp);
             if (verbose)
-                fprintf(stderr, "No pude descargar el índice de AutoEq%s.\n",
-                        atlas_file_exists(path) ? " (uso el que tenía)" : "");
+                fprintf(stderr, _("No pude descargar el índice de AutoEq%s.\n"),
+                        atlas_file_exists(path) ? _(" (uso el que tenía)") : "");
         }
     }
     return atlas_read_file(path, TUNE_INDEX_MAX_BYTES);
@@ -776,7 +777,7 @@ static int cmd_hp_search(const char *query)
     int n, i;
 
     if (!index) {
-        fprintf(stderr, "Sin índice de AutoEq (¿hay internet y curl?).\n");
+        fprintf(stderr, _("Sin índice de AutoEq (¿hay internet y curl?).\n"));
         return 1;
     }
     n = search(index, query, hits);
@@ -799,12 +800,12 @@ static int cmd_hp_search(const char *query)
         return 0;
     }
     if (!n) {
-        printf("No encuentro auriculares parecidos a «%s» en AutoEq.\n", query);
+        printf(_("No encuentro auriculares parecidos a «%s» en AutoEq.\n"), query);
         return 1;
     }
     for (i = 0; i < n; i++)
         printf("  %-44s %s\n", hits[i].name, hits[i].sources);
-    printf("Para usar uno: audio-profile eq headphones set \"<modelo>\"\n");
+    printf(_("Para usar uno: audio-profile eq headphones set \"<modelo>\"\n"));
     return 0;
 }
 
@@ -839,10 +840,10 @@ static int hp_save(const char *model, const char *text)
         return 1;
     atlas_mkdirs(atlas_config_dir());
     if (atlas_write_file_atomic(path, text) != 0 || atlas_conf_set("tune.headphones", model) != 0) {
-        fprintf(stderr, "No pude guardar la corrección en %s\n", path);
+        fprintf(stderr, _("No pude guardar la corrección en %s\n"), path);
         return 1;
     }
-    return after_change("Corrección de auriculares guardada.", ATLAS_OUT_HEADPHONES);
+    return after_change(_("Corrección de auriculares guardada."), ATLAS_OUT_HEADPHONES);
 }
 
 /* Correcciones que vienen con Atlas. Con model, devuelve el texto de esa
@@ -896,7 +897,7 @@ static int set_shipped(const char *model)
     if (!text)
         return -1;
     atlas_tune_header(text, "modelo", name, sizeof(name));
-    printf("Auriculares: %s (incluida con Atlas)\n", name);
+    printf(_("Auriculares: %s (incluida con Atlas)\n"), name);
     rc = hp_save(name, text);
     free(text);
     return rc;
@@ -914,7 +915,7 @@ static int cmd_hp_set(const char *model)
         return rc;
     rc = 1;
     if (!(index = index_text(1))) {
-        fprintf(stderr, "Sin índice de AutoEq (¿hay internet y curl?).\n");
+        fprintf(stderr, _("Sin índice de AutoEq (¿hay internet y curl?).\n"));
         return 1;
     }
     if (!(copy = strdup(index)))
@@ -927,9 +928,9 @@ static int cmd_hp_set(const char *model)
     if (!nfound) {
         SearchHit hits[TUNE_SEARCH_MAX];
         int n = search(index, model, hits);
-        fprintf(stderr, "No encuentro «%s» en AutoEq.\n", model);
+        fprintf(stderr, _("No encuentro «%s» en AutoEq.\n"), model);
         for (i = 0; i < n && i < 5; i++)
-            fprintf(stderr, "%s  %s\n", i ? "" : "¿Quizá?\n", hits[i].name);
+            fprintf(stderr, "%s  %s\n", i ? "" : _("¿Quizá?\n"), hits[i].name);
         goto out;
     }
     qsort(found, (size_t)nfound, sizeof(found[0]), by_rank);
@@ -946,7 +947,7 @@ static int cmd_hp_set(const char *model)
             int n = fetch_curve(&found[i], hz, db);
             size_t l = strlen(sources);
             if (n < 2) {
-                fprintf(stderr, "  sin datos de %s\n", found[i].source);
+                fprintf(stderr, _("  sin datos de %s\n"), found[i].source);
                 continue;
             }
             hzs[k] = hz;
@@ -956,7 +957,7 @@ static int cmd_hp_set(const char *model)
             snprintf(sources + l, sizeof(sources) - l, "%s%s", l ? ", " : "", found[i].source);
         }
         if (!k) {
-            fprintf(stderr, "No pude descargar ninguna medición de «%s».\n", found[0].name);
+            fprintf(stderr, _("No pude descargar ninguna medición de «%s».\n"), found[0].name);
             goto out;
         }
         atlas_tune_average(hzs, dbs, ns, k, avg);
@@ -970,7 +971,7 @@ static int cmd_hp_set(const char *model)
                 goto out;
         }
     }
-    printf("Auriculares: %s (%s: %s)\n", found[0].name, k == 1 ? "una medición" : "promedio de varias mediciones",
+    printf(_("Auriculares: %s (%s: %s)\n"), found[0].name, k == 1 ? _("una medición") : _("promedio de varias mediciones"),
            sources);
     rc = hp_save(found[0].name, text);
 out:
@@ -989,7 +990,7 @@ static int cmd_hp_off(void)
         unlink(path);
     if (atlas_conf_set("tune.headphones", "") != 0)
         return 1;
-    return after_change("Corrección de auriculares quitada.", ATLAS_OUT_HEADPHONES);
+    return after_change(_("Corrección de auriculares quitada."), ATLAS_OUT_HEADPHONES);
 }
 
 int atlas_cmd_tune_headphones(int argc, char **argv)
@@ -1000,13 +1001,13 @@ int atlas_cmd_tune_headphones(int argc, char **argv)
 
     if (argc == 0) {
         const char *m = atlas_conf_get("tune.headphones");
-        printf("Corrección de auriculares: %s\n", *m ? m : "ninguna");
+        printf(_("Corrección de auriculares: %s\n"), *m ? m : _("ninguna"));
         return 0;
     }
     for (i = 1; i < argc; i++) {
         int w = snprintf(text + o, sizeof(text) - o, "%s%s", i > 1 ? " " : "", argv[i]);
         if (w < 0 || (size_t)w >= sizeof(text) - o) {
-            fprintf(stderr, "Nombre demasiado largo.\n");
+            fprintf(stderr, _("Nombre demasiado largo.\n"));
             return 2;
         }
         o += (size_t)w;
@@ -1021,7 +1022,7 @@ int atlas_cmd_tune_headphones(int argc, char **argv)
         shipped(NULL);
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile eq headphones [presets | search <texto> | set <modelo> | off]\n");
+    fprintf(stderr, _("Uso: audio-profile eq headphones [presets | search <texto> | set <modelo> | off]\n"));
     return 2;
 }
 
@@ -1049,8 +1050,8 @@ void atlas_tune_status(JsonBuilder *b)
         json_builder_end_object(b);
         return;
     }
-    printf("Corrección             : %s (salida: %s)\n", active ? "activa" : "ninguna", mode_text());
-    printf("  Sala (altavoces)     : %s\n", cuts[0] ? cuts : "sin cortes");
-    printf("  Balance (altavoces)  : %+.1f\n", bal);
-    printf("  Auriculares          : %s\n", *hp ? hp : "sin corrección");
+    printf(_("Corrección             : %s (salida: %s)\n"), active ? _("activa") : _("ninguna"), mode_text());
+    printf(_("  Sala (altavoces)     : %s\n"), cuts[0] ? cuts : _("sin cortes"));
+    printf(_("  Balance (altavoces)  : %+.1f\n"), bal);
+    printf(_("  Auriculares          : %s\n"), *hp ? hp : _("sin corrección"));
 }

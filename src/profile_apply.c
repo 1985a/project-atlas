@@ -7,6 +7,7 @@
 #include "atlas_dsp.h"
 #include "profile_apply.h"
 #include "status.h"
+#include "atlas_i18n.h"
 
 static void
 print_step(const char *name, const char *value)
@@ -26,19 +27,19 @@ apply_pipewire(const AudioProfile *profile)
     int ret;
 
     if (profile->rate > 0)
-        printf("[*] %-28s %d Hz\n",
+        printf(_("[*] %-28s %d Hz\n"),
             "Frecuencia", profile->rate);
     else
-        print_step("Frecuencia", "la del sistema");
+        print_step(_("Frecuencia"), _("la del sistema"));
 
     if (profile->quantum > 0)
         printf("[*] %-28s %d\n",
             "Quantum", profile->quantum);
     else
-        print_step("Quantum", "la del sistema");
+        print_step("Quantum", _("la del sistema"));
 
     if (profile->rate <= 0 && profile->quantum <= 0) {
-        print_step("Ajustes de PipeWire", "sin forzar");
+        print_step(_("Ajustes de PipeWire"), _("sin forzar"));
         return 0;
     }
 
@@ -48,11 +49,11 @@ apply_pipewire(const AudioProfile *profile)
 
     if (ret != 0) {
         fprintf(stderr,
-            "No se pudo fijar rate/quantum en PipeWire.\n");
+            _("No se pudo fijar rate/quantum en PipeWire.\n"));
         return -1;
     }
 
-    print_step("Ajustes de PipeWire", "aplicado");
+    print_step(_("Ajustes de PipeWire"), _("aplicado"));
 
     return 0;
 }
@@ -63,21 +64,21 @@ apply_default_sink(const AudioProfile *profile)
     int ret;
 
     if (profile->default_sink[0] == '\0') {
-        print_step("Salida por defecto", "no configurado");
+        print_step(_("Salida por defecto"), _("no configurado"));
         return 0;
     }
 
-    print_step("Salida por defecto", profile->default_sink);
+    print_step(_("Salida por defecto"), profile->default_sink);
 
     ret = ppm_apply_default_sink(profile->default_sink);
     if (ret != 0) {
         fprintf(stderr,
-            "No se pudo fijar la salida por defecto: %s\n",
+            _("No se pudo fijar la salida por defecto: %s\n"),
             profile->default_sink);
         return -1;
     }
 
-    print_step("Salida por defecto", "aplicado");
+    print_step(_("Salida por defecto"), _("aplicado"));
 
     return 0;
 }
@@ -88,21 +89,21 @@ apply_default_source(const AudioProfile *profile)
     int ret;
 
     if (profile->default_source[0] == '\0') {
-        print_step("Entrada por defecto", "no configurado");
+        print_step(_("Entrada por defecto"), _("no configurado"));
         return 0;
     }
 
-    print_step("Entrada por defecto", profile->default_source);
+    print_step(_("Entrada por defecto"), profile->default_source);
 
     ret = ppm_apply_default_source(profile->default_source);
     if (ret != 0) {
         fprintf(stderr,
-            "No se pudo fijar la entrada por defecto: %s\n",
+            _("No se pudo fijar la entrada por defecto: %s\n"),
             profile->default_source);
         return -1;
     }
 
-    print_step("Entrada por defecto", "aplicado");
+    print_step(_("Entrada por defecto"), _("aplicado"));
 
     return 0;
 }
@@ -113,7 +114,7 @@ apply_alsa_preset(const AudioProfile *profile)
     int ret;
 
     if (profile->alsa_preset[0] == '\0') {
-        print_step("Preset ALSA", "no configurado");
+        print_step("Preset ALSA", _("no configurado"));
         return 0;
     }
 
@@ -122,12 +123,12 @@ apply_alsa_preset(const AudioProfile *profile)
     ret = ppm_alsa_apply_preset(profile->alsa_preset);
     if (ret != 0) {
         fprintf(stderr,
-            "No se pudo aplicar el preset ALSA: %s\n",
+            _("No se pudo aplicar el preset ALSA: %s\n"),
             profile->alsa_preset);
         return -1;
     }
 
-    print_step("Preset ALSA", "aplicado");
+    print_step("Preset ALSA", _("aplicado"));
 
     return 0;
 }
@@ -136,13 +137,13 @@ static int
 apply_dsp(const AudioProfile *profile)
 {
     if (profile->dsp_preset[0] == '\0') {
-        print_step("DSP", "no configurado");
+        print_step("DSP", _("no configurado"));
         return 0;
     }
 
     if (ppm_dsp_apply(profile->dsp_preset) != 0) {
         fprintf(stderr,
-            "No se pudo aplicar el DSP: %s\n",
+            _("No se pudo aplicar el DSP: %s\n"),
             profile->dsp_preset);
         return -1;
     }
@@ -157,27 +158,27 @@ apply_volume(const AudioProfile *profile)
     int ret;
 
     if (!profile->restore_volume) {
-        print_step("Volumen", "no pedido");
+        print_step(_("Volumen"), _("no pedido"));
         return 0;
     }
 
     if (profile->sink_volume < 0 &&
         profile->source_volume < 0) {
-        print_step("Volumen", "no configurado");
+        print_step(_("Volumen"), _("no configurado"));
         return 0;
     }
 
     if (profile->sink_volume >= 0) {
         if (profile->sink_volume > 100) {
             fprintf(stderr,
-                "Volumen de salida no válido: %d%%\n",
+                _("Volumen de salida no válido: %d%%\n"),
                 profile->sink_volume);
             return -1;
         }
 
         if (profile->default_sink[0] == '\0') {
             fprintf(stderr,
-                "Sink volume requires a default sink.\n");
+                _("Sink volume requires a default sink.\n"));
             return -1;
         }
 
@@ -192,7 +193,7 @@ apply_volume(const AudioProfile *profile)
 
         if (ret != 0) {
             fprintf(stderr,
-                "No se pudo fijar el volumen de salida: %d%%\n",
+                _("No se pudo fijar el volumen de salida: %d%%\n"),
                 profile->sink_volume);
             return -1;
         }
@@ -205,14 +206,14 @@ apply_volume(const AudioProfile *profile)
     if (profile->source_volume >= 0) {
         if (profile->source_volume > 100) {
             fprintf(stderr,
-                "Volumen de entrada no válido: %d%%\n",
+                _("Volumen de entrada no válido: %d%%\n"),
                 profile->source_volume);
             return -1;
         }
 
         if (profile->default_source[0] == '\0') {
             fprintf(stderr,
-                "Source volume requires a default source.\n");
+                _("Source volume requires a default source.\n"));
             return -1;
         }
 
@@ -227,7 +228,7 @@ apply_volume(const AudioProfile *profile)
 
         if (ret != 0) {
             fprintf(stderr,
-                "No se pudo fijar el volumen de entrada: %d%%\n",
+                _("No se pudo fijar el volumen de entrada: %d%%\n"),
                 profile->source_volume);
             return -1;
         }
@@ -246,27 +247,27 @@ apply_mute(const AudioProfile *profile)
     int ret;
 
     if (!profile->restore_volume) {
-        print_step("Silencio", "no pedido");
+        print_step(_("Silencio"), _("no pedido"));
         return 0;
     }
 
     if (profile->sink_muted < 0 &&
         profile->source_muted < 0) {
-        print_step("Silencio", "no configurado");
+        print_step(_("Silencio"), _("no configurado"));
         return 0;
     }
 
     if (profile->sink_muted >= 0) {
         if (profile->sink_muted > 1) {
             fprintf(stderr,
-                "Valor de silencio de salida no válido: %d\n",
+                _("Valor de silencio de salida no válido: %d\n"),
                 profile->sink_muted);
             return -1;
         }
 
         if (profile->default_sink[0] == '\0') {
             fprintf(stderr,
-                "Sink mute requires a default sink.\n");
+                _("Sink mute requires a default sink.\n"));
             return -1;
         }
 
@@ -276,7 +277,7 @@ apply_mute(const AudioProfile *profile)
 
         if (ret != 0) {
             fprintf(stderr,
-                "No se pudo silenciar la salida: %s\n",
+                _("No se pudo silenciar la salida: %s\n"),
                 profile->sink_muted ? "on" : "off");
             return -1;
         }
@@ -289,14 +290,14 @@ apply_mute(const AudioProfile *profile)
     if (profile->source_muted >= 0) {
         if (profile->source_muted > 1) {
             fprintf(stderr,
-                "Valor de silencio de entrada no válido: %d\n",
+                _("Valor de silencio de entrada no válido: %d\n"),
                 profile->source_muted);
             return -1;
         }
 
         if (profile->default_source[0] == '\0') {
             fprintf(stderr,
-                "Source mute requires a default source.\n");
+                _("Source mute requires a default source.\n"));
             return -1;
         }
 
@@ -306,7 +307,7 @@ apply_mute(const AudioProfile *profile)
 
         if (ret != 0) {
             fprintf(stderr,
-                "No se pudo silenciar la entrada: %s\n",
+                _("No se pudo silenciar la entrada: %s\n"),
                 profile->source_muted ? "on" : "off");
             return -1;
         }
@@ -345,15 +346,15 @@ profile_apply(const AudioProfile *profile)
         return -1;
 
     puts("=========================================");
-    puts("Project Atlas");
-    printf("Aplicando perfil: %s\n", profile->id);
+    puts(_("Project Atlas"));
+    printf(_("Aplicando perfil: %s\n"), profile->id);
     puts("=========================================");
     puts("");
 
-    print_step("Cargando perfil", profile->id);
+    print_step(_("Cargando perfil"), profile->id);
 
     if (profile->name[0] != '\0')
-        print_step("Nombre", profile->name);
+        print_step(_("Nombre"), profile->name);
 
     if (apply_pipewire(profile) != 0)
         return -1;
@@ -379,7 +380,7 @@ profile_apply(const AudioProfile *profile)
     state_save_profile(profile->id);
 
     puts("");
-    puts("Perfil aplicado.");
+    puts(_("Perfil aplicado."));
 
     return 0;
 }

@@ -10,6 +10,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_rt.h"
 
 /* ================================================================ puras */
@@ -134,9 +135,9 @@ int atlas_rt_mic_preset_check(const char *json, char *detail, size_t dn, char *f
     if (in_order(input, "deepfilternet", name, sizeof(name)) && json_object_has_member(input, name)) {
         double att = num_member(json_object_get_object_member(input, name), "attenuation-limit", 100);
         if (att > 30) {
-            snprintf(t, sizeof(t), "DeepFilterNet atenúa hasta %.0f dB y borra las partes suaves de la voz", att);
+            snprintf(t, sizeof(t), _("DeepFilterNet atenúa hasta %.0f dB y borra las partes suaves de la voz"), att);
             append(detail, dn, "; ", t);
-            append(fix, fn, "; ", "DeepFilterNet: límite de atenuación 20 dB");
+            append(fix, fn, "; ", _("DeepFilterNet: límite de atenuación 20 dB"));
             issues++;
         }
     }
@@ -145,9 +146,9 @@ int atlas_rt_mic_preset_check(const char *json, char *detail, size_t dn, char *f
         JsonObject *g = json_object_get_object_member(input, name);
         double thr = num_member(g, "curve-threshold", -24), red = num_member(g, "reduction", -24);
         if (thr > -55 && red < -9) {
-            snprintf(t, sizeof(t), "la puerta de ruido corta por debajo de %.0f dB (reducción %.0f dB)", thr, red);
+            snprintf(t, sizeof(t), _("la puerta de ruido corta por debajo de %.0f dB (reducción %.0f dB)"), thr, red);
             append(detail, dn, "; ", t);
-            append(fix, fn, "; ", "puerta: umbral -60 dB y reducción -6 dB");
+            append(fix, fn, "; ", _("puerta: umbral -60 dB y reducción -6 dB"));
             issues++;
         }
     }
@@ -314,7 +315,13 @@ static int stream_users(const char *what, int mic, JsonArray *clients, int pulse
     for (i = 0; arr && i < json_array_get_length(arr); i++) {
         JsonObject *o = json_array_get_object_element(arr, i);
         int client = node_int(o, "client");
+        JsonObject *sprops = json_object_has_member(o, "properties") ? json_object_get_object_member(o, "properties")
+                                                                      : NULL;
         if (json_object_has_member(o, "corked") && json_object_get_boolean_member(o, "corked"))
+            continue;
+        /* node.passive: solo escucha (visualizadores, medidores, el detector de voz de Atlas). Si se retrasa
+         * no corta lo que suena ni lo que oye la otra persona; y pw-record no puede tener tiempo real. */
+        if (!strcmp(pstr(sprops, "node.passive"), "true"))
             continue;
         for (k = 0; clients && client >= 0 && k < json_array_get_length(clients); k++) {
             JsonObject *c = json_array_get_object_element(clients, k);
@@ -411,24 +418,24 @@ void atlas_rt_fix_hint(const char *stale, char *fix, size_t n)
         snprintf(copy, sizeof(copy), "%s", stale);
         for (tok = strtok_r(copy, " ", &save); tok; tok = strtok_r(NULL, " ", &save))
             append(!strncmp(tok, "/etc/", 5) ? etc : mine, sizeof(etc), " ", tok);
-        snprintf(fix, n, "configuración vieja sin el módulo de tiempo real:%s%s%s%s%s ; luego reinicia el programa",
+        snprintf(fix, n, _("configuración vieja sin el módulo de tiempo real:%s%s%s%s%s ; luego reinicia el programa"),
                  etc[0] ? " sudo mkdir -p /etc/pipewire/viejo && sudo mv " : "", etc,
                  etc[0] ? " /etc/pipewire/viejo/" : "", mine[0] ? (etc[0] ? " ; mv " : " mv ") : "", mine);
         if (mine[0]) {
             size_t l = strlen(fix);
-            const char *end = " ; luego reinicia el programa";
+            const char *end = _(" ; luego reinicia el programa");
             if (l > strlen(end))
                 fix[l - strlen(end)] = '\0';
             l = strlen(fix);
-            snprintf(fix + l, n > l ? n - l : 0, " ~/.config/pipewire/viejo/ (créala antes con mkdir)%s", end);
+            snprintf(fix + l, n > l ? n - l : 0, _(" ~/.config/pipewire/viejo/ (créala antes con mkdir)%s"), end);
         }
     }
     else if (rtprio == 0 && !rtkit_on)
-        snprintf(fix, n, "tu usuario no puede usar tiempo real: sudo pacman -S realtime-privileges && "
-                 "sudo usermod -aG realtime $USER (y vuelve a iniciar sesión), o sudo systemctl enable --now rtkit-daemon");
+        snprintf(fix, n, _("tu usuario no puede usar tiempo real: sudo pacman -S realtime-privileges && "
+                 "sudo usermod -aG realtime $USER (y vuelve a iniciar sesión), o sudo systemctl enable --now rtkit-daemon"));
     else
-        snprintf(fix, n, "reinicia el programa (los ajustes de tiempo real se leen al abrirlo); si sigue igual, "
-                 "revisa que ~/.config/pipewire/client.conf.d no quite libpipewire-module-rt");
+        snprintf(fix, n, _("reinicia el programa (los ajustes de tiempo real se leen al abrirlo); si sigue igual, "
+                 "revisa que ~/.config/pipewire/client.conf.d no quite libpipewire-module-rt"));
 }
 
 void atlas_rt_watch(void)
@@ -450,17 +457,17 @@ void atlas_rt_watch(void)
         if (ntold < 16)
             snprintf(told[ntold++], sizeof(told[0]), "%s", u[i].binary);
         if (u[i].via[0])
-            snprintf(who, sizeof(who), "%s (a través de %s)", u[i].binary, u[i].via);
+            snprintf(who, sizeof(who), _("%s (a través de %s)"), u[i].binary, u[i].via);
         else
             snprintf(who, sizeof(who), "%s", u[i].binary);
-        printf("tiempo real: %s procesa el audio SIN tiempo real\n", who);
+        printf(_("tiempo real: %s procesa el audio SIN tiempo real\n"), who);
         fflush(stdout);
         if (!atlas_conf_bool("watch.notify") || !atlas_have_cmd("notify-send"))
             continue;
-        snprintf(body, sizeof(body), "%s procesa %s sin prioridad de tiempo real: si el equipo trabaja pesado, "
-                 "se entrecortará. Actívalo: audio-profile doctor te dice cómo.", who,
-                 u[i].mic ? "el audio y la voz del micrófono" : "el audio");
+        snprintf(body, sizeof(body), _("%s procesa %s sin prioridad de tiempo real: si el equipo trabaja pesado, "
+                 "se entrecortará. Actívalo: audio-profile doctor te dice cómo."), who,
+                 u[i].mic ? _("el audio y la voz del micrófono") : _("el audio"));
         atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i", "dialog-warning",
-                   "Audio sin tiempo real", body, NULL);
+                   _("Audio sin tiempo real"), body, NULL);
     }
 }

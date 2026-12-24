@@ -5,6 +5,7 @@
 
 #include "atlas.h"
 #include "atlas_audio.h"
+#include "atlas_i18n.h"
 
 #define PACTL_TIMEOUT 4000
 
@@ -489,7 +490,7 @@ int atlas_audio_restore(const AtlasAudio *snap, int restore_volumes, char *log, 
         return -1;
     if (atlas_audio_query(cur) != 0) {
         free(cur);
-        logf_append(log, logn, "%s", "pipewire-pulse no responde; nada que restaurar\n");
+        logf_append(log, logn, "%s", _("pipewire-pulse no responde; nada que restaurar\n"));
         return -1;
     }
 
@@ -500,7 +501,7 @@ int atlas_audio_restore(const AtlasAudio *snap, int restore_volumes, char *log, 
         if (!cc || !sc->active_profile[0] || !strcmp(sc->active_profile, cc->active_profile))
             continue;
         if (atlas_audio_set_card_profile(sc->name, sc->active_profile) == 0) {
-            logf_append(log, logn, "perfil %s", sc->name);
+            logf_append(log, logn, _("perfil %s"), sc->name);
             logf_append(log, logn, " -> %s\n", sc->active_profile);
             actions++;
             changed_profiles = 1;
@@ -515,13 +516,13 @@ int atlas_audio_restore(const AtlasAudio *snap, int restore_volumes, char *log, 
     if (snap->default_sink[0] && strcmp(snap->default_sink, cur->default_sink) &&
         atlas_audio_find_sink(cur, snap->default_sink) &&
         atlas_audio_set_default_sink(snap->default_sink) == 0) {
-        logf_append(log, logn, "sink por defecto -> %s\n", snap->default_sink);
+        logf_append(log, logn, _("sink por defecto -> %s\n"), snap->default_sink);
         actions++;
     }
     if (snap->default_source[0] && strcmp(snap->default_source, cur->default_source) &&
         atlas_audio_find_source(cur, snap->default_source) &&
         atlas_audio_set_default_source(snap->default_source) == 0) {
-        logf_append(log, logn, "source por defecto -> %s\n", snap->default_source);
+        logf_append(log, logn, _("source por defecto -> %s\n"), snap->default_source);
         actions++;
     }
 
@@ -539,7 +540,7 @@ int atlas_audio_restore(const AtlasAudio *snap, int restore_volumes, char *log, 
                     continue;
                 if (sn->volume.channels > 0 && volume_differs(&sn->volume, &cn->volume) &&
                     atlas_audio_set_volume(pass == 0, sn->name, &sn->volume) == 0) {
-                    logf_append(log, logn, "volumen %s\n", sn->name);
+                    logf_append(log, logn, _("volumen %s\n"), sn->name);
                     actions++;
                 }
                 if (sn->mute != cn->mute && atlas_audio_set_mute(pass == 0, sn->name, sn->mute) == 0) {

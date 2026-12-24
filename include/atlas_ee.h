@@ -37,6 +37,8 @@ int atlas_list_remove(char *list, size_t n, const char *item);   /* 1 si cambió
 
 /* --- con efectos --- */
 int atlas_ee_restart(void);
+/* Lee una clave de la configuración de EasyEffects (easyeffectsrc). */
+int atlas_ee_config_get(const char *group, const char *key, char *out, size_t n);
 /* Pasada del daemon: lanza en segundo plano `ee check --repair` (no espera). */
 void atlas_ee_watchdog(const char *self_exe);
 /* 5.1 directo: añade los juegos nuevos (en otro proceso, cada 10 s) */

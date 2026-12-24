@@ -11,6 +11,8 @@
 #include "atlas_nowplaying.h"
 #include "atlas_dsp.h"
 #include "atlas_ee.h"
+#include "atlas_smartvol.h"
+#include "atlas_i18n.h"
 #include "atlas_speakers.h"
 #include "atlas_transfer.h"
 #include "atlas_health.h"
@@ -45,74 +47,76 @@ static void usage(void)
 {
     puts("Project Atlas · audio-profile " ATLAS_VERSION);
     puts("");
-    puts("Diagnóstico y recuperación");
-    puts("  status [--probe]          estado: servicios, conexión, hardware");
-    puts("  check                     sonda funcional (0 sano · 1 fallo · 2 sin verificar)");
-    puts("  doctor                    diagnóstico completo con comandos de arreglo");
-    puts("  recover [--dry-run] [--force] [--confirm] [--max-level 1-3]");
-    puts("                            recuperación escalonada y verificada");
-    puts("  test-tone [--sink S]      tono suave para confirmar que se oye");
-    puts("  card-check [--json]       ¿sale sonido de verdad? (What U Hear; detecta el chip mudo)");
-    puts("  card-reset [--yes]        reiniciar la tarjeta muda (reset PCI; pide contraseña)");
-    puts("  report                    informe de evidencia");
-    puts("  history [-n N]            historial de recuperaciones/reanudaciones");
-    puts("  watch [--simulate-resume] daemon: protección al suspender + perfiles automáticos");
+    puts(_("Diagnóstico y recuperación"));
+    puts(_("  status [--probe]          estado: servicios, conexión, hardware"));
+    puts(_("  check                     sonda funcional (0 sano · 1 fallo · 2 sin verificar)"));
+    puts(_("  doctor                    diagnóstico completo con comandos de arreglo"));
+    puts(_("  recover [--dry-run] [--force] [--confirm] [--max-level 1-3]"));
+    puts(_("                            recuperación escalonada y verificada"));
+    puts(_("  test-tone [--sink S]      tono suave para confirmar que se oye"));
+    puts(_("  card-check [--json]       ¿sale sonido de verdad? (What U Hear; detecta el chip mudo)"));
+    puts(_("  card-reset [--yes]        reiniciar la tarjeta muda (reset PCI; pide contraseña)"));
+    puts(_("  report                    informe de evidencia"));
+    puts(_("  history [-n N]            historial de recuperaciones/reanudaciones"));
+    puts(_("  watch [--simulate-resume] daemon: protección al suspender + perfiles automáticos"));
     puts("");
-    puts("Perfiles");
-    puts("  list                      perfiles disponibles");
-    puts("  show <perfil>             ver un perfil");
-    puts("  apply <perfil>            aplicar (pausa el modo automático)");
-    puts("  reset                     quitar rate/quantum forzados");
-    puts("  auto [status|on|off|once|rules|assign <perfil> <cond...>]");
-    puts("  steam-genre <appid> [--refresh]   clase del juego para el modo automático");
-    puts("  eq [status|on|off|install|base|online|why|families]   ecualizador según lo que suena");
-    puts("  genre-lookup <artista>    género de un artista en internet (MusicBrainz/iTunes)");
-    puts("  output [status|speakers|headphones|toggle]   altavoces 5.1 / auriculares");
-    puts("  speakers test <fl|fr|fc|lfe|rl|rr|all> · sweep · level [rear|center|lfe <dB>]");
-    puts("                            asistente de altavoces: ruido por altavoz y niveles");
-    puts("  upmix [status|on|off|mode suave|fiesta]   música en los 5 altavoces");
-    puts("  surround [status|on|off|add|remove <programa>]   5.1 directo para vídeo y juegos");
-    puts("  duck [status|on|off|level <%>|games on|off]  bajar música y juegos durante llamadas y vídeos");
-    puts("  night [status|on|off|hours <inicio> <fin>]   perfil de noche por horario");
-    puts("  ee [status|check|restart|autostart|launcher|watchdog]   EasyEffects (arranque y vigilancia)");
-    puts("  remote [status|on|off|new-key]   control desde el móvil (red local, con clave)");
-    puts("  tray [status|on|off]      icono en la bandeja");
-    puts("  settings export|import <archivo.tar.gz>   llevar tus ajustes a otro PC");
-    puts("  save <nombre> | load <nombre>   instantáneas completas del usuario");
+    puts(_("Perfiles"));
+    puts(_("  list                      perfiles disponibles"));
+    puts(_("  show <perfil>             ver un perfil"));
+    puts(_("  apply <perfil>            aplicar (pausa el modo automático)"));
+    puts(_("  reset                     quitar rate/quantum forzados"));
+    puts(_("  auto [status|on|off|once|rules|assign <perfil> <cond...>]"));
+    puts(_("  steam-genre <appid> [--refresh]   clase del juego para el modo automático"));
+    puts(_("  eq [status|on|off|install|base|online|why|families]   ecualizador según lo que suena"));
+    puts(_("  genre-lookup <artista>    género de un artista en internet (MusicBrainz/iTunes)"));
+    puts(_("  output [status|speakers|headphones|toggle]   altavoces 5.1 / auriculares"));
+    puts(_("  speakers test <fl|fr|fc|lfe|rl|rr|all> · sweep · level [rear|center|lfe <dB>]"));
+    puts(_("                            asistente de altavoces: ruido por altavoz y niveles"));
+    puts(_("  upmix [status|on|off|mode suave|fiesta]   música en los 5 altavoces"));
+    puts(_("  surround [status|on|off|add|remove <programa>]   5.1 directo para vídeo y juegos"));
+    puts(_("  duck [status|on|off|level <%>|games on|off]  bajar música y juegos durante llamadas y vídeos"));
+    puts(_("  smartvol [status|on|off|mode normal|loud|night|level 0-100|engine auto|software]"));
+    puts(_("                       nivelador de la mezcla: el del chip o, sin él, por software"));
+    puts(_("  night [status|on|off|hours <inicio> <fin>]   perfil de noche por horario"));
+    puts(_("  ee [status|check|restart|autostart|launcher|watchdog]   EasyEffects (arranque y vigilancia)"));
+    puts(_("  remote [status|on|off|new-key]   control desde el móvil (red local, con clave)"));
+    puts(_("  tray [status|on|off]      icono en la bandeja"));
+    puts(_("  settings export|import <archivo.tar.gz>   llevar tus ajustes a otro PC"));
+    puts(_("  save <nombre> | load <nombre>   instantáneas completas del usuario"));
     puts("");
-    puts("Base de volumen (se mantiene con todos los perfiles)");
-    puts("  base import [archivo]     importar tu asound.state (def. ~/.config/asound.state)");
-    puts("  base save                 guardar los volúmenes actuales como base");
-    puts("  base show | base apply");
+    puts(_("Base de volumen (se mantiene con todos los perfiles)"));
+    puts(_("  base import [archivo]     importar tu asound.state (def. ~/.config/asound.state)"));
+    puts(_("  base save                 guardar los volúmenes actuales como base"));
+    puts(_("  base show | base apply"));
     puts("");
-    puts("DSP de la tarjeta");
-    puts("  dsp [get]                 controles actuales");
-    puts("  dsp presets               presets de la tarjeta");
-    puts("  dsp apply <preset>        aplicar preset");
-    puts("  dsp set \"<control>\" <v>   cambiar un control (se guarda como cambio tuyo)");
-    puts("  dsp reset                 volver a los ajustes de fábrica del perfil");
-    puts("  dsp save <nombre>         guardar efectos actuales como preset");
-    puts("  alsa-save <nombre> [--card ID] [--force]");
+    puts(_("DSP de la tarjeta"));
+    puts(_("  dsp [get]                 controles actuales"));
+    puts(_("  dsp presets               presets de la tarjeta"));
+    puts(_("  dsp apply <preset>        aplicar preset"));
+    puts(_("  dsp set \"<control>\" <v>   cambiar un control (se guarda como cambio tuyo)"));
+    puts(_("  dsp reset                 volver a los ajustes de fábrica del perfil"));
+    puts(_("  dsp save <nombre>         guardar efectos actuales como preset"));
+    puts(_("  alsa-save <nombre> [--card ID] [--force]"));
     puts("");
-    puts("Hardware");
-    puts("  devices                   tarjetas + Hardware DB");
-    puts("  hardware-info <id|n>      ficha de la Hardware DB");
-    puts("  hardware-register <n|all> [--id X] [--new] [--link id] [--dry-run]");
-    puts("  hardware-validate         validar JSON, enlaces y presets");
+    puts(_("Hardware"));
+    puts(_("  devices                   tarjetas + Hardware DB"));
+    puts(_("  hardware-info <id|n>      ficha de la Hardware DB"));
+    puts(_("  hardware-register <n|all> [--id X] [--new] [--link id] [--dry-run]"));
+    puts(_("  hardware-validate         validar JSON, enlaces y presets"));
     puts("");
-    puts("Grafo (bajo nivel)");
-    puts("  sinks | sources | streams | ports | links | graph");
-    puts("  move <stream> <sink> · default-sink <s> · default-source <s>");
-    puts("  volume <target> <0-100> · mute <target> <on|off>");
-    puts("  latency · monitor · backup · wp-info · wp-objects · ca0132-optimal");
+    puts(_("Grafo (bajo nivel)"));
+    puts(_("  sinks | sources | streams | ports | links | graph"));
+    puts(_("  move <stream> <sink> · default-sink <s> · default-source <s>"));
+    puts(_("  volume <target> <0-100> · mute <target> <on|off>"));
+    puts(_("  latency · monitor · backup · wp-info · wp-objects · ca0132-optimal"));
     puts("");
-    puts("Opciones globales: --json (salida para scripts/GUI), --quiet");
+    puts(_("Opciones globales: --json (salida para scripts/GUI), --quiet"));
 }
 
 static int open_registry(PpmContext *ctx)
 {
     if (ppm_context_open(ctx) != 0) {
-        puts("No pude conectar con PipeWire.");
+        puts(_("No pude conectar con PipeWire."));
         return -1;
     }
     ppm_context_roundtrip(ctx);
@@ -135,11 +139,11 @@ static int cmd_show(const char *id)
 {
     AudioProfile p;
     if (!id) {
-        fprintf(stderr, "Falta perfil.\n");
+        fprintf(stderr, _("Falta perfil.\n"));
         return 1;
     }
     if (profile_load(id, &p) != 0) {
-        fprintf(stderr, "No pude cargar perfil: %s\n", id);
+        fprintf(stderr, _("No pude cargar perfil: %s\n"), id);
         return 1;
     }
     profile_print(&p);
@@ -149,11 +153,11 @@ static int cmd_show(const char *id)
 static int cmd_reset(void)
 {
     if (pipewire_apply_rate_quantum(0, 0) != 0) {
-        fprintf(stderr, "No pude restablecer rate/quantum.\n");
+        fprintf(stderr, _("No pude restablecer rate/quantum.\n"));
         return 1;
     }
     state_save_profile("reference");
-    puts("Rate y quantum vuelven a ser automáticos (perfil reference).");
+    puts(_("Rate y quantum vuelven a ser automáticos (perfil reference)."));
     return 0;
 }
 
@@ -191,7 +195,7 @@ int main(int argc, char **argv)
             json_builder_end_object(b);
             atlas_json_print(b);
         } else {
-            printf("audio-profile %s (datos: %s)\n", ATLAS_VERSION, atlas_data_dir());
+            printf(_("audio-profile %s (datos: %s)\n"), ATLAS_VERSION, atlas_data_dir());
         }
         return 0;
     }
@@ -228,7 +232,7 @@ int main(int argc, char **argv)
     if (!strcmp(cmd, "apply")) {
         int by_auto = argc > 3 && !strcmp(argv[3], "--auto");
         if (argc < 3) {
-            fprintf(stderr, "Falta perfil.\n");
+            fprintf(stderr, _("Falta perfil.\n"));
             return 1;
         }
         return atlas_apply_profile_id(argv[2], by_auto) == 0 ? 0 : 1;
@@ -239,7 +243,7 @@ int main(int argc, char **argv)
         return atlas_cmd_auto(argc - 2, argv + 2);
     if (!strcmp(cmd, "save") || !strcmp(cmd, "load")) {
         if (argc < 3) {
-            fprintf(stderr, "Uso: audio-profile %s <nombre>\n", cmd);
+            fprintf(stderr, _("Uso: audio-profile %s <nombre>\n"), cmd);
             return 1;
         }
         return (!strcmp(cmd, "save") ? ppm_profile_save(argv[2]) : ppm_profile_load(argv[2])) == 0 ? 0 : 1;
@@ -262,6 +266,10 @@ int main(int argc, char **argv)
         return atlas_cmd_ee(argc - 2, argv + 2);
     if (!strcmp(cmd, "duck"))
         return atlas_cmd_duck(argc - 2, argv + 2);
+    if (!strcmp(cmd, "lang"))
+        return atlas_cmd_lang(argc - 2, argv + 2);
+    if (!strcmp(cmd, "smartvol"))
+        return atlas_cmd_smartvol(argc - 2, argv + 2);
     if (!strcmp(cmd, "night"))
         return atlas_cmd_night(argc - 2, argv + 2);
     if (!strcmp(cmd, "tray"))
@@ -280,7 +288,7 @@ int main(int argc, char **argv)
         const char *card = "Creative";
         int force = 0;
         if (argc < 3) {
-            fprintf(stderr, "Uso: audio-profile alsa-save <nombre> [--card ID] [--force]\n");
+            fprintf(stderr, _("Uso: audio-profile alsa-save <nombre> [--card ID] [--force]\n"));
             return 1;
         }
         for (i = 3; i < argc; i++) {
@@ -299,7 +307,7 @@ int main(int argc, char **argv)
         return atlas_cmd_devices();
     if (!strcmp(cmd, "hardware-info")) {
         if (argc < 3) {
-            fprintf(stderr, "Uso: audio-profile hardware-info <id|tarjeta>\n");
+            fprintf(stderr, _("Uso: audio-profile hardware-info <id|tarjeta>\n"));
             return 1;
         }
         return atlas_cmd_hardware_info(argv[2]);
@@ -329,7 +337,7 @@ int main(int argc, char **argv)
         PpmContext ctx;
         int r;
         if (argc < 4) {
-            fprintf(stderr, "Uso: audio-profile %s <objetivo> <valor>\n", cmd);
+            fprintf(stderr, _("Uso: audio-profile %s <objetivo> <valor>\n"), cmd);
             return 1;
         }
         if (open_registry(&ctx) != 0)
@@ -349,7 +357,7 @@ int main(int argc, char **argv)
         PpmContext ctx;
         int r;
         if (argc < 3) {
-            fprintf(stderr, "Uso: audio-profile %s <nombre>\n", cmd);
+            fprintf(stderr, _("Uso: audio-profile %s <nombre>\n"), cmd);
             return 1;
         }
         if (open_registry(&ctx) != 0)
@@ -378,7 +386,7 @@ int main(int argc, char **argv)
     if (!strcmp(cmd, "backup"))
         return backup_create() == 0 ? 0 : 1;
 
-    fprintf(stderr, "Comando desconocido: %s\n\n", cmd);
+    fprintf(stderr, _("Comando desconocido: %s\n\n"), cmd);
     usage();
     return 2;
 }

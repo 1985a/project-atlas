@@ -25,6 +25,8 @@ from . import APP_ID, __version__  # noqa: E402
 
 LOGO_ICON = "org.atlas.AudioControl"   # gui/data/org.atlas.AudioControl.svg
 from . import backend as be  # noqa: E402
+from . import i18n  # noqa: E402
+from .i18n import tr  # noqa: E402
 from .widgets import EqCurve, Meter, SpeakerMap  # noqa: E402
 
 REFRESH_MS = 4000
@@ -161,11 +163,18 @@ CSS_ACCENT_VARS = ":root { --accent-bg-color: #ff4d6d; --accent-color: #ff8fa3; 
 LEVEL_ICON = {"ok": "atlas-ok-symbolic", "warn": "atlas-warn-symbolic",
               "fail": "atlas-fail-symbolic", "unknown": "atlas-unknown-symbolic"}
 LEVELS = ("ok", "warn", "fail", "unknown")
-CATEGORIES = [("juegos", "Juegos"), ("multimedia", "Vídeo y navegación"), ("musica", "Música"),
-              ("comunicacion", "Comunicación"), ("sistema", "Sistema")]
+CATEGORIES = [("juegos", tr("Juegos")), ("multimedia", tr("Vídeo y navegación")), ("musica", tr("Música")),
+              ("comunicacion", tr("Comunicación")), ("sistema", tr("Sistema"))]
 
 
 # --- utilidades ---------------------------------------------------------------
+LANG_NAMES = {"es": "Español", "en": "English", "auto": tr("Automático (el del sistema)")}
+
+
+def reopen(page: str = "home"):
+    """Vuelve a abrir la ventana (p. ej. tras cambiar el idioma) en la misma página."""
+    os.execv(sys.executable, [sys.executable, sys.argv[0], "--page", page])
+
 
 def lbl(text="", css=(), xalign=0.0, **kw) -> Gtk.Label:
     return Gtk.Label(label=text, xalign=xalign, css_classes=list(css), **kw)
@@ -423,17 +432,17 @@ class DeviceCard(Gtk.Box):
         self._lead_for = None
         head.append(self.lead)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-        col.append(lbl("Salida" if kind == "sink" else "Entrada", ["tile-title"]))
+        col.append(lbl(tr("Salida") if kind == "sink" else tr("Entrada"), ["tile-title"]))
         self.dev = lbl("—", ["section-title"], ellipsize=Pango.EllipsizeMode.END)
         col.append(self.dev)
         head.append(col)
         self.mute = Gtk.ToggleButton(icon_name="audio-volume-muted-symbolic", valign=Gtk.Align.CENTER,
-                                     tooltip_text="Silenciar")
+                                     tooltip_text=tr("Silenciar"))
         self.mute.connect("toggled", self._muted)
         head.append(self.mute)
         if kind == "sink":
             tone = Gtk.Button(icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER,
-                              tooltip_text="Tono de prueba")
+                              tooltip_text=tr("Tono de prueba"))
             tone.connect("clicked", lambda *_: win.test_tone())
             head.append(tone)
         self.append(head)
@@ -466,7 +475,7 @@ class DeviceCard(Gtk.Box):
             self.val.set_label(f"{v:.0f}%")
             self.mute.set_active(bool(node.get("mute")))
         else:
-            self.dev.set_label("sin dispositivo")
+            self.dev.set_label(tr("sin dispositivo"))
         self._upd = False
 
     def _vol(self, s):
@@ -490,7 +499,7 @@ class HomePage(Gtk.Box):
         self.hero_badge = badge("atlas-acoustic-symbolic", "unknown", 34, ["big"])
         hero.append(self.hero_badge)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
-        self.hero_title = lbl("Comprobando el audio…", ["hero-title"])
+        self.hero_title = lbl(tr("Comprobando el audio…"), ["hero-title"])
         col.append(self.hero_title)
         self.hero_sub = lbl("", ["dim"], wrap=True)
         col.append(self.hero_sub)
@@ -500,11 +509,11 @@ class HomePage(Gtk.Box):
         hero.append(col)
         btns = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER)
         b = Gtk.Button(css_classes=["big-button"])
-        b.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label="Comprobar ahora"))
+        b.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label=tr("Comprobar ahora")))
         b.connect("clicked", lambda *_: win.refresh(probe=True))
         btns.append(b)
         self.fix_btn = Gtk.Button(css_classes=["big-button", "suggested-action"])
-        self.fix_btn.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label="Recuperar audio"))
+        self.fix_btn.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label=tr("Recuperar audio")))
         self.fix_btn.connect("clicked", lambda *_: win.go("recover", run=True))
         btns.append(self.fix_btn)
         hero.append(btns)
@@ -512,8 +521,8 @@ class HomePage(Gtk.Box):
 
         grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
         self.tiles = [LevelTile(t, f"atlas-{i}-symbolic") for t, i in (
-            ("Servicios", "services"), ("Conexión", "connection"), ("Hardware", "hardware"),
-            ("Acústica", "acoustic"))]
+            (tr("Servicios"), "services"), (tr("Conexión"), "connection"), (tr("Hardware"), "hardware"),
+            (tr("Acústica"), "acoustic"))]
         for i, t in enumerate(self.tiles):
             grid.attach(t, i, 0, 1, 1)
         box.append(grid)
@@ -526,18 +535,18 @@ class HomePage(Gtk.Box):
         box.append(devs)
 
         info = Gtk.Box(spacing=12, homogeneous=True)
-        self.clock, self.clock_v, self.clock_s, _ = info_tile("Reloj de PipeWire", "atlas-latency-symbolic", "cyan")
+        self.clock, self.clock_v, self.clock_s, _ = info_tile(tr("Reloj de PipeWire"), "atlas-latency-symbolic", "cyan")
         info.append(self.clock)
-        self.prof, self.prof_v, self.prof_s, self.prof_badge = info_tile("Perfil", "atlas-profiles-symbolic", "ok")
+        self.prof, self.prof_v, self.prof_s, self.prof_badge = info_tile(tr("Perfil"), "atlas-profiles-symbolic", "ok")
         info.append(self.prof)
-        self.prot, self.prot_v, self.prot_s, self.prot_badge = info_tile("Protección al suspender",
+        self.prot, self.prot_v, self.prot_s, self.prot_badge = info_tile(tr("Protección al suspender"),
                                                                          "atlas-shield-symbolic", "unknown")
         info.append(self.prot)
-        self.eqt, self.eqt_v, self.eqt_s, self.eqt_badge = info_tile("Ecualizador", "atlas-eq-symbolic", "accent")
+        self.eqt, self.eqt_v, self.eqt_s, self.eqt_badge = info_tile(tr("Ecualizador"), "atlas-eq-symbolic", "accent")
         info.append(self.eqt)
         box.append(info)
 
-        quick = panel("Perfiles rápidos", icon_name="atlas-profiles-symbolic")
+        quick = panel(tr("Perfiles rápidos"), icon_name="atlas-profiles-symbolic")
         self.quick = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=7,
                                  column_spacing=8, row_spacing=8, homogeneous=True)
         quick.append(self.quick)
@@ -570,7 +579,7 @@ class HomePage(Gtk.Box):
         h = st.get("health", {})
         lv = h.get("levels", {})
         order = ("services", "connection", "hardware", "acoustic")
-        names = {"ok": "OK", "warn": "Aviso", "fail": "Fallo", "unknown": "Sin verificar"}
+        names = {"ok": "OK", "warn": tr("Aviso"), "fail": tr("Fallo"), "unknown": tr("Sin verificar")}
         for t, k in zip(self.tiles, order, strict=False):
             d = lv.get(k, {})
             level = d.get("level", "unknown")
@@ -586,18 +595,18 @@ class HomePage(Gtk.Box):
         set_badge(self.hero_badge, "atlas-fail-symbolic" if hero_kind == "fail" else "atlas-acoustic-symbolic",
                   hero_kind)
         if overall == "fail":
-            self.hero_title.set_label("El audio no está llegando a los altavoces")
+            self.hero_title.set_label(tr("El audio no está llegando a los altavoces"))
             self.hero_sub.set_label(with_card_names(lv.get("hardware", {}).get("detail") or
                                                     lv.get("connection", {}).get("detail", "")))
             self.fix_btn.set_visible(True)
         elif hw == "ok":
-            self.hero_title.set_label("Todo suena bien")
-            self.hero_sub.set_label("La tarjeta está consumiendo audio de verdad (verificado en hardware).")
+            self.hero_title.set_label(tr("Todo suena bien"))
+            self.hero_sub.set_label(tr("La tarjeta está consumiendo audio de verdad (verificado en hardware)."))
             self.fix_btn.set_visible(False)
         else:
-            self.hero_title.set_label("Servicios y conexión correctos")
-            self.hero_sub.set_label("No hay reproducción que medir ahora. «Comprobar ahora» envía un instante de "
-                                    "silencio a la tarjeta para verificarla.")
+            self.hero_title.set_label(tr("Servicios y conexión correctos"))
+            self.hero_sub.set_label(tr("No hay reproducción que medir ahora. «Comprobar ahora» envía un instante de "
+                                    "silencio a la tarjeta para verificarla."))
             self.fix_btn.set_visible(False)
 
         audio = h.get("audio", {})
@@ -611,24 +620,25 @@ class HomePage(Gtk.Box):
             rate = c["force_rate"] or c["rate"]
             q = c["force_quantum"] or c["quantum"]
             self.clock_v.set_label(f"{c.get('latency_ms', 0):.1f} ms")
-            self.clock_s.set_label(f"{rate} Hz · quantum {q}{' (forzado)' if c['force_quantum'] else ''}")
+            forced = tr(" (forzado)") if c['force_quantum'] else ''
+            self.clock_s.set_label(tr("{0} Hz · quantum {1}{2}").format(rate, q, forced))
         self.prof_v.set_label(self.win.profile_name(st.get("profile", "—")))
         self.mark_current(st.get("profile"))
         cur = next((p for p in self.win.profiles if p["id"] == st.get("profile")), None)
         set_badge(self.prof_badge, (cur or {}).get("icon") or "atlas-profiles-symbolic")
         a = self.win.auto or {}
         if a.get("manual_lock"):
-            self.prof_s.set_label("manual · automático en pausa")
+            self.prof_s.set_label(tr("manual · automático en pausa"))
         elif a.get("enabled"):
-            self.prof_s.set_label("automático · " + (a.get("reason") or "esperando audio"))
+            self.prof_s.set_label(tr("automático · ") + (a.get("reason") or tr("esperando audio")))
         else:
-            self.prof_s.set_label("automático desactivado")
+            self.prof_s.set_label(tr("automático desactivado"))
         be.run_async(be.eq_status, self._eq_done)
         w = self.win.watch or {}
-        self.prot_v.set_label("Activa" if w.get("active") else "Inactiva")
+        self.prot_v.set_label(tr("Activa") if w.get("active") else tr("Inactiva"))
         set_badge(self.prot_badge, kind="ok" if w.get("active") else "warn")
-        self.prot_s.set_label("cierra la tarjeta antes de dormir y verifica al volver" if w.get("active")
-                              else "actívala en Recuperación")
+        self.prot_s.set_label(tr("cierra la tarjeta antes de dormir y verifica al volver") if w.get("active")
+                              else tr("actívala en Recuperación"))
 
 
     def _eq_done(self, eq, err):
@@ -636,8 +646,8 @@ class HomePage(Gtk.Box):
         if err or not eq:
             return
         if not eq.get("enabled"):
-            self.eqt_v.set_label("Apagado")
-            self.eqt_s.set_label("el ecualizador según lo que suena está desactivado")
+            self.eqt_v.set_label(tr("Apagado"))
+            self.eqt_s.set_label(tr("el ecualizador según lo que suena está desactivado"))
             set_badge(self.eqt_badge, kind="unknown")
             return
         fam, preset = eq.get("family") or "", eq.get("preset") or eq.get("effective_base") or "—"
@@ -645,10 +655,10 @@ class HomePage(Gtk.Box):
         why = eq.get("why") or ""
         state = eq.get("easyeffects")
         if state == "stuck":
-            why = "EasyEffects no responde: Opciones → Reiniciar ahora"
+            why = tr("EasyEffects no responde: Opciones → Reiniciar ahora")
         elif state in ("closed", "missing"):
-            why = "EasyEffects " + ("cerrado" if state == "closed" else "no instalado")
-        self.eqt_s.set_label(why or "tu preset base")
+            why = "EasyEffects " + (tr("cerrado") if state == "closed" else tr("no instalado"))
+        self.eqt_s.set_label(why or tr("tu preset base"))
         set_badge(self.eqt_badge, kind="warn" if state in ("stuck", "closed", "missing") else "accent")
 
 
@@ -661,12 +671,12 @@ class ModeSwitch(Gtk.Box):
         super().__init__(css_classes=["linked", "mode-switch"], valign=Gtk.Align.CENTER)
         self._upd = False
         self._cb = on_change
-        self.auto_content = Adw.ButtonContent(icon_name="atlas-effects-symbolic", label="Automático")
+        self.auto_content = Adw.ButtonContent(icon_name="atlas-effects-symbolic", label=tr("Automático"))
         self.auto_btn = Gtk.ToggleButton(child=self.auto_content)
-        self.man_btn = Gtk.ToggleButton(child=Adw.ButtonContent(icon_name="atlas-mixer-symbolic", label="Manual"),
+        self.man_btn = Gtk.ToggleButton(child=Adw.ButtonContent(icon_name="atlas-mixer-symbolic", label=tr("Manual")),
                                         group=self.auto_btn)
-        self.auto_btn.set_tooltip_text("Atlas elige el perfil según la aplicación o el juego que suena")
-        self.man_btn.set_tooltip_text("Los perfiles solo cambian cuando los eliges tú")
+        self.auto_btn.set_tooltip_text(tr("Atlas elige el perfil según la aplicación o el juego que suena"))
+        self.man_btn.set_tooltip_text(tr("Los perfiles solo cambian cuando los eliges tú"))
         for b, m in ((self.auto_btn, "auto"), (self.man_btn, "manual")):
             b.connect("toggled", lambda btn, m=m: None if self._upd or not btn.get_active() else self._cb(m))
             self.append(b)
@@ -677,12 +687,12 @@ class ModeSwitch(Gtk.Box):
         self.man_btn.set_active(mode == "manual")
         self._upd = False
         if mode == "auto-paused":
-            self.auto_content.set_label("Automático · en pausa")
-            self.auto_btn.set_tooltip_text(f"Elegiste «{current_name}» a mano: Atlas vuelve a elegir solo "
-                                           "cuando cambie lo que suena. Pulsa para volver ya.")
+            self.auto_content.set_label(tr("Automático · en pausa"))
+            self.auto_btn.set_tooltip_text(tr("Elegiste «{0}» a mano: Atlas vuelve a elegir solo cuando cambie lo "
+                                              "que suena. Pulsa para volver ya.").format(current_name))
         else:
-            self.auto_content.set_label("Automático")
-            self.auto_btn.set_tooltip_text("Atlas elige el perfil según la aplicación o el juego que suena")
+            self.auto_content.set_label(tr("Automático"))
+            self.auto_btn.set_tooltip_text(tr("Atlas elige el perfil según la aplicación o el juego que suena"))
 
 
 class OutputSwitch(Gtk.Box):
@@ -694,8 +704,8 @@ class OutputSwitch(Gtk.Box):
         self._cb = on_change
         self.btns = {}
         for mode, text, ic, tip in (
-                ("speakers", "Altavoces", "audio-speakers-symbolic", "Escuchar por los altavoces"),
-                ("headphones", "Auriculares", "audio-headphones-symbolic", "Escuchar por los auriculares")):
+                ("speakers", tr("Altavoces"), "audio-speakers-symbolic", tr("Escuchar por los altavoces")),
+                ("headphones", tr("Auriculares"), "audio-headphones-symbolic", tr("Escuchar por los auriculares"))):
             b = Gtk.ToggleButton(group=self.btns.get("speakers"), tooltip_text=tip)
             b.update_property([Gtk.AccessibleProperty.LABEL], [text])
             c = Gtk.Box(spacing=6)
@@ -720,11 +730,11 @@ def profile_pills(p) -> Gtk.Box:
     """Latencia, frecuencia y origen de un perfil."""
     pills = Gtk.Box(spacing=6)
     lat = p.get("latency_ms") or 0
-    pills.append(pill(f"{lat:.1f} ms" if lat else "latencia auto"))
+    pills.append(pill(f"{lat:.1f} ms" if lat else tr("latencia auto")))
     pills.append(pill(f"{p['rate'] // 1000 if p['rate'] % 1000 == 0 else p['rate'] / 1000} kHz"
-                      if p.get("rate") else "rate nativo"))
+                      if p.get("rate") else tr("rate nativo")))
     if p.get("source") == "user":
-        pills.append(pill("tuyo", "accent"))
+        pills.append(pill(tr("tuyo"), "accent"))
     return pills
 
 
@@ -734,9 +744,10 @@ class ProfilesPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Perfiles", "Cada perfil ajusta la latencia de PipeWire y los efectos de la tarjeta "
-                                           "para un uso concreto. Tu volumen y Smart Volume se mantienen con todos.",
-                                           "atlas-profiles-symbolic"))
+        box.append(page_header(tr("Perfiles"),
+                               tr("Cada perfil ajusta la latencia de PipeWire y los efectos de la tarjeta para un uso "
+                                  "concreto. Tu volumen y Smart Volume se mantienen con todos."),
+                               "atlas-profiles-symbolic"))
         self.active = Gtk.Box(spacing=16, css_classes=["hero", "ok"], visible=False)
         box.append(self.active)
 
@@ -745,18 +756,18 @@ class ProfilesPage(Gtk.Box):
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
         mrow = Gtk.Box(spacing=8)
         mrow.append(icon("atlas-effects-symbolic", 16, ["section-icon"]))
-        mrow.append(lbl("Modo de perfiles", ["section-title"]))
+        mrow.append(lbl(tr("Modo de perfiles"), ["section-title"]))
         col.append(mrow)
         self.auto_lbl = lbl("", ["dim"], wrap=True)
         col.append(self.auto_lbl)
         top.append(col)
-        self.resume_btn = Gtk.Button(label="Volver a automático ya", valign=Gtk.Align.CENTER)
+        self.resume_btn = Gtk.Button(label=tr("Volver a automático ya"), valign=Gtk.Align.CENTER)
         self.resume_btn.connect("clicked", lambda *_: self.win.set_mode("auto"))
         top.append(self.resume_btn)
         self.mode_sw = ModeSwitch(self.win.set_mode)
         top.append(self.mode_sw)
         auto.append(top)
-        auto.append(lbl("Aplicaciones sonando ahora (asigna un perfil para recordarlo):", ["dim", "small"]))
+        auto.append(lbl(tr("Aplicaciones sonando ahora (asigna un perfil para recordarlo):"), ["dim", "small"]))
         self.streams = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         auto.append(self.streams)
         box.append(auto)
@@ -774,7 +785,7 @@ class ProfilesPage(Gtk.Box):
             return
         self.active.append(badge(p.get("icon") or "audio-x-generic-symbolic", "ok", 22))
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
-        col.append(lbl("PERFIL ACTIVO", ["active-tag"]))
+        col.append(lbl(tr("PERFIL ACTIVO"), ["active-tag"]))
         col.append(lbl(p["name"], ["hero-title"]))
         col.append(lbl(p.get("description", ""), ["dim", "small"], wrap=True))
         self.active.append(col)
@@ -816,8 +827,8 @@ class ProfilesPage(Gtk.Box):
                      ellipsize=Pango.EllipsizeMode.END, vexpand=True, yalign=0))
         c.append(profile_pills(p))
         b = Gtk.Button(css_classes=["applied"] if current else ["suggested-action"], sensitive=not current)
-        b.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label="Aplicado") if current else
-                    Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Aplicar"))
+        b.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label=tr("Aplicado")) if current else
+                    Adw.ButtonContent(icon_name="media-playback-start-symbolic", label=tr("Aplicar")))
         b.connect("clicked", lambda *_: self.win.apply_profile(p["id"]))
         c.append(b)
         return c
@@ -829,16 +840,16 @@ class ProfilesPage(Gtk.Box):
         self.mode_sw.set_mode(mode, cur)
         self.resume_btn.set_visible(mode == "auto-paused")
         if mode == "manual":
-            self.auto_lbl.set_label("Modo manual: los perfiles solo cambian cuando los aplicas tú.")
+            self.auto_lbl.set_label(tr("Modo manual: los perfiles solo cambian cuando los aplicas tú."))
         elif mode == "auto-paused":
-            self.auto_lbl.set_label(f"Automático en pausa: elegiste «{cur}» a mano. Atlas vuelve a elegir "
-                                    "solo cuando cambie lo que suena (otra aplicación o un juego).")
+            self.auto_lbl.set_label(tr("Automático en pausa: elegiste «{0}» a mano. Atlas vuelve a elegir solo "
+                                       "cuando cambie lo que suena (otra aplicación o un juego).").format(cur))
         else:
-            self.auto_lbl.set_label("Atlas elige el perfil según la aplicación o el juego que suena. "
-                                    + (f"Ahora: {a['reason']}." if a.get("reason") else ""))
+            self.auto_lbl.set_label(tr("Atlas elige el perfil según la aplicación o el juego que suena. ")
+                                    + (tr("Ahora: {0}.").format(a['reason']) if a.get("reason") else ""))
         clear(self.streams)
         ids = [p["id"] for p in self.profiles]
-        names = ["(sin regla)"] + [p["name"] for p in self.profiles]
+        names = [tr("(sin regla)")] + [p["name"] for p in self.profiles]
         shown = 0
         for s in a.get("streams", []):
             if not (s.get("binary") or s.get("steam_appid")):
@@ -850,7 +861,7 @@ class ProfilesPage(Gtk.Box):
             row.append(app_icon_widget(gicon, "atlas-dev-app"))
             who = s.get("binary") or s.get("app")
             if s.get("steam_appid"):
-                who += f"  · Steam {s['steam_appid']}"
+                who += tr("  · Steam {0}").format(s['steam_appid'])
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
             col.append(lbl(who, ["mono"]))
             if s.get("mpris"):
@@ -859,10 +870,10 @@ class ProfilesPage(Gtk.Box):
                 col.append(lbl(s["title"], ["dim", "small"], ellipsize=Pango.EllipsizeMode.END))
             row.append(col)
             if s.get("genre"):
-                row.append(pill({"racing": "carreras", "fps": "shooter", "adventure": "aventura",
-                                 "gaming": "juego"}.get(s["genre"], s["genre"]), "accent"))
+                row.append(pill({"racing": tr("carreras"), "fps": tr("shooter"), "adventure": tr("aventura"),
+                                 "gaming": tr("juego")}.get(s["genre"], s["genre"]), "accent"))
             if s.get("corked"):
-                row.append(pill("en pausa"))
+                row.append(pill(tr("en pausa")))
             dd = Gtk.DropDown.new_from_strings(names)
             cur = s.get("profile")
             dd.set_selected(ids.index(cur) + 1 if cur in ids else 0)
@@ -870,26 +881,26 @@ class ProfilesPage(Gtk.Box):
             row.append(dd)
             self.streams.append(row)
         if not shown:
-            self.streams.append(lbl("Nada sonando ahora mismo.", ["dim", "small"]))
+            self.streams.append(lbl(tr("Nada sonando ahora mismo."), ["dim", "small"]))
 
     def _assign(self, s, idx):
         if idx == 0:
             return
         pid = self.profiles[idx - 1]["id"]
         cond = f"steam={s['steam_appid']}" if s.get("steam_appid") else f"binary={s['binary']}"
-        be.run_async(be.auto_assign, lambda r, e: (self.win.toast(f"Regla guardada: {pid} ← {cond}"),
+        be.run_async(be.auto_assign, lambda r, e: (self.win.toast(tr("Regla guardada: {0} ← {1}").format(pid, cond)),
                                                    self.win.refresh_auto()), pid, cond)
 
 
 # --- Efectos (DSP) --------------------------------------------------------------
 
 FX_INFO = {
-    "Surround": ("Surround", "Amplía el estéreo y lo envuelve en los altavoces.", "%"),
-    "Crystalizer": ("Crystalizer", "Devuelve brillo y detalle al audio comprimido.", "%"),
-    "Dialog Plus": ("Dialog Plus", "Separa y refuerza las voces.", "%"),
-    "Smart Volume": ("Smart Volume", "Nivela el volumen entre fuentes y escenas. Va con tu volumen: "
-                     "ningún perfil lo cambia.", "%"),
-    "X-Bass": ("X-Bass", "Recupera graves perdidos con altavoces pequeños.", "%"),
+    "Surround": ("Surround", tr("Amplía el estéreo y lo envuelve en los altavoces."), "%"),
+    "Crystalizer": ("Crystalizer", tr("Devuelve brillo y detalle al audio comprimido."), "%"),
+    "Dialog Plus": ("Dialog Plus", tr("Separa y refuerza las voces."), "%"),
+    "Smart Volume": ("Smart Volume", tr("Nivela el volumen entre fuentes y escenas. Va con tu volumen: "
+                     "ningún perfil lo cambia."), "%"),
+    "X-Bass": ("X-Bass", tr("Recupera graves perdidos con altavoces pequeños."), "%"),
 }
 
 
@@ -963,29 +974,29 @@ class EffectsPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Efectos", "Procesado por hardware en el DSP de la tarjeta: no consume CPU ni "
-                                          "añade latencia.",
+        box.append(page_header(tr("Efectos"), tr("Procesado por hardware en el DSP de la tarjeta: no consume CPU ni "
+                                          "añade latencia."),
                                           "atlas-effects-symbolic"))
         bar = panel()
         row = Gtk.Box(spacing=10)
-        row.append(lbl("Procesado de efectos", ["section-title"], hexpand=True))
+        row.append(lbl(tr("Procesado de efectos"), ["section-title"], hexpand=True))
         self.master = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.master.connect("notify::active", self._master)
         row.append(self.master)
         bar.append(row)
         prow = Gtk.Box(spacing=8)
-        prow.append(lbl("Preset del DSP:", ["dim"]))
+        prow.append(lbl(tr("Preset del DSP:"), ["dim"]))
         self.presets = Gtk.DropDown.new_from_strings(["—"])
         prow.append(self.presets)
-        ap = Gtk.Button(label="Aplicar preset")
+        ap = Gtk.Button(label=tr("Aplicar preset"))
         ap.connect("clicked", self._apply_preset)
         prow.append(ap)
         prow.append(Gtk.Box(hexpand=True))
-        self.save_name = Gtk.Entry(placeholder_text="nombre (p. ej. fps)", width_chars=16)
+        self.save_name = Gtk.Entry(placeholder_text=tr("nombre (p. ej. fps)"), width_chars=16)
         prow.append(self.save_name)
-        sv = Gtk.Button(label="Guardar actuales")
-        sv.set_tooltip_text("Guarda los efectos y el ecualizador actuales como preset tuyo. Si el nombre "
-                            "coincide con un perfil (fps, music…), ese perfil usará tu versión.")
+        sv = Gtk.Button(label=tr("Guardar actuales"))
+        sv.set_tooltip_text(tr("Guarda los efectos y el ecualizador actuales como preset tuyo. Si el nombre "
+                            "coincide con un perfil (fps, music…), ese perfil usará tu versión."))
         sv.connect("clicked", self._save)
         prow.append(sv)
         bar.append(prow)
@@ -993,11 +1004,11 @@ class EffectsPage(Gtk.Box):
         orow = Gtk.Box(spacing=8)
         self.origin = lbl("", ["dim", "small"], hexpand=True, wrap=True)
         orow.append(self.origin)
-        self.reset_btn = Gtk.Button(label="Restablecer ajustes de fábrica")
-        self.reset_btn.set_tooltip_text("Borra los cambios que hiciste sobre el perfil y vuelve a los ajustes "
-                                        "pensados para tu tarjeta y tus altavoces.")
+        self.reset_btn = Gtk.Button(label=tr("Restablecer ajustes de fábrica"))
+        self.reset_btn.set_tooltip_text(tr("Borra los cambios que hiciste sobre el perfil y vuelve a los ajustes "
+                                        "pensados para tu tarjeta y tus altavoces."))
         self.reset_btn.connect("clicked", lambda *_: be.run_async(be.dsp_reset, lambda *_: (
-            self.win.toast("Ajustes de fábrica restaurados"), self.win.load_dsp())))
+            self.win.toast(tr("Ajustes de fábrica restaurados")), self.win.load_dsp())))
         self.reset_btn.set_visible(False)
         orow.append(self.reset_btn)
         bar.append(orow)
@@ -1015,10 +1026,11 @@ class EffectsPage(Gtk.Box):
     def update(self, state, presets):
         m = dsp_map(state)
         if (state or {}).get("effects") == "personal":
-            self.origin.set_label("Efectos: «Mi sonido» (importado de tu asound.state); los perfiles no los cambian.")
+            self.origin.set_label(tr("Efectos: «Mi sonido» (importado de tu asound.state); "
+                                     "los perfiles no los cambian."))
         elif (state or {}).get("hw_id"):
-            self.origin.set_label("Efectos: los de cada perfil, ajustados para tu tarjeta y tus altavoces" +
-                                  (" · con tus cambios encima." if state.get("tweaks") else "."))
+            self.origin.set_label(tr("Efectos: los de cada perfil, ajustados para tu tarjeta y tus altavoces") +
+                                  (tr(" · con tus cambios encima.") if state.get("tweaks") else "."))
         else:
             self.origin.set_label("")
         self.reset_btn.set_visible(bool((state or {}).get("tweaks")))
@@ -1030,8 +1042,8 @@ class EffectsPage(Gtk.Box):
                     continue
                 fx[key] = {"switch": m[name], "volume": m.get(f"FX: {key} Playback Volume")}
         if not fx:
-            self.missing.set_label("Esta tarjeta no expone efectos por hardware. Los perfiles siguen ajustando "
-                                   "la latencia de PipeWire.")
+            self.missing.set_label(tr("Esta tarjeta no expone efectos por hardware. Los perfiles siguen ajustando "
+                                   "la latencia de PipeWire."))
             self.missing.set_visible(True)
         order = ["Surround", "Crystalizer", "Dialog Plus", "Smart Volume", "X-Bass"]
         keys = [k for k in order if k in fx] + [k for k in fx if k not in order]
@@ -1047,7 +1059,7 @@ class EffectsPage(Gtk.Box):
                     dd.connect("notify::selected", lambda d, _p, items=c["items"]: be.run_async(
                         be.dsp_set, lambda *_: None, "FX: Smart Volume Setting", items[d.get_selected()]))
                     r = Gtk.Box(spacing=8)
-                    r.append(lbl("Modo", ["dim"], hexpand=True))
+                    r.append(lbl(tr("Modo"), ["dim"], hexpand=True))
                     r.append(dd)
                     card.extra.append(r)
                     card.smart_dd = dd
@@ -1059,9 +1071,9 @@ class EffectsPage(Gtk.Box):
                     spk51 = (out and out["items"] and out["items"][ctl_enum(out)] == "Speakers" and cfg and
                              cfg["items"] and cfg["items"][ctl_enum(cfg)] not in ("2.0", "4.0"))
                     card.extra.append(lbl(
-                        f"Crossover {hz} Hz (el de Altavoces). " +
-                        ("Con altavoces 5.1 el driver no aplica X-Bass: los graves van al subwoofer por "
-                         "la redirección. Sí actúa con auriculares." if spk51 else ""),
+                        tr("Crossover {0} Hz (el de Altavoces). ").format(hz) +
+                        (tr("Con altavoces 5.1 el driver no aplica X-Bass: los graves van al subwoofer por "
+                         "la redirección. Sí actúa con auriculares.") if spk51 else ""),
                         ["dim", "small"], wrap=True))
                 self.cards[k] = card
                 self.grid.append(card)
@@ -1086,13 +1098,13 @@ class EffectsPage(Gtk.Box):
         if not self.preset_names:
             return
         name = self.preset_names[self.presets.get_selected()]
-        be.run_async(be.dsp_apply, lambda r, e: (self.win.toast(f"Preset DSP «{name}» aplicado"),
+        be.run_async(be.dsp_apply, lambda r, e: (self.win.toast(tr("Preset DSP «{0}» aplicado").format(name)),
                                                  self.win.load_dsp()), name)
 
     def _save(self, *_):
         name = self.save_name.get_text().strip()
         if not name:
-            self.win.toast("Escribe un nombre para el preset")
+            self.win.toast(tr("Escribe un nombre para el preset"))
             return
         be.run_async(be.dsp_save, lambda r, e: (self.win.toast(r[1] if r else str(e)), self.win.load_dsp()), name)
 
@@ -1107,16 +1119,16 @@ class EqPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Ecualizador", "10 bandas en el DSP de la tarjeta (±12 dB), y el de EasyEffects: "
-                                              "comparación y corrección de auriculares.", "atlas-eq-symbolic"))
+        box.append(page_header(tr("Ecualizador"), tr("10 bandas en el DSP de la tarjeta (±12 dB), y el de EasyEffects: "
+                                              "comparación y corrección de auriculares."), "atlas-eq-symbolic"))
         top = panel()
         row = Gtk.Box(spacing=10)
-        row.append(lbl("Ecualizador", ["section-title"], hexpand=True))
-        row.append(lbl("Preset de fábrica", ["dim"]))
+        row.append(lbl(tr("Ecualizador"), ["section-title"], hexpand=True))
+        row.append(lbl(tr("Preset de fábrica"), ["dim"]))
         self.preset = Gtk.DropDown.new_from_strings(["Flat"])
         self.preset.connect("notify::selected", self._preset)
         row.append(self.preset)
-        flat = Gtk.Button(label="Plano")
+        flat = Gtk.Button(label=tr("Plano"))
         flat.connect("clicked", self._flat)
         row.append(flat)
         self.sw = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -1146,9 +1158,9 @@ class EqPage(Gtk.Box):
             self.dbs.append(db)
         top.append(sliders)
         box.append(top)
-        box.append(lbl("Los cambios se aplican al instante y se guardan (también tras reiniciar). Van encima "
+        box.append(lbl(tr("Los cambios se aplican al instante y se guardan (también tras reiniciar). Van encima "
                        "del perfil: «Restablecer ajustes de fábrica» (Efectos) los quita. Con «Mi sonido» se "
-                       "mantienen con todos los perfiles.", ["dim", "small"], wrap=True))
+                       "mantienen con todos los perfiles."), ["dim", "small"], wrap=True))
         box.append(self._ee_panel())
         box.append(self._hp_panel())
         self.append(scrolled(box))
@@ -1157,14 +1169,15 @@ class EqPage(Gtk.Box):
 
     # --- EasyEffects: lo que suena y comparar ---------------------------------
     def _ee_panel(self):
-        p = panel("Según lo que suena (EasyEffects)", icon_name="atlas-effects-symbolic",
-                  subtitle="Atlas elige un preset por género y lo deja al mismo volumen que tu base. Mantén pulsado "
-                           "el botón para oír tu base y comparar de forma justa; al soltar vuelve el preset.")
+        p = panel(tr("Según lo que suena (EasyEffects)"), icon_name="atlas-effects-symbolic",
+                  subtitle=tr("Atlas elige un preset por género y lo deja al mismo volumen que tu base. Mantén pulsado "
+                           "el botón para oír tu base y comparar de forma justa; al soltar vuelve el preset."))
         row = Gtk.Box(spacing=12)
         self.ee_now = lbl("—", hexpand=True, wrap=True)
         row.append(self.ee_now)
         self.cmp_btn = Gtk.Button(css_classes=["suggested-action"])
-        self.cmp_btn.set_child(Adw.ButtonContent(icon_name="atlas-effects-symbolic", label="Mantén para oír tu base"))
+        self.cmp_btn.set_child(Adw.ButtonContent(icon_name="atlas-effects-symbolic",
+                                                 label=tr("Mantén para oír tu base")))
         press = Gtk.GestureClick()
         press.connect("pressed", lambda *_: self._compare(True))
         press.connect("released", lambda *_: self._compare(False))
@@ -1181,7 +1194,7 @@ class EqPage(Gtk.Box):
         if on == self._comparing or (on and not self.cmp_btn.get_sensitive()):
             return
         self._comparing = on
-        self.ee_now.set_label("Oyendo tu base…" if on else self._now_text())
+        self.ee_now.set_label(tr("Oyendo tu base…") if on else self._now_text())
         be.run_async(be.eq_compare, lambda r, e: None, on)
 
     def _now_text(self):
@@ -1189,19 +1202,19 @@ class EqPage(Gtk.Box):
         if not t:
             return "—"
         fam = t.get("family") or ""
-        return f"Ahora: {fam.capitalize() if fam else 'tu base'} · {t.get('preset') or '—'}"
+        return tr("Ahora: {0} · {1}").format(fam.capitalize() if fam else tr('tu base'), t.get('preset') or '—')
 
     # --- auriculares (AutoEq) -------------------------------------------------
     def _hp_panel(self):
-        p = panel("Corrección de auriculares", icon_name="audio-headphones-symbolic",
-                  subtitle="Mediciones de laboratorio publicadas (AutoEq: oratory1990, crinacle, Rtings…), hacia la "
+        p = panel(tr("Corrección de auriculares"), icon_name="audio-headphones-symbolic",
+                  subtitle=tr("Mediciones de laboratorio publicadas (AutoEq: oratory1990, crinacle, Rtings…), hacia la "
                            "curva Harman. Si hay varias del mismo modelo se promedian. Solo se aplica con la salida "
-                           "en auriculares. ¿No encuentras el tuyo? Usa uno de los genéricos.")
+                           "en auriculares. ¿No encuentras el tuyo? Usa uno de los genéricos."))
         cur = Gtk.Box(spacing=8)
-        self.hp_cur = lbl("Sin corrección", hexpand=True)
+        self.hp_cur = lbl(tr("Sin corrección"), hexpand=True)
         cur.append(self.hp_cur)
-        self.hp_off = Gtk.Button(label="Quitar", sensitive=False)
-        self.hp_off.connect("clicked", lambda *_: self._hp_run(be.hp_off, "Corrección de auriculares quitada"))
+        self.hp_off = Gtk.Button(label=tr("Quitar"), sensitive=False)
+        self.hp_off.connect("clicked", lambda *_: self._hp_run(be.hp_off, tr("Corrección de auriculares quitada")))
         cur.append(self.hp_off)
         p.append(cur)
         self.hp_chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6,
@@ -1210,10 +1223,10 @@ class EqPage(Gtk.Box):
         p.append(self.hp_chips)
         be.run_async(be.hp_presets, lambda r, e: self._hp_shipped(r or []))
         srow = Gtk.Box(spacing=8)
-        self.hp_entry = Gtk.SearchEntry(placeholder_text="Marca y modelo, p. ej. Sennheiser HD 600", hexpand=True)
+        self.hp_entry = Gtk.SearchEntry(placeholder_text=tr("Marca y modelo, p. ej. Sennheiser HD 600"), hexpand=True)
         self.hp_entry.connect("activate", self._hp_search)
         srow.append(self.hp_entry)
-        sb = Gtk.Button(label="Buscar")
+        sb = Gtk.Button(label=tr("Buscar"))
         sb.connect("clicked", self._hp_search)
         srow.append(sb)
         p.append(srow)
@@ -1232,7 +1245,7 @@ class EqPage(Gtk.Box):
             c.append(icon("audio-headphones-symbolic", 16))
             c.append(lbl(name))
             b.set_child(c)
-            b.connect("clicked", lambda _b, n=name: self._hp_run(be.hp_set, f"Corrección para {n}", n))
+            b.connect("clicked", lambda _b, n=name: self._hp_run(be.hp_set, tr("Corrección para {0}").format(n), n))
             self.hp_btns[name] = b
             self.hp_chips.append(b)
         self._hp_mark((self._tune or {}).get("tune", {}).get("headphones"))
@@ -1245,7 +1258,7 @@ class EqPage(Gtk.Box):
         q = self.hp_entry.get_text().strip()
         if not q:
             return
-        self.hp_msg.set_label("Buscando… (la primera vez se descarga el índice de AutoEq)")
+        self.hp_msg.set_label(tr("Buscando… (la primera vez se descarga el índice de AutoEq)"))
         self.hp_msg.set_visible(True)
         be.run_async(be.hp_search, self._hp_results, q)
 
@@ -1258,25 +1271,26 @@ class EqPage(Gtk.Box):
             col.append(lbl(item["name"]))
             col.append(lbl(item.get("sources", ""), ["dim", "small"], wrap=True))
             row.append(col)
-            use = Gtk.Button(label="Usar", valign=Gtk.Align.CENTER)
-            use.connect("clicked", lambda _b, n=item["name"]: self._hp_run(be.hp_set, f"Corrección para {n}", n))
+            use = Gtk.Button(label=tr("Usar"), valign=Gtk.Align.CENTER)
+            use.connect("clicked", lambda _b, n=item["name"]: self._hp_run(
+                be.hp_set, tr("Corrección para {0}").format(n), n))
             row.append(use)
             self.hp_list.append(row)
         self.hp_list.set_visible(bool(results))
         if e is not None:
-            self.hp_msg.set_label(f"No pude buscar: {e}")
+            self.hp_msg.set_label(tr("No pude buscar: {0}").format(e))
         elif not results:
-            self.hp_msg.set_label("No encuentro ese modelo en AutoEq. Prueba con menos palabras (p. ej. «hd600»).")
+            self.hp_msg.set_label(tr("No encuentro ese modelo en AutoEq. Prueba con menos palabras (p. ej. «hd600»)."))
         self.hp_msg.set_visible(e is not None or not results)
 
     def _hp_run(self, fn, ok_text, *args):
-        self.hp_msg.set_label("Preparando la corrección y generando los presets…" if args else "Quitando…")
+        self.hp_msg.set_label(tr("Preparando la corrección y generando los presets…") if args else tr("Quitando…"))
         self.hp_msg.set_visible(True)
 
         def done(r, e):
             ok = r is not None and r[0] == 0
             self.hp_msg.set_label(r[1] if r and r[1] else str(e))
-            self.win.toast(ok_text if ok else "No se pudo aplicar la corrección")
+            self.win.toast(ok_text if ok else tr("No se pudo aplicar la corrección"))
             if ok:
                 clear(self.hp_list)
                 self.hp_list.set_visible(False)
@@ -1291,8 +1305,8 @@ class EqPage(Gtk.Box):
         t = st.get("tune", {})
         model = t.get("headphones") or ""
         hp_mode = t.get("mode") == "headphones"
-        self.hp_cur.set_label(f"{model} · {'aplicada' if hp_mode else 'se aplica al pasar a auriculares'}"
-                              if model else "Sin corrección")
+        state = tr("aplicada") if hp_mode else tr("se aplica al pasar a auriculares")
+        self.hp_cur.set_label(f"{model} · {state}" if model else tr("Sin corrección"))
         self.hp_off.set_sensitive(bool(model))
         self._hp_mark(model)
         if not self._comparing:
@@ -1301,11 +1315,11 @@ class EqPage(Gtk.Box):
         running = st.get("easyeffects") == "running"
         self.cmp_btn.set_sensitive(running and not same)
         self.cmp_btn.set_tooltip_text(None if running and not same else
-                                      "Ya suena tu base" if running else "EasyEffects no está disponible")
-        warn = {"stuck": "EasyEffects está abierto pero no responde: el audio pasa, pero no cambia de preset. "
-                         "Ciérralo y ábrelo (Diagnóstico tiene el comando).",
-                "closed": "EasyEffects está cerrado: ábrelo para que Atlas pueda cambiar de preset.",
-                "missing": "EasyEffects no está instalado: es necesario para esta parte."}.get(st.get("easyeffects"))
+                                      tr("Ya suena tu base") if running else tr("EasyEffects no está disponible"))
+        warn = {"stuck": tr("EasyEffects está abierto pero no responde: el audio pasa, pero no cambia de preset. "
+                            "Ciérralo y ábrelo (Diagnóstico tiene el comando)."),
+                "closed": tr("EasyEffects está cerrado: ábrelo para que Atlas pueda cambiar de preset."),
+                "missing": tr("EasyEffects no está instalado: es necesario para esta parte.")}.get(st.get("easyeffects"))
         self.ee_warn.set_label(warn or "")
         self.ee_warn.set_visible(bool(warn))
 
@@ -1365,20 +1379,20 @@ class SpeakersPage(Gtk.Box):
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header("Altavoces", "Configuración 5.1, gestión de graves y prueba de cada altavoz.",
+        box.append(page_header(tr("Altavoces"), tr("Configuración 5.1, gestión de graves y prueba de cada altavoz."),
                                "audio-speakers-symbolic"))
 
         outp = panel()
         orow = Gtk.Box(spacing=12)
         ocol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        ocol.append(lbl("Salida", ["section-title"]))
+        ocol.append(lbl(tr("Salida"), ["section-title"]))
         self.out_lbl = lbl("", ["dim", "small"], wrap=True)
         ocol.append(self.out_lbl)
         orow.append(ocol)
         self.out_sw = OutputSwitch(win.set_output)
         orow.append(self.out_sw)
         jcol = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-        jcol.append(lbl("Cambiar al enchufar", ["dim", "small"]))
+        jcol.append(lbl(tr("Cambiar al enchufar"), ["dim", "small"]))
         self.sw_jack = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.sw_jack.connect("notify::active", lambda s, _p: None if self._upd else
                              be.conf_set("output.follow_jack", "yes" if s.get_active() else "no"))
@@ -1388,26 +1402,26 @@ class SpeakersPage(Gtk.Box):
         box.append(outp)
 
         row = Gtk.Box(spacing=12, homogeneous=True)
-        left = panel("Prueba de altavoces", icon_name="audio-speakers-symbolic",
-                     subtitle="Haz clic en un altavoz para enviarle un tono suave.")
+        left = panel(tr("Prueba de altavoces"), icon_name="audio-speakers-symbolic",
+                     subtitle=tr("Haz clic en un altavoz para enviarle un tono suave."))
         self.map = SpeakerMap(self._test)
         left.append(self.map)
-        allb = Gtk.Button(label="Probar todos en secuencia")
+        allb = Gtk.Button(label=tr("Probar todos en secuencia"))
         allb.connect("clicked", self._test_all)
         left.append(allb)
         row.append(left)
 
-        right = panel("Configuración", icon_name="emblem-system-symbolic")
-        self.out = self._enum_row(right, "Salida", "Output Select")
-        self.cfg = self._enum_row(right, "Canales", "Surround Channel Config")
-        self.frf = self._switch_row(right, "Frontales full-range", "Full-Range Front Speakers",
-                                    "Desactívalo si los satélites no reproducen graves (X-530).")
-        self.frr = self._switch_row(right, "Traseros full-range", "Full-Range Rear Speakers", "")
-        self.br = self._switch_row(right, "Redirección de graves al subwoofer", "Bass Redirection",
-                                   "Envía al subwoofer los graves de los canales no full-range.")
+        right = panel(tr("Configuración"), icon_name="emblem-system-symbolic")
+        self.out = self._enum_row(right, tr("Salida"), "Output Select")
+        self.cfg = self._enum_row(right, tr("Canales"), "Surround Channel Config")
+        self.frf = self._switch_row(right, tr("Frontales full-range"), "Full-Range Front Speakers",
+                                    tr("Desactívalo si los satélites no reproducen graves (X-530)."))
+        self.frr = self._switch_row(right, tr("Traseros full-range"), "Full-Range Rear Speakers", "")
+        self.br = self._switch_row(right, tr("Redirección de graves al subwoofer"), "Bass Redirection",
+                                   tr("Envía al subwoofer los graves de los canales no full-range."))
         xr = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         h = Gtk.Box(spacing=8)
-        h.append(lbl("Crossover", hexpand=True))
+        h.append(lbl(tr("Crossover"), hexpand=True))
         self.xo_lbl = lbl("—", ["fx-value"])
         h.append(self.xo_lbl)
         xr.append(h)
@@ -1419,15 +1433,15 @@ class SpeakersPage(Gtk.Box):
         self._xdeb = Debounce(150, self._set_xover)
         self.xo.connect("value-changed", self._xo)
         xr.append(self.xo)
-        xr.append(lbl("Solo actúa en los altavoces que no son full-range. Para satélites de X-530 se "
-                      "recomienda 120 Hz.", ["dim", "small"], wrap=True))
+        xr.append(lbl(tr("Solo actúa en los altavoces que no son full-range. Para satélites de X-530 se "
+                      "recomienda 120 Hz."), ["dim", "small"], wrap=True))
         right.append(xr)
         brow = Gtk.Box(spacing=8, homogeneous=True)
-        x530 = Gtk.Button(label="Recomendado X-530 (120 Hz)")
-        x530.set_tooltip_text("Satélites como no full-range y redirección a 120 Hz (lo de fábrica). Si usas "
-                              "tu propia base: «Guardar como base» lo deja fijo, «Volver a mi base» lo deshace.")
+        x530 = Gtk.Button(label=tr("Recomendado X-530 (120 Hz)"))
+        x530.set_tooltip_text(tr("Satélites como no full-range y redirección a 120 Hz (lo de fábrica). Si usas "
+                              "tu propia base: «Guardar como base» lo deja fijo, «Volver a mi base» lo deshace."))
         x530.connect("clicked", lambda *_: be.run_async(be.dsp_apply, lambda *_: (
-            self.win.toast("Prueba de graves aplicada (no es permanente)"), self.win.load_dsp()),
+            self.win.toast(tr("Prueba de graves aplicada (no es permanente)")), self.win.load_dsp()),
             "x530-graves-al-sub"))
         brow.append(x530)
         right.append(brow)
@@ -1437,30 +1451,31 @@ class SpeakersPage(Gtk.Box):
         box.append(self._room_panel())
 
         # --- base de volumen ---------------------------------------------------
-        vb = panel("Volumen base por altavoz", icon_name="atlas-mixer-symbolic",
-                   subtitle="Tu referencia estable (importada de ~/.config/asound.state). Se aplica con todos "
-                            "los perfiles y Atlas la restaura sola si algo la cambia.")
+        vb = panel(tr("Volumen base por altavoz"), icon_name="atlas-mixer-symbolic",
+                   subtitle=tr("Tu referencia estable (importada de ~/.config/asound.state). Se aplica con todos "
+                            "los perfiles y Atlas la restaura sola si algo la cambia."))
         grid = Gtk.Grid(column_spacing=14, row_spacing=8)
         self.vol = {}
-        vb.append(lbl("Incluye el Master de la tarjeta. Tus teclas de volumen siguen funcionando: con la "
-                      "protección activada mueven el volumen de PipeWire, no el de la tarjeta.",
+        vb.append(lbl(tr("Incluye el Master de la tarjeta. Tus teclas de volumen siguen funcionando: con la "
+                      "protección activada mueven el volumen de PipeWire, no el de la tarjeta."),
                       ["dim", "small"], wrap=True))
         lk = Gtk.Box(spacing=8, css_classes=["check-row"])
         lkc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-        lkc.append(lbl("Proteger la base frente a PipeWire"))
-        lkc.append(lbl("PipeWire reescribe el mezclador de hardware al reconstruir la tarjeta (suspensión, "
+        lkc.append(lbl(tr("Proteger la base frente a PipeWire")))
+        lkc.append(lbl(tr("PipeWire reescribe el mezclador de hardware al reconstruir la tarjeta (suspensión, "
                        "recuperación, auriculares). Activado, el volumen de las apps es software y tu base no "
-                       "se mueve nunca.", ["dim", "small"], wrap=True))
+                       "se mueve nunca."), ["dim", "small"], wrap=True))
         lk.append(lkc)
         self.sw_lock = Gtk.Switch(valign=Gtk.Align.CENTER, active=be.hwlock_on())
         self.sw_lock.connect("notify::active", lambda s, _p: be.run_async(
-            be.hwlock_set, lambda r, e: (self.win.toast("Base protegida" if s.get_active() else "Protección quitada"),
+            be.hwlock_set, lambda r, e: (self.win.toast(tr("Base protegida") if s.get_active()
+                                                        else tr("Protección quitada")),
                                          self.win.load_dsp(), self.win.refresh()), s.get_active()))
         lk.append(self.sw_lock)
         vb.append(lk)
-        chans = [("Master", "Master Playback Volume", 1), ("Frontales", "Front Playback Volume", 2),
-                 ("Traseros", "Surround Playback Volume", 2), ("Central", "Center Playback Volume", 1),
-                 ("Subwoofer", "LFE Playback Volume", 1), ("PCM", "PCM Playback Volume", 2)]
+        chans = [("Master", "Master Playback Volume", 1), (tr("Frontales"), "Front Playback Volume", 2),
+                 (tr("Traseros"), "Surround Playback Volume", 2), (tr("Central"), "Center Playback Volume", 1),
+                 (tr("Subwoofer"), "LFE Playback Volume", 1), ("PCM", "PCM Playback Volume", 2)]
         for r, (title, ctl, count) in enumerate(chans):
             grid.attach(lbl(title, width_chars=10), 0, r, 1, 1)
             sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 99, 1)
@@ -1476,20 +1491,20 @@ class SpeakersPage(Gtk.Box):
             self.vol[ctl] = sc
         vb.append(grid)
         vrow = Gtk.Box(spacing=8)
-        sv = Gtk.Button(label="Guardar como base", css_classes=["suggested-action"])
-        sv.set_tooltip_text("Guarda los volúmenes y la configuración de altavoces actuales como tu base")
+        sv = Gtk.Button(label=tr("Guardar como base"), css_classes=["suggested-action"])
+        sv.set_tooltip_text(tr("Guarda los volúmenes y la configuración de altavoces actuales como tu base"))
         sv.connect("clicked", lambda *_: be.run_async(be.base_save, lambda r, e: self.win.toast(
-            "Base guardada: se mantendrá con todos los perfiles" if r and r[0] == 0 else f"Error: {r or e}")))
+            tr("Base guardada: se mantendrá con todos los perfiles") if r and r[0] == 0 else f"Error: {r or e}")))
         vrow.append(sv)
-        rv = Gtk.Button(label="Volver a mi base")
+        rv = Gtk.Button(label=tr("Volver a mi base"))
         rv.connect("clicked", lambda *_: be.run_async(be.base_apply, lambda *_: (
-            self.win.toast("Base de volumen y altavoces restaurada"), self.win.load_dsp())))
+            self.win.toast(tr("Base de volumen y altavoces restaurada")), self.win.load_dsp())))
         vrow.append(rv)
         vrow.append(Gtk.Box(hexpand=True))
-        im = Gtk.Button(label="Importar ~/.config/asound.state")
-        im.set_tooltip_text("Vuelve a leer tu archivo de alsactl y reemplaza la base")
+        im = Gtk.Button(label=tr("Importar ~/.config/asound.state"))
+        im.set_tooltip_text(tr("Vuelve a leer tu archivo de alsactl y reemplaza la base"))
         im.connect("clicked", lambda *_: be.run_async(be.base_import, lambda r, e: (
-            self.win.toast("asound.state importado como base" if r and r[0] == 0 else f"Error: {r or e}"),
+            self.win.toast(tr("asound.state importado como base") if r and r[0] == 0 else f"Error: {r or e}"),
             self.win.load_dsp())))
         vrow.append(im)
         vb.append(vrow)
@@ -1504,10 +1519,10 @@ class SpeakersPage(Gtk.Box):
         self.out_sw.btns["headphones"].set_sensitive(bool(o.get("supported")))
         self.sw_jack.set_active(bool(o.get("follow_jack")))
         self.out_lbl.set_label(
-            ("Auriculares: amplificador frontal, PipeWire en estéreo y surround virtual en los perfiles. "
-             if hp else "Altavoces 5.1 (Logitech X-530). ") +
-            "Tu base de volumen se mantiene en ambos modos. El cambio automático reacciona al "
-            "enchufar o desenchufar.")
+            (tr("Auriculares: amplificador frontal, PipeWire en estéreo y surround virtual en los perfiles. ")
+             if hp else tr("Altavoces 5.1 (Logitech X-530). ")) +
+            tr("Tu base de volumen se mantiene en ambos modos. El cambio automático reacciona al "
+            "enchufar o desenchufar."))
         self._upd = False
 
     def _vol_moved(self, sc):
@@ -1595,21 +1610,21 @@ class SpeakersPage(Gtk.Box):
         be.channel_tone(self.win.default_sink, ch)
 
     # --- prueba de sala ------------------------------------------------------
-    ROOM_DEPTHS = (("Suave (3 dB)", 3.0), ("Medio (5 dB)", 5.0), ("Fuerte (8 dB)", 8.0))
+    ROOM_DEPTHS = ((tr("Suave (3 dB)"), 3.0), (tr("Medio (5 dB)"), 5.0), (tr("Fuerte (8 dB)"), 8.0))
 
     # --- igualar niveles (asistente) ---------------------------------------------
-    LEVEL_GROUPS = (("rear", "Traseros", ("rl", "rr")), ("center", "Central", ("fc",)),
-                    ("lfe", "Subwoofer", ("lfe",)))
+    LEVEL_GROUPS = (("rear", tr("Traseros"), ("rl", "rr")), ("center", tr("Central"), ("fc",)),
+                    ("lfe", tr("Subwoofer"), ("lfe",)))
 
     def _levels_panel(self):
-        p = panel("Igualar niveles", icon_name="atlas-acoustic-symbolic",
-                  subtitle="Desde tu sitio de escucha: pon ruido en los frontales y luego en cada grupo, y mueve "
+        p = panel(tr("Igualar niveles"), icon_name="atlas-acoustic-symbolic",
+                  subtitle=tr("Desde tu sitio de escucha: pon ruido en los frontales y luego en cada grupo, y mueve "
                            "su nivel hasta que suene igual de fuerte. Con un medidor de sonido en el móvil "
-                           "(ponderación C) es más exacto: busca la misma cifra en todos.")
+                           "(ponderación C) es más exacto: busca la misma cifra en todos."))
         tests = Gtk.Box(spacing=6, homogeneous=True)
-        for ch, text in (("fl", "Frontal izq."), ("fr", "Frontal der."), ("fc", "Central"), ("rl", "Trasero izq."),
-                         ("rr", "Trasero der."), ("lfe", "Subwoofer")):
-            b = Gtk.Button(label=text, tooltip_text="Ruido rosa 3 s (el subwoofer, solo graves)")
+        for ch, text in (("fl", tr("Frontal izq.")), ("fr", tr("Frontal der.")), ("fc", tr("Central")),
+                         ("rl", tr("Trasero izq.")), ("rr", tr("Trasero der.")), ("lfe", tr("Subwoofer"))):
+            b = Gtk.Button(label=text, tooltip_text=tr("Ruido rosa 3 s (el subwoofer, solo graves)"))
             b.connect("clicked", lambda _b, c=ch: self._noise(c))
             tests.append(b)
         p.append(tests)
@@ -1621,7 +1636,7 @@ class SpeakersPage(Gtk.Box):
             sc.set_hexpand(True)
             sc.set_draw_value(False)
             sc.add_css_class("accent")
-            sc.add_mark(0, Gtk.PositionType.BOTTOM, "igual que los frontales")
+            sc.add_mark(0, Gtk.PositionType.BOTTOM, tr("igual que los frontales"))
             val = lbl("—", ["mono"], width_chars=8, xalign=1)
             sc.group, sc.val = group, val
             sc.deb = Debounce(500, self._level_set)
@@ -1631,13 +1646,13 @@ class SpeakersPage(Gtk.Box):
             self.lvl[group] = sc
         p.append(grid)
         sw = Gtk.Box(spacing=8)
-        sb = Gtk.Button(label="Barrido de graves")
-        sb.set_tooltip_text("Un tono de 40 a 250 Hz por los frontales: al pasar de 120 Hz (el cruce) no debería "
-                            "hundirse ni dispararse. Si se dispara, baja el subwoofer; si se hunde, súbelo.")
-        sb.connect("clicked", lambda *_: (self.win.toast("Barrido de 40 a 250 Hz (8 s)…"),
+        sb = Gtk.Button(label=tr("Barrido de graves"))
+        sb.set_tooltip_text(tr("Un tono de 40 a 250 Hz por los frontales: al pasar de 120 Hz (el cruce) no debería "
+                            "hundirse ni dispararse. Si se dispara, baja el subwoofer; si se hunde, súbelo."))
+        sb.connect("clicked", lambda *_: (self.win.toast(tr("Barrido de 40 a 250 Hz (8 s)…")),
                                           be.run_async(be.speakers_sweep, lambda r, e: e and self.win.toast(str(e)))))
         sw.append(sb)
-        sw.append(lbl("El nivel se guarda en tu base de volumen y se mantiene con todos los perfiles.",
+        sw.append(lbl(tr("El nivel se guarda en tu base de volumen y se mantiene con todos los perfiles."),
                       ["dim", "small"], wrap=True, hexpand=True))
         p.append(sw)
         return p
@@ -1668,47 +1683,47 @@ class SpeakersPage(Gtk.Box):
         be.run_async(be.speakers_levels, done)
 
     def _room_panel(self):
-        p = panel("Prueba de sala", icon_name="atlas-acoustic-symbolic",
-                  subtitle="Todo de oído, sin micrófono. La corrección se suma a los presets de EasyEffects que "
-                           "genera Atlas y solo vale con la salida en altavoces.")
+        p = panel(tr("Prueba de sala"), icon_name="atlas-acoustic-symbolic",
+                  subtitle=tr("Todo de oído, sin micrófono. La corrección se suma a los presets de EasyEffects que "
+                           "genera Atlas y solo vale con la salida en altavoces."))
         self.room_note = lbl("", ["dim", "small"], wrap=True)
         p.append(self.room_note)
         row = Gtk.Box(spacing=12, homogeneous=True)
 
         # graves que retumban
         bass = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        bass.append(lbl("Graves que retumban", ["heading"]))
-        bass.append(lbl("Pausa la música y toca cada nota al volumen de siempre. Si alguna suena mucho más fuerte "
-                        "o retumba en la habitación, márcala: Atlas le baja el volumen solo a esa nota.",
+        bass.append(lbl(tr("Graves que retumban"), ["heading"]))
+        bass.append(lbl(tr("Pausa la música y toca cada nota al volumen de siempre. Si alguna suena mucho más fuerte "
+                        "o retumba en la habitación, márcala: Atlas le baja el volumen solo a esa nota."),
                         ["dim", "small"], wrap=True))
         grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         self.room_checks = {}
         for i, hz in enumerate(be.ROOM_TONES):
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            play = Gtk.Button(css_classes=["flat"], tooltip_text=f"Tocar {hz} Hz")
+            play = Gtk.Button(css_classes=["flat"], tooltip_text=tr("Tocar {0} Hz").format(hz))
             play.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label=f"{hz} Hz"))
             play.connect("clicked", lambda _b, f=hz: be.room_tone(self.win.default_sink, f))
             col.append(play)
-            chk = Gtk.CheckButton(label="retumba", halign=Gtk.Align.CENTER)
+            chk = Gtk.CheckButton(label=tr("retumba"), halign=Gtk.Align.CENTER)
             col.append(chk)
             self.room_checks[hz] = chk
             grid.attach(col, i, 0, 1, 1)
         bass.append(grid)
         brow = Gtk.Box(spacing=8)
-        allb = Gtk.Button(label="Tocar todas")
+        allb = Gtk.Button(label=tr("Tocar todas"))
         allb.connect("clicked", self._room_all)
         brow.append(allb)
         brow.append(Gtk.Box(hexpand=True))
-        brow.append(lbl("Corte", ["dim"]))
+        brow.append(lbl(tr("Corte"), ["dim"]))
         self.room_depth = Gtk.DropDown.new_from_strings([d[0] for d in self.ROOM_DEPTHS])
         self.room_depth.set_selected(1)
         brow.append(self.room_depth)
         bass.append(brow)
         arow = Gtk.Box(spacing=8)
-        apply_b = Gtk.Button(label="Aplicar corrección", css_classes=["suggested-action"])
+        apply_b = Gtk.Button(label=tr("Aplicar corrección"), css_classes=["suggested-action"])
         apply_b.connect("clicked", self._room_apply)
         arow.append(apply_b)
-        off_b = Gtk.Button(label="Quitar")
+        off_b = Gtk.Button(label=tr("Quitar"))
         off_b.connect("clicked", lambda *_: self._room_send([]))
         arow.append(off_b)
         bass.append(arow)
@@ -1718,34 +1733,34 @@ class SpeakersPage(Gtk.Box):
 
         # centrado izquierda/derecha
         cen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        cen.append(lbl("Centrado izquierda / derecha", ["heading"]))
-        cen.append(lbl("Siéntate donde escuchas. Suena izquierda, centro, derecha y centro: el «centro» debe oírse "
-                       "justo delante de ti. Si se va hacia un lado, mueve el balance hacia el otro.",
+        cen.append(lbl(tr("Centrado izquierda / derecha"), ["heading"]))
+        cen.append(lbl(tr("Siéntate donde escuchas. Suena izquierda, centro, derecha y centro: el «centro» debe oírse "
+                       "justo delante de ti. Si se va hacia un lado, mueve el balance hacia el otro."),
                        ["dim", "small"], wrap=True))
         crow = Gtk.Box(spacing=8)
         self.center_btn = Gtk.Button()
         self.center_btn.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic",
-                                                    label="Reproducir prueba"))
+                                                    label=tr("Reproducir prueba")))
         self.center_btn.connect("clicked", self._center_play)
         crow.append(self.center_btn)
         self.center_step = lbl("", ["fx-value"], hexpand=True, xalign=1.0)
         crow.append(self.center_step)
         cen.append(crow)
         hb = Gtk.Box(spacing=8)
-        hb.append(lbl("Balance", hexpand=True))
-        self.bal_lbl = lbl("centrado", ["fx-value"])
+        hb.append(lbl(tr("Balance"), hexpand=True))
+        self.bal_lbl = lbl(tr("centrado"), ["fx-value"])
         hb.append(self.bal_lbl)
         cen.append(hb)
         self.bal = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -20, 20, 1)
         self.bal.set_draw_value(False)
         self.bal.add_css_class("accent")
-        self.bal.add_mark(-20, Gtk.PositionType.BOTTOM, "izquierda")
-        self.bal.add_mark(0, Gtk.PositionType.BOTTOM, "centro")
-        self.bal.add_mark(20, Gtk.PositionType.BOTTOM, "derecha")
+        self.bal.add_mark(-20, Gtk.PositionType.BOTTOM, tr("izquierda"))
+        self.bal.add_mark(0, Gtk.PositionType.BOTTOM, tr("centro"))
+        self.bal.add_mark(20, Gtk.PositionType.BOTTOM, tr("derecha"))
         self._bal_deb = Debounce(700, be.eq_balance)
         self.bal.connect("value-changed", self._bal_moved)
         cen.append(self.bal)
-        zero = Gtk.Button(label="Centrar (0)", halign=Gtk.Align.START)
+        zero = Gtk.Button(label=tr("Centrar (0)"), halign=Gtk.Align.START)
         zero.connect("clicked", lambda *_: self.bal.set_value(0))
         cen.append(zero)
         row.append(cen)
@@ -1766,21 +1781,23 @@ class SpeakersPage(Gtk.Box):
         for hz, chk in self.room_checks.items():
             chk.set_active(any(abs(hz - c) < 1 for c in cuts))
         if cuts:
-            self.room_cur.set_label("Corrección actual: " + ", ".join(f"{h:g} Hz {d:+g} dB" for h, d in cuts.items()))
+            cuts_txt = ", ".join(f"{h:g} Hz {d:+g} dB" for h, d in cuts.items())
+            self.room_cur.set_label(tr("Corrección actual: {0}").format(cuts_txt))
             depth = -min(cuts.values())
             best = min(range(len(self.ROOM_DEPTHS)), key=lambda i: abs(self.ROOM_DEPTHS[i][1] - depth))
             self.room_depth.set_selected(best)
         else:
-            self.room_cur.set_label("Sin corrección de sala.")
+            self.room_cur.set_label(tr("Sin corrección de sala."))
         self.bal.set_value(float(t.get("balance") or 0.0))
         self._bal_label(self.bal.get_value())
         notes = []
         if t.get("mode") == "headphones":
-            notes.append("Ahora escuchas por auriculares: la corrección de sala se aplicará al volver a los altavoces.")
+            notes.append(tr("Ahora escuchas por auriculares: la corrección de sala se aplicará al volver a "
+                            "los altavoces."))
         if st.get("easyeffects") == "stuck":
-            notes.append("EasyEffects no responde: ciérralo y ábrelo para que se aplique (ver Diagnóstico).")
+            notes.append(tr("EasyEffects no responde: ciérralo y ábrelo para que se aplique (ver Diagnóstico)."))
         elif st.get("easyeffects") != "running":
-            notes.append("EasyEffects no está abierto: la corrección se aplicará al abrirlo.")
+            notes.append(tr("EasyEffects no está abierto: la corrección se aplicará al abrirlo."))
         self.room_note.set_label(" ".join(notes))
         self.room_note.set_visible(bool(notes))
         self._upd = False
@@ -1793,20 +1810,24 @@ class SpeakersPage(Gtk.Box):
         depth = self.ROOM_DEPTHS[self.room_depth.get_selected()][1]
         points = [f"{hz}:-{depth:g}" for hz, chk in self.room_checks.items() if chk.get_active()]
         if not points:
-            self.win.toast("Marca primero las notas que retumban")
+            self.win.toast(tr("Marca primero las notas que retumban"))
             return
         self._room_send(points)
 
     def _room_send(self, points):
         def done(r, e):
             ok = r is not None and r[0] == 0
-            self.win.toast(("Corrección de sala aplicada" if points else "Corrección de sala quitada") if ok
+            self.win.toast((tr("Corrección de sala aplicada") if points else tr("Corrección de sala quitada")) if ok
                            else f"Error: {(r[1] if r else e)}")
             self.load_tune()
         be.run_async(be.eq_room, done, points)
 
     def _bal_label(self, v):
-        self.bal_lbl.set_label("centrado" if v == 0 else f"{abs(v):g} hacia la {'izquierda' if v < 0 else 'derecha'}")
+        if v == 0:
+            self.bal_lbl.set_label(tr("centrado"))
+        else:
+            side = tr("{0:g} hacia la izquierda") if v < 0 else tr("{0:g} hacia la derecha")
+            self.bal_lbl.set_label(side.format(abs(v)))
 
     def _bal_moved(self, s):
         v = int(s.get_value())
@@ -1815,7 +1836,7 @@ class SpeakersPage(Gtk.Box):
             self._bal_deb(v)
 
     def _center_play(self, *_):
-        names = ("izquierda", "centro", "derecha", "centro")
+        names = (tr("izquierda"), tr("centro"), tr("derecha"), tr("centro"))
         self.center_btn.set_sensitive(False)
 
         def step(i):
@@ -1823,7 +1844,7 @@ class SpeakersPage(Gtk.Box):
                 self.center_step.set_label("")
                 self.center_btn.set_sensitive(True)
             else:
-                self.center_step.set_label(f"Ahora: {names[i]}")
+                self.center_step.set_label(tr("Ahora: {0}").format(names[i]))
         be.center_test(self.win.default_sink, step)
 
     def _test_all(self, *_):
@@ -1920,17 +1941,17 @@ class MixerPage(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win = win
         box = page_box()
-        box.append(page_header("Mezclador", "Dispositivos y volumen por aplicación.",
+        box.append(page_header(tr("Mezclador"), tr("Dispositivos y volumen por aplicación."),
                                             "atlas-mixer-symbolic"))
-        self.apps = panel("Aplicaciones", icon_name="application-x-executable-symbolic")
+        self.apps = panel(tr("Aplicaciones"), icon_name="application-x-executable-symbolic")
         self.apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.apps.append(self.apps_box)
         box.append(self.apps)
-        self.outs = panel("Salidas", icon_name="audio-speakers-symbolic")
+        self.outs = panel(tr("Salidas"), icon_name="audio-speakers-symbolic")
         self.outs_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.outs.append(self.outs_box)
         box.append(self.outs)
-        self.ins = panel("Entradas", icon_name="audio-input-microphone-symbolic")
+        self.ins = panel(tr("Entradas"), icon_name="audio-input-microphone-symbolic")
         self.ins_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.ins.append(self.ins_box)
         box.append(self.ins)
@@ -1958,11 +1979,11 @@ class MixerPage(Gtk.Box):
         sc.connect("value-changed", lambda s: (val.set_label(f"{s.get_value():.0f}%"), deb(int(s.get_value()))))
         r.append(sc)
         r.append(val)
-        mb = Gtk.ToggleButton(icon_name="audio-volume-muted-symbolic", active=mute, tooltip_text="Silenciar")
+        mb = Gtk.ToggleButton(icon_name="audio-volume-muted-symbolic", active=mute, tooltip_text=tr("Silenciar"))
         mb.connect("toggled", lambda b: be.run_async(on_mute, lambda *_: None, b.get_active()))
         r.append(mb)
         if on_default:
-            db = Gtk.Button(label="Por defecto" if not default else "✓ Por defecto", sensitive=not default)
+            db = Gtk.Button(label=tr("Por defecto") if not default else tr("✓ Por defecto"), sensitive=not default)
             db.connect("clicked", lambda *_: be.run_async(on_default, lambda *_: self.win.refresh()))
             r.append(db)
         return r
@@ -2015,7 +2036,7 @@ class MixerPage(Gtk.Box):
                                            lead=app_icon_widget(gicon)))
             shown += 1
         if not shown:
-            self.apps_box.append(lbl("Ninguna aplicación está reproduciendo.", ["dim", "small"]))
+            self.apps_box.append(lbl(tr("Ninguna aplicación está reproduciendo."), ["dim", "small"]))
 
 
 # --- Recuperación ----------------------------------------------------------------
@@ -2027,37 +2048,37 @@ class RecoverPage(Gtk.Box):
         self._upd = False
         self.running = False
         box = page_box()
-        box.append(page_header("Recuperación", "Diagnóstico funcional y recuperación escalonada (BUG-001: audio "
-                                               "perdido tras suspender).",
+        box.append(page_header(tr("Recuperación"), tr("Diagnóstico funcional y recuperación escalonada (BUG-001: audio "
+                                               "perdido tras suspender)."),
                                                "atlas-recover-symbolic"))
         act = panel()
         row = Gtk.Box(spacing=8)
         self.btn_check = Gtk.Button(css_classes=["big-button"])
-        self.btn_check.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label="Comprobar"))
+        self.btn_check.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label=tr("Comprobar")))
         self.btn_check.connect("clicked", lambda *_: self.run(["check"]))
         row.append(self.btn_check)
         self.btn_rec = Gtk.Button(css_classes=["big-button", "suggested-action"])
-        self.btn_rec.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label="Recuperar"))
+        self.btn_rec.set_child(Adw.ButtonContent(icon_name="atlas-recover-symbolic", label=tr("Recuperar")))
         self.btn_rec.connect("clicked", lambda *_: self.run(["recover"]))
         row.append(self.btn_rec)
         self.btn_force = Gtk.Button(css_classes=["big-button"])
-        self.btn_force.set_child(Adw.ButtonContent(icon_name="atlas-warn-symbolic", label="Forzar (se oye mal)"))
-        self.btn_force.set_tooltip_text("Ejecuta la escalera aunque la sonda diga que todo va bien")
+        self.btn_force.set_child(Adw.ButtonContent(icon_name="atlas-warn-symbolic", label=tr("Forzar (se oye mal)")))
+        self.btn_force.set_tooltip_text(tr("Ejecuta la escalera aunque la sonda diga que todo va bien"))
         self.btn_force.connect("clicked", lambda *_: self.run(["recover", "--force"]))
         row.append(self.btn_force)
         tone = Gtk.Button(css_classes=["big-button"])
-        tone.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Tono de prueba"))
+        tone.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label=tr("Tono de prueba")))
         tone.connect("clicked", lambda *_: self.win.test_tone())
         row.append(tone)
         row.append(Gtk.Box(hexpand=True))
         rep = Gtk.Button()
-        rep.set_child(Adw.ButtonContent(icon_name="document-save-symbolic", label="Crear informe"))
+        rep.set_child(Adw.ButtonContent(icon_name="document-save-symbolic", label=tr("Crear informe")))
         rep.connect("clicked", self._report)
         row.append(rep)
         act.append(row)
-        act.append(lbl("Escalera: 1 · reabrir la tarjeta → 2 · reiniciar pipewire-pulse → 3 · reiniciar PipeWire "
+        act.append(lbl(tr("Escalera: 1 · reabrir la tarjeta → 2 · reiniciar pipewire-pulse → 3 · reiniciar PipeWire "
                        "completo y reparar el portal. Tras cada paso se verifica en hardware y solo se sube si "
-                       "sigue fallando.", ["dim", "small"], wrap=True))
+                       "sigue fallando."), ["dim", "small"], wrap=True))
         self.log = Gtk.TextView(editable=False, monospace=True, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
                                 top_margin=10, bottom_margin=10, left_margin=12, right_margin=12)
         sw = Gtk.ScrolledWindow(min_content_height=220, css_classes=["log"])
@@ -2065,19 +2086,19 @@ class RecoverPage(Gtk.Box):
         act.append(sw)
         box.append(act)
 
-        prot = panel("Protección al suspender", icon_name="atlas-shield-symbolic")
-        self.sw_watch = self._switch(prot, "Daemon de Atlas (audio-profile-watch)",
-                                     "Vigila la suspensión y aplica los perfiles automáticos.", self._watch)
-        self.sw_quiesce = self._switch(prot, "Cerrar la tarjeta antes de dormir",
-                                       "Evita que el DMA quede atascado al reanudar (causa de BUG-001).",
+        prot = panel(tr("Protección al suspender"), icon_name="atlas-shield-symbolic")
+        self.sw_watch = self._switch(prot, tr("Daemon de Atlas (audio-profile-watch)"),
+                                     tr("Vigila la suspensión y aplica los perfiles automáticos."), self._watch)
+        self.sw_quiesce = self._switch(prot, tr("Cerrar la tarjeta antes de dormir"),
+                                       tr("Evita que el DMA quede atascado al reanudar (causa de BUG-001)."),
                                        lambda on: be.conf_set("watch.quiesce_before_sleep", "yes" if on else "no"))
-        self.sw_auto = self._switch(prot, "Verificar y recuperar al reanudar", "",
+        self.sw_auto = self._switch(prot, tr("Verificar y recuperar al reanudar"), "",
                                     lambda on: be.conf_set("watch.auto_recover", "yes" if on else "no"))
-        self.sw_notify = self._switch(prot, "Avisarme si no se pudo recuperar", "",
+        self.sw_notify = self._switch(prot, tr("Avisarme si no se pudo recuperar"), "",
                                       lambda on: be.conf_set("watch.notify", "yes" if on else "no"))
         box.append(prot)
 
-        hist = panel("Historial de reanudaciones y recuperaciones", icon_name="atlas-latency-symbolic")
+        hist = panel(tr("Historial de reanudaciones y recuperaciones"), icon_name="atlas-latency-symbolic")
         self.hist_sum = lbl("", ["dim"], wrap=True)
         hist.append(self.hist_sum)
         self.hist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -2100,8 +2121,8 @@ class RecoverPage(Gtk.Box):
 
     def _watch(self, on):
         be.run_async(be.watch_enable, lambda r, e: (
-            self.win.toast("Daemon activado" if on else "Daemon detenido") if r and r.returncode == 0
-            else self.win.toast((r.stderr.strip() if r else str(e)) or "No se pudo cambiar el servicio"),
+            self.win.toast(tr("Daemon activado") if on else tr("Daemon detenido")) if r and r.returncode == 0
+            else self.win.toast((r.stderr.strip() if r else str(e)) or tr("No se pudo cambiar el servicio")),
             self.win.refresh_watch()), on)
 
     def update_settings(self, w):
@@ -2135,9 +2156,10 @@ class RecoverPage(Gtk.Box):
         def line(ev):
             k = ev.get("event")
             if k == "level":
-                self.write(f"\n== Nivel {ev.get('level')}: {ev.get('message')} ==")
+                self.write(tr("\n== Nivel {0}: {1} ==").format(ev.get('level'), ev.get('message')))
             elif k == "result":
-                self.write(f"\nResultado: {'recuperado' if ev.get('message') == 'recovered' else 'SIN RECUPERAR'}")
+                ok = ev.get('message') == 'recovered'
+                self.write(tr("\nResultado: recuperado") if ok else tr("\nResultado: SIN RECUPERAR"))
             else:
                 self.write(f"  {icons.get(k, '·')} {ev.get('message')}")
 
@@ -2147,8 +2169,8 @@ class RecoverPage(Gtk.Box):
         if err:
             self.write(f"✗ {err}")
         else:
-            for k, name in (("services", "Servicios"), ("connection", "Conexión"), ("hardware", "Hardware"),
-                            ("acoustic", "Acústica")):
+            for k, name in (("services", tr("Servicios")), ("connection", tr("Conexión")), ("hardware", tr("Hardware")),
+                            ("acoustic", tr("Acústica"))):
                 d = r["levels"][k]
                 ic = {"ok": "✓", "warn": "⚠", "fail": "✗"}.get(d["level"], "?")
                 self.write(f"  {ic} {name:<10} {d['detail']}")
@@ -2162,7 +2184,7 @@ class RecoverPage(Gtk.Box):
         self.load_history()
 
     def _report(self, *_):
-        be.run_async(be.report, lambda r, e: self.win.toast(f"Informe: {r['report']}" if r else str(e)))
+        be.run_async(be.report, lambda r, e: self.win.toast(tr("Informe: {0}").format(r['report']) if r else str(e)))
 
     def load_history(self):
         be.run_async(be.history, self._hist)
@@ -2173,49 +2195,49 @@ class RecoverPage(Gtk.Box):
         resumes = [i for i in items if i.get("trigger") == "resume"]
         clean = sum(1 for i in resumes if i.get("final_ok") and not i.get("steps"))
         self.hist_sum.set_label(
-            f"{len(resumes)} reanudación(es) registradas · {clean} sanas sin necesitar acción · "
-            f"{sum(1 for i in resumes if i.get('final_ok'))} con audio al final. BUG-001 se considera cerrado tras "
-            "varios ciclos seguidos sanos sin acción.")
+            tr("{0} reanudación(es) registradas · {1} sanas sin necesitar acción · {2} con audio al final. "
+               "BUG-001 se considera cerrado tras varios ciclos seguidos sanos sin acción.").format(
+                len(resumes), clean, sum(1 for i in resumes if i.get('final_ok'))))
         for it in items[:30]:
             r = Gtk.Box(spacing=10, css_classes=["check-row"])
             ok = it.get("final_ok")
             r.append(icon("atlas-ok-symbolic" if ok else "atlas-fail-symbolic", 16,
                           ["icon-ok" if ok else "icon-fail"]))
             r.append(lbl(it.get("time", "")[:19].replace("T", " "), ["mono", "small"]))
-            r.append(pill({"resume": "reanudación", "manual": "manual", "gui": "manual"}.get(it.get("trigger"),
+            r.append(pill({"resume": tr("reanudación"), "manual": "manual", "gui": "manual"}.get(it.get("trigger"),
                                                                                            it.get("trigger", "")),
                           "accent" if it.get("trigger") == "resume" else ""))
             steps = it.get("steps") or []
             if it.get("dry_run"):
-                desc = "simulación"
+                desc = tr("simulación")
             elif not steps:
-                desc = "sano, sin acciones"
+                desc = tr("sano, sin acciones")
             else:
                 desc = " → ".join(f"{s['action']}{'✓' if s['ok'] else '✗'}" for s in steps)
             r.append(lbl(desc, ["mono", "small"], hexpand=True, ellipsize=Pango.EllipsizeMode.END))
             r.append(lbl(it.get("initial_probe", ""), ["dim", "small"]))
             self.hist.append(r)
         if not items:
-            self.hist.append(lbl("Sin historial todavía. Cada reanudación quedará registrada aquí.", ["dim"]))
+            self.hist.append(lbl(tr("Sin historial todavía. Cada reanudación quedará registrada aquí."), ["dim"]))
 
 
 # --- Hardware ---------------------------------------------------------------------
 
 class HardwarePage(Gtk.Box):
-    MATCH: ClassVar[dict] = {"unique": ("registrada", "ok"), "none": ("no registrada", "unknown"),
-             "partial": ("posible coincidencia", "warn"), "ambiguous": ("ambigua", "fail")}
+    MATCH: ClassVar[dict] = {"unique": (tr("registrada"), "ok"), "none": (tr("no registrada"), "unknown"),
+             "partial": (tr("posible coincidencia"), "warn"), "ambiguous": (tr("ambigua"), "fail")}
 
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win = win
         box = page_box()
         hdr = Gtk.Box(spacing=12)
-        hdr.append(page_header("Hardware", "Tarjetas detectadas y su ficha en la Hardware DB. La identidad es "
-                                           "estable (PCI/USB + códec), no los números temporales de PipeWire.",
+        hdr.append(page_header(tr("Hardware"), tr("Tarjetas detectadas y su ficha en la Hardware DB. La identidad es "
+                                           "estable (PCI/USB + códec), no los números temporales de PipeWire."),
                                            "atlas-hardware-symbolic"))
         hdr.get_first_child().set_hexpand(True)
         val = Gtk.Button(valign=Gtk.Align.CENTER)
-        val.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label="Validar base de datos"))
+        val.set_child(Adw.ButtonContent(icon_name="atlas-ok-symbolic", label=tr("Validar base de datos")))
         val.connect("clicked", self._validate)
         hdr.append(val)
         box.append(hdr)
@@ -2256,12 +2278,12 @@ class HardwarePage(Gtk.Box):
             info.append(pill(f"ALSA {hw['alsa_card']}"))
             info.append(pill(hw["driver"] or "?"))
             if d.get("active_profile"):
-                info.append(pill(d["active_profile"] if d["active_profile"] != "off" else "apagada"))
+                info.append(pill(d["active_profile"] if d["active_profile"] != "off" else tr("apagada")))
             caps = d.get("capabilities", {})
             if caps.get("max_output_channels"):
-                info.append(pill(f"{caps['max_output_channels']} canales"))
+                info.append(pill(tr("{0} canales").format(caps['max_output_channels'])))
             if caps.get("capture"):
-                info.append(pill("entrada"))
+                info.append(pill(tr("entrada")))
             if caps.get("spdif"):
                 info.append(pill("S/PDIF"))
             if caps.get("hdmi"):
@@ -2269,24 +2291,24 @@ class HardwarePage(Gtk.Box):
             info.append(Gtk.Box(hexpand=True))
             card = hw["alsa_card"]
             if d["match"] == "unique":
-                b = Gtk.Button(label="Ver ficha")
+                b = Gtk.Button(label=tr("Ver ficha"))
                 b.connect("clicked", lambda *_, i=d["db_id"]: self._info(i))
                 info.append(b)
             elif d["match"] == "partial":
-                b = Gtk.Button(label=f"Es la misma que {d['db_id']}")
+                b = Gtk.Button(label=tr("Es la misma que {0}").format(d['db_id']))
                 b.connect("clicked", lambda *_, c=card, i=d["db_id"]: self._register(c, ["--link", i]))
                 info.append(b)
-                b2 = Gtk.Button(label="Registrar como nueva")
+                b2 = Gtk.Button(label=tr("Registrar como nueva"))
                 b2.connect("clicked", lambda *_, c=card: self._register(c, ["--new"]))
                 info.append(b2)
             elif d["match"] == "none":
-                b = Gtk.Button(label="Registrar", css_classes=["suggested-action"])
+                b = Gtk.Button(label=tr("Registrar"), css_classes=["suggested-action"])
                 b.connect("clicked", lambda *_, c=card: self._register(c, []))
                 info.append(b)
             p.append(info)
             if hw.get("missing"):
-                p.append(lbl(f"No se pudieron leer: {hw['missing']}. Obténlos con: "
-                             f"udevadm info -a /sys/class/sound/card{card}", ["warnbox"], wrap=True))
+                p.append(lbl(tr("No se pudieron leer: {0}. Obténlos con: udevadm info -a "
+                                "/sys/class/sound/card{1}").format(hw['missing'], card), ["warnbox"], wrap=True))
             self.list.append(p)
 
     def _register(self, card, extra):
@@ -2301,11 +2323,11 @@ class HardwarePage(Gtk.Box):
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             body.append(lbl(f"{info['name']} · {info.get('chip', '')}", ["section-title"]))
             if info.get("speakers"):
-                body.append(lbl(f"Altavoces: {info['speakers']}", ["dim"]))
+                body.append(lbl(tr("Altavoces: {0}").format(info['speakers']), ["dim"]))
             if info.get("quirks"):
                 body.append(lbl(f"Quirks: {info['quirks']}", ["mono", "small"]))
             if info.get("dsp_presets"):
-                body.append(lbl(f"Presets DSP: {info['dsp_presets']}", ["small"], wrap=True))
+                body.append(lbl(tr("Presets DSP: {0}").format(info['dsp_presets']), ["small"], wrap=True))
             kb = info.get("known_bugs") or {}
             for b in kb.get("known_bugs", []):
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, css_classes=["tile"])
@@ -2321,9 +2343,9 @@ class HardwarePage(Gtk.Box):
                 body.append(lbl("· " + n, ["dim", "small"], wrap=True))
             sw = Gtk.ScrolledWindow(min_content_height=360, min_content_width=560)
             sw.set_child(body)
-            dlg = Adw.AlertDialog(heading=f"Hardware DB · {hw_id}")
+            dlg = Adw.AlertDialog(heading=tr("Hardware DB · {0}").format(hw_id))
             dlg.set_extra_child(sw)
-            dlg.add_response("close", "Cerrar")
+            dlg.add_response("close", tr("Cerrar"))
             dlg.present(self.win)
 
         be.run_async(be.hardware_info, shown, hw_id)
@@ -2334,12 +2356,12 @@ class HardwarePage(Gtk.Box):
                 self.win.toast(str(err))
                 return
             if not r["errors"] and not r["warnings"]:
-                self.win.toast(f"Hardware DB correcta ({r['entries']} entradas)")
+                self.win.toast(tr("Hardware DB correcta ({0} entradas)").format(r['entries']))
                 return
             body = "\n".join(f"{'✗' if i['level'] == 'error' else '⚠'} {i['where']}: {i['message']}"
                              for i in r["issues"])
-            dlg = Adw.AlertDialog(heading="Validación de la Hardware DB", body=body)
-            dlg.add_response("close", "Cerrar")
+            dlg = Adw.AlertDialog(heading=tr("Validación de la Hardware DB"), body=body)
+            dlg.add_response("close", tr("Cerrar"))
             dlg.present(self.win)
 
         be.run_async(be.hardware_validate, done)
@@ -2348,9 +2370,9 @@ class HardwarePage(Gtk.Box):
 # --- Diagnóstico ------------------------------------------------------------------
 
 class DiagPage(Gtk.Box):
-    SECTIONS: ClassVar[dict] = {"servicios": "Servicios", "audio": "Audio", "pipewire": "PipeWire",
-                                "hardware": "Hardware",
-                "kernel": "Kernel", "bug-001": "BUG-001 · suspensión", "perfiles": "Perfiles"}
+    SECTIONS: ClassVar[dict] = {"servicios": tr("Servicios"), "audio": tr("Audio"), "pipewire": "PipeWire",
+                                "hardware": tr("Hardware"),
+                "kernel": tr("Kernel"), "bug-001": tr("BUG-001 · suspensión"), "perfiles": tr("Perfiles")}
     SECTION_ICONS: ClassVar[dict] = {"servicios": "atlas-services-symbolic", "audio": "atlas-acoustic-symbolic",
                                      "pipewire": "atlas-latency-symbolic", "hardware": "atlas-hardware-symbolic",
                                      "kernel": "emblem-system-symbolic", "bug-001": "atlas-shield-symbolic",
@@ -2361,14 +2383,14 @@ class DiagPage(Gtk.Box):
         self.win = win
         box = page_box()
         hdr = Gtk.Box(spacing=12)
-        hdr.append(page_header("Diagnóstico", "Comprobación completa con el comando exacto para cada arreglo.",
+        hdr.append(page_header(tr("Diagnóstico"), tr("Comprobación completa con el comando exacto para cada arreglo."),
                                               "atlas-diag-symbolic"))
         hdr.get_first_child().set_hexpand(True)
         self.summary = pill("…")
         self.summary.set_valign(Gtk.Align.CENTER)
         hdr.append(self.summary)
         again = Gtk.Button(valign=Gtk.Align.CENTER)
-        again.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label="Ejecutar de nuevo"))
+        again.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label=tr("Ejecutar de nuevo")))
         again.connect("clicked", lambda *_: self.load())
         hdr.append(again)
         box.append(hdr)
@@ -2387,7 +2409,7 @@ class DiagPage(Gtk.Box):
             self.body.append(lbl(str(err), ["warnbox"], wrap=True))
             return
         f, w = r["fails"], r["warnings"]
-        self.summary.set_label(f"{f} fallo(s) · {w} aviso(s)")
+        self.summary.set_label(tr("{0} fallo(s) · {1} aviso(s)").format(f, w))
         self.summary.set_css_classes(["pill", "fail" if f else ("warn" if w else "ok")])
         groups = {}
         for c in r["checks"]:
@@ -2407,7 +2429,7 @@ class DiagPage(Gtk.Box):
                     fx = Gtk.Box(spacing=6)
                     fx.append(lbl(c["fix"], ["fix"], hexpand=True, selectable=True, wrap=True,
                                   wrap_mode=Pango.WrapMode.WORD_CHAR))
-                    cp = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Copiar")
+                    cp = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, tooltip_text=tr("Copiar"))
                     cp.connect("clicked", lambda *_, t=c["fix"]: self.win.copy(t))
                     fx.append(cp)
                     col.append(fx)
@@ -2425,7 +2447,7 @@ def last_line(r, err) -> str:
     if err:
         return str(err)
     text = (r[1] if isinstance(r, tuple) else str(r or "")).strip()
-    return text.splitlines()[-1] if text else "Hecho"
+    return text.splitlines()[-1] if text else tr("Hecho")
 
 
 class OptionsPage(Gtk.Box):
@@ -2438,56 +2460,56 @@ class OptionsPage(Gtk.Box):
         self._upd = False
         self.sw = {}
         box = page_box()
-        box.append(page_header("Opciones", "EasyEffects, cómo se reparte la música, horarios y acceso rápido.",
+        box.append(page_header(tr("Opciones"), tr("EasyEffects, cómo se reparte la música, horarios y acceso rápido."),
                                "emblem-system-symbolic"))
 
         ee = panel("EasyEffects", icon_name="atlas-effects-symbolic",
-                   subtitle="El ecualizador según lo que suena vive en EasyEffects. Atlas lo arranca sin el fallo "
-                            "de Qt que lo dejaba congelado y lo reinicia solo si se bloquea.")
+                   subtitle=tr("El ecualizador según lo que suena vive en EasyEffects. Atlas lo arranca sin el fallo "
+                            "de Qt que lo dejaba congelado y lo reinicia solo si se bloquea."))
         st = Gtk.Box(spacing=8)
         self.ee_lbl = lbl("—", ["dim"], hexpand=True, wrap=True)
         st.append(self.ee_lbl)
-        rb = Gtk.Button(label="Reiniciar ahora")
-        rb.connect("clicked", lambda *_: self._run(be.ee_restart, "Reiniciando EasyEffects…"))
+        rb = Gtk.Button(label=tr("Reiniciar ahora"))
+        rb.connect("clicked", lambda *_: self._run(be.ee_restart, tr("Reiniciando EasyEffects…")))
         st.append(rb)
         ee.append(st)
-        self._row(ee, "ee_auto", "Abrir al iniciar sesión", "En segundo plano, sin ventana.",
+        self._row(ee, "ee_auto", tr("Abrir al iniciar sesión"), tr("En segundo plano, sin ventana."),
                   lambda on: self._run(be.ee_autostart, None, on))
-        self._row(ee, "ee_watch", "Vigilar y reiniciar si se bloquea", "Lo comprueba cada dos minutos.",
+        self._row(ee, "ee_watch", tr("Vigilar y reiniciar si se bloquea"), tr("Lo comprueba cada dos minutos."),
                   lambda on: self._run(be.ee_watchdog, None, on))
         box.append(ee)
 
-        spk = panel("Altavoces y vídeo", icon_name="audio-speakers-symbolic")
-        self._row(spk, "upmix", "Música en todos los altavoces",
-                  "Lo que suena igual en los dos canales (la voz) va al central y el ambiente a los traseros, "
-                  "como un decodificador Pro Logic II. Solo con los altavoces; activarlo reinicia EasyEffects.",
-                  lambda on: self._run(be.feature_set, "Reiniciando EasyEffects…", "upmix", on))
+        spk = panel(tr("Altavoces y vídeo"), icon_name="audio-speakers-symbolic")
+        self._row(spk, "upmix", tr("Música en todos los altavoces"),
+                  tr("Lo que suena igual en los dos canales (la voz) va al central y el ambiente a los traseros, "
+                  "como un decodificador Pro Logic II. Solo con los altavoces; activarlo reinicia EasyEffects."),
+                  lambda on: self._run(be.feature_set, tr("Reiniciando EasyEffects…"), "upmix", on))
         mr = Gtk.Box(spacing=10)
-        mr.append(lbl("Modo", ["dim"]))
-        self.up_mode = Gtk.DropDown.new_from_strings(["Suave: voz delante y ambiente discreto detrás",
-                                                      "Fiesta: los traseros casi al nivel de los frontales"])
+        mr.append(lbl(tr("Modo"), ["dim"]))
+        self.up_mode = Gtk.DropDown.new_from_strings([tr("Suave: voz delante y ambiente discreto detrás"),
+                                                      tr("Fiesta: los traseros casi al nivel de los frontales")])
         self.up_mode.set_hexpand(True)
         self.up_mode.connect("notify::selected", lambda d, _p: None if self._upd else self._run(
             be.upmix_mode, None, "fiesta" if d.get_selected() == 1 else "suave"))
         mr.append(self.up_mode)
         spk.append(mr)
-        self._row(spk, "surround", "5.1 directo para vídeo y juegos",
-                  "Los reproductores de vídeo (mpv, VLC, Kodi…) y los juegos de Wine/Proton van a la tarjeta sin "
+        self._row(spk, "surround", tr("5.1 directo para vídeo y juegos"),
+                  tr("Los reproductores de vídeo (mpv, VLC, Kodi…) y los juegos de Wine/Proton van a la tarjeta sin "
                   "pasar por EasyEffects: el 5.1 de una película o de un juego llega con sus 6 canales en vez de "
-                  "mezclado a estéreo.",
-                  lambda on: self._run(be.feature_set, "Reiniciando EasyEffects…", "surround", on))
+                  "mezclado a estéreo."),
+                  lambda on: self._run(be.feature_set, tr("Reiniciando EasyEffects…"), "surround", on))
         self.sur_apps = lbl("", ["dim", "small"], wrap=True)
         spk.append(self.sur_apps)
         box.append(spk)
 
-        mus = panel("Música", icon_name="atlas-mixer-symbolic")
-        self._row(mus, "duck", "Bajar música y juegos en llamadas",
-                  "Durante una llamada (Discord, o WhatsApp Web y Meet en el navegador: se nota porque usa el "
-                  "micrófono) bajan los juegos y la música de MPD; con un vídeo, solo la música. Al terminar "
-                  "vuelven a su volumen.",
+        mus = panel(tr("Música"), icon_name="atlas-mixer-symbolic")
+        self._row(mus, "duck", tr("Bajar música y juegos en llamadas"),
+                  tr("En una llamada (Discord, o WhatsApp Web y Meet en el navegador) los juegos y la música de MPD "
+                  "bajan solo mientras alguien habla y vuelven tras 4 s de silencio; con un vídeo baja la música. "
+                  "Si cambias tú el volumen durante la llamada, Atlas ya no lo toca."),
                   lambda on: self._run(be.feature_set, None, "duck", on))
         dl = Gtk.Box(spacing=10)
-        dl.append(lbl("Baja al", ["dim"]))
+        dl.append(lbl(tr("Baja al"), ["dim"]))
         self.duck_sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 90, 5)
         self.duck_sc.set_hexpand(True)
         self.duck_sc.set_draw_value(False)
@@ -2500,67 +2522,121 @@ class OptionsPage(Gtk.Box):
         mus.append(dl)
         box.append(mus)
 
-        night = panel("Noche", icon_name="weather-clear-night-symbolic")
-        self._row(night, "night", "Perfil de noche por horario",
-                  "En ese horario, música, vídeo y navegación usan el perfil Noche (menos graves y picos más "
-                  "suaves). Los juegos conservan el suyo.",
+        sv = panel("Smart Volume", icon_name="atlas-mixer-symbolic")
+        self._row(sv, "smartvol", tr("Nivelar el volumen (Smart Volume)"),
+                  tr("Sube lo que suena flojo y baja lo fuerte en toda la mezcla: si entra un vídeo encima de la "
+                  "música, la música queda debajo pero se sigue oyendo. Si la tarjeta lo trae (Sound Blaster), "
+                  "lo hace su chip; si no, Atlas lo hace por software. En los juegos se pausa."),
+                  lambda on: self._run(be.feature_set, None, "smartvol", on))
+        self.sv_engine = lbl("", ["dim", "small"], wrap=True)
+        sv.append(self.sv_engine)
+        smr = Gtk.Box(spacing=10)
+        smr.append(lbl(tr("Modo"), ["dim"]))
+        self.sv_mode = Gtk.DropDown.new_from_strings(["Normal", tr("Fuerte"), tr("Noche")])
+        self.sv_mode.connect("notify::selected", self._sv_mode_changed)
+        smr.append(self.sv_mode)
+        sv.append(smr)
+        slr = Gtk.Box(spacing=10)
+        slr.append(lbl(tr("Nivel"), ["dim"]))
+        self.sv_sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.sv_sc.set_hexpand(True)
+        self.sv_sc.set_draw_value(False)
+        self.sv_sc.add_css_class("accent")
+        self.sv_val = lbl("74", ["fx-value"], width_chars=4)
+        self._sv_deb = Debounce(500, lambda v: be.run_async(be.smartvol_level, lambda *_: None, v))
+        self.sv_sc.connect("value-changed", self._sv_moved)
+        slr.append(self.sv_sc)
+        slr.append(self.sv_val)
+        self.sv_level_row = slr
+        sv.append(slr)
+        box.append(sv)
+
+        night = panel(tr("Noche"), icon_name="weather-clear-night-symbolic")
+        self._row(night, "night", tr("Perfil de noche por horario"),
+                  tr("En ese horario, música, vídeo y navegación usan el perfil Noche (menos graves y picos más "
+                  "suaves). Los juegos conservan el suyo."),
                   lambda on: self._run(be.feature_set, None, "night", on))
         hr = Gtk.Box(spacing=8)
-        hr.append(lbl("De", ["dim"]))
+        hr.append(lbl(tr("De"), ["dim"]))
         self.n_start = Gtk.Entry(width_chars=6, max_length=5, placeholder_text="23:00")
         hr.append(self.n_start)
-        hr.append(lbl("a", ["dim"]))
+        hr.append(lbl(tr("a"), ["dim"]))
         self.n_end = Gtk.Entry(width_chars=6, max_length=5, placeholder_text="07:00")
         hr.append(self.n_end)
-        hb = Gtk.Button(label="Guardar horario")
+        hb = Gtk.Button(label=tr("Guardar horario"))
         hb.connect("clicked", self._save_hours)
         hr.append(hb)
         night.append(hr)
         box.append(night)
 
-        hp = panel("Auriculares", icon_name="audio-headphones-symbolic")
-        self._row(hp, "crossfeed", "Crossfeed",
-                  "Mezcla un poco de cada canal en el otro, como pasa con altavoces: la música deja de sonar "
-                  "«dentro de la cabeza». Solo con auriculares.",
+        hp = panel(tr("Auriculares"), icon_name="audio-headphones-symbolic")
+        self._row(hp, "crossfeed", tr("Crossfeed"),
+                  tr("Mezcla un poco de cada canal en el otro, como pasa con altavoces: la música deja de sonar "
+                  "«dentro de la cabeza». Solo con auriculares."),
                   lambda on: self._run(be.crossfeed, None, on))
         box.append(hp)
 
-        acc = panel("Acceso rápido", icon_name="input-keyboard-symbolic",
-                    subtitle="Atajos en sway: $mod+Shift+a y una tecla (u: 5 altavoces, d: 5.1 directo, b: bajar "
-                             "música, z: noche, k: reiniciar EasyEffects, h: auriculares…).")
-        self._row(acc, "tray", "Icono en la bandeja", "Perfil, salida y estas opciones desde la barra.",
+        acc = panel(tr("Acceso rápido"), icon_name="input-keyboard-symbolic",
+                    subtitle=tr("Atajos en sway: $mod+Shift+a y una tecla (u: 5 altavoces, d: 5.1 directo, b: bajar "
+                             "música, z: noche, k: reiniciar EasyEffects, h: auriculares…)."))
+        self._row(acc, "tray", tr("Icono en la bandeja"), tr("Perfil, salida y estas opciones desde la barra."),
                   lambda on: self._run(be.feature_set, None, "tray", on))
-        self._row(acc, "remote", "Control desde el móvil",
-                  "Una página para el móvil en tu red local: volumen, música, salida y perfiles. Pide una clave "
-                  "que va en el enlace; nadie fuera de tu red puede abrirla.",
+        self._row(acc, "remote", tr("Control desde el móvil"),
+                  tr("Una página para el móvil en tu red local: volumen, música, salida y perfiles. Pide una clave "
+                  "que va en el enlace; nadie fuera de tu red puede abrirla."),
                   lambda on: self._run(be.feature_set, None, "remote", on))
         ur = Gtk.Box(spacing=8)
         self.url = lbl("", ["mono", "small"], hexpand=True, selectable=True, wrap=True)
         ur.append(self.url)
-        self.copy_btn = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text="Copiar el enlace")
+        self.copy_btn = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text=tr("Copiar el enlace"))
         self.copy_btn.connect("clicked", lambda *_: (self.get_clipboard().set(self.url.get_label()),
-                                                     self.win.toast("Enlace copiado")))
+                                                     self.win.toast(tr("Enlace copiado"))))
         ur.append(self.copy_btn)
-        nk = Gtk.Button(label="Clave nueva", tooltip_text="El enlace anterior deja de funcionar")
+        nk = Gtk.Button(label=tr("Clave nueva"), tooltip_text=tr("El enlace anterior deja de funcionar"))
         nk.connect("clicked", lambda *_: self._run(be.remote_new_key, None))
         ur.append(nk)
         self.url_row = ur
         acc.append(ur)
         box.append(acc)
 
-        tr = panel("Tus ajustes", icon_name="document-save-symbolic",
-                   subtitle="Guarda en un archivo tu configuración de Atlas y tus presets de EasyEffects, para "
-                            "otro PC o una instalación nueva. Al importar, los de ahora se guardan antes.")
+        lang = panel(tr("Idioma"), icon_name="preferences-desktop-locale-symbolic",
+                     subtitle=tr("El de la ventana, la bandeja, la página del móvil y los mensajes de "
+                                 "audio-profile. Se aplica al volver a abrir Atlas Audio."))
+        lr = Gtk.Box(spacing=10)
+        lr.append(lbl(tr("Idioma"), ["dim"], hexpand=True))
+        self.lang_dd = Gtk.DropDown.new_from_strings([LANG_NAMES[k] for k in i18n.SETTINGS])
+        self.lang_dd.set_selected(i18n.SETTINGS.index(i18n.setting()))
+        self.lang_dd.connect("notify::selected", self._lang_changed)
+        lr.append(self.lang_dd)
+        lang.append(lr)
+        box.append(lang)
+
+        tsec = panel(tr("Tus ajustes"), icon_name="document-save-symbolic",
+                   subtitle=tr("Guarda en un archivo tu configuración de Atlas y tus presets de EasyEffects, para "
+                            "otro PC o una instalación nueva. Al importar, los de ahora se guardan antes."))
         trb = Gtk.Box(spacing=8)
-        ex = Gtk.Button(label="Exportar…")
+        ex = Gtk.Button(label=tr("Exportar…"))
         ex.connect("clicked", self._export)
         trb.append(ex)
-        im = Gtk.Button(label="Importar…")
+        im = Gtk.Button(label=tr("Importar…"))
         im.connect("clicked", self._import)
         trb.append(im)
-        tr.append(trb)
-        box.append(tr)
+        tsec.append(trb)
+        box.append(tsec)
         self.append(scrolled(box))
+
+    def _lang_changed(self, dd, _p):
+        setting = i18n.SETTINGS[dd.get_selected()]
+
+        def done(_r, err):
+            if err:
+                self.win.toast(err)
+                return
+            t = Adw.Toast(title=tr("Idioma guardado: se verá al volver a abrir Atlas Audio"), timeout=8,
+                          button_label=tr("Reabrir ahora"))
+            t.connect("button-clicked", lambda *_: reopen("options"))
+            self.win.toasts.add_toast(t)
+        be.run_async(be.lang_set, done, setting)
 
     # --- filas ---
     def _row(self, parent, key, title, sub, on_change):
@@ -2586,6 +2662,18 @@ class OptionsPage(Gtk.Box):
         if not self._upd:
             self._duck_deb(v)
 
+    def _sv_moved(self, sc):
+        v = int(sc.get_value())
+        self.sv_val.set_label(str(v))
+        if not self._upd:
+            self._sv_deb(v)
+
+    def _sv_mode_changed(self, dd, _p):
+        modes = ("normal", "loud", "night")
+        self.sv_level_row.set_sensitive(dd.get_selected() == 0)   # el nivel solo cuenta en Normal
+        if not self._upd:
+            self._run(be.smartvol_mode, None, modes[dd.get_selected()])
+
     def _save_hours(self, *_):
         a, b = self.n_start.get_text().strip(), self.n_end.get_text().strip()
         self._run(be.night_hours, None, a, b)
@@ -2593,7 +2681,8 @@ class OptionsPage(Gtk.Box):
     # --- estado ---
     def load(self):
         def read():
-            st = {k: be.feature_status(k) for k in ("ee", "upmix", "surround", "duck", "night", "tray", "remote")}
+            st = {k: be.feature_status(k)
+                  for k in ("ee", "upmix", "surround", "duck", "night", "tray", "remote", "smartvol")}
             st["eq"] = be.eq_status()
             return st
         be.run_async(read, self._show)
@@ -2604,17 +2693,31 @@ class OptionsPage(Gtk.Box):
         self._upd = True
         try:
             ee = st["ee"]
-            text = {"running": "Abierto y responde", "stuck": "Bloqueado (no responde)", "closed": "Cerrado",
-                    "missing": "No instalado"}.get(ee.get("state"), "—")
-            self.ee_lbl.set_label(text + ("" if ee.get("service") else " · servicio sin instalar (make install)"))
+            text = {"running": tr("Abierto y responde"), "stuck": tr("Bloqueado (no responde)"),
+                    "closed": tr("Cerrado"), "missing": tr("No instalado")}.get(ee.get("state"), "—")
+            self.ee_lbl.set_label(text + ("" if ee.get("service") else tr(" · servicio sin instalar (make install)")))
             self.sw["ee_auto"].set_active(bool(ee.get("autostart")))
             self.sw["ee_watch"].set_active(bool(ee.get("watchdog")))
             for k in ("upmix", "surround", "duck", "night", "tray", "remote"):
                 self.sw[k].set_active(bool(st[k].get("enabled")))
             self.up_mode.set_selected(1 if st["upmix"].get("mode") == "fiesta" else 0)
-            self.sur_apps.set_label("Programas: " + st["surround"].get("apps", "").replace(",", ", "))
+            self.sur_apps.set_label(tr("Programas: {0}").format(st["surround"].get("apps", "").replace(",", ", ")))
             self.duck_sc.set_value(st["duck"].get("level") or 30)
             self.duck_val.set_label(f"{int(self.duck_sc.get_value())} %")
+            sv = st["smartvol"]
+            self.sw["smartvol"].set_active(bool(sv.get("enabled", True)))
+            mode = {"normal": 0, "loud": 1, "night": 2}.get(sv.get("mode"), 0)
+            self.sv_mode.set_selected(mode)
+            self.sv_level_row.set_sensitive(mode == 0)
+            self.sv_sc.set_value(sv.get("level", 74))
+            self.sv_val.set_label(str(int(self.sv_sc.get_value())))
+            if sv.get("engine") == "hardware":
+                eng = tr("Lo hace el chip de la tarjeta (se guarda con tu volumen).")
+            else:
+                eng = tr("Lo hace Atlas por software, en EasyEffects.")
+                if sv.get("game_paused"):
+                    eng += tr(" Ahora en pausa: perfil de juego.")
+            self.sv_engine.set_label(eng)
             if not self.n_start.has_focus():
                 self.n_start.set_text(st["night"].get("start", ""))
             if not self.n_end.has_focus():
@@ -2628,7 +2731,7 @@ class OptionsPage(Gtk.Box):
 
     # --- exportar / importar ---
     def _export(self, *_):
-        d = Gtk.FileDialog(title="Exportar ajustes", initial_name="atlas-ajustes.tar.gz")
+        d = Gtk.FileDialog(title=tr("Exportar ajustes"), initial_name="atlas-ajustes.tar.gz")
         d.save(self.win, None, self._export_done)
 
     def _export_done(self, d, res):
@@ -2636,11 +2739,11 @@ class OptionsPage(Gtk.Box):
             f = d.save_finish(res)
         except GLib.Error:
             return
-        self._run(be.settings_export, "Exportando…", f.get_path())
+        self._run(be.settings_export, tr("Exportando…"), f.get_path())
 
     def _import(self, *_):
-        d = Gtk.FileDialog(title="Importar ajustes")
-        filt = Gtk.FileFilter(name="Ajustes de Atlas (.tar.gz)")
+        d = Gtk.FileDialog(title=tr("Importar ajustes"))
+        filt = Gtk.FileFilter(name=tr("Ajustes de Atlas (.tar.gz)"))
         filt.add_pattern("*.tar.gz")
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(filt)
@@ -2652,21 +2755,21 @@ class OptionsPage(Gtk.Box):
             f = d.open_finish(res)
         except GLib.Error:
             return
-        self._run(be.settings_import, "Importando…", f.get_path())
+        self._run(be.settings_import, tr("Importando…"), f.get_path())
 
 
 class MainWindow(Adw.ApplicationWindow):
-    PAGES = (("home", "Inicio", "go-home-symbolic"),
-             ("profiles", "Perfiles", "atlas-profiles-symbolic"),
-             ("effects", "Efectos", "atlas-effects-symbolic"),
-             ("eq", "Ecualizador", "atlas-eq-symbolic"),
-             ("speakers", "Altavoces", "audio-speakers-symbolic"),
-             ("mixer", "Mezclador", "atlas-mixer-symbolic"),
-             ("options", "Opciones", "emblem-system-symbolic"),
-             ("recover", "Recuperación", "atlas-recover-symbolic"),
-             ("hardware", "Hardware", "atlas-hardware-symbolic"),
-             ("diag", "Diagnóstico", "atlas-diag-symbolic"))
-    GROUPS: ClassVar[dict] = {"home": "AUDIO", "recover": "SISTEMA"}
+    PAGES = (("home", tr("Inicio"), "go-home-symbolic"),
+             ("profiles", tr("Perfiles"), "atlas-profiles-symbolic"),
+             ("effects", tr("Efectos"), "atlas-effects-symbolic"),
+             ("eq", tr("Ecualizador"), "atlas-eq-symbolic"),
+             ("speakers", tr("Altavoces"), "audio-speakers-symbolic"),
+             ("mixer", tr("Mezclador"), "atlas-mixer-symbolic"),
+             ("options", tr("Opciones"), "emblem-system-symbolic"),
+             ("recover", tr("Recuperación"), "atlas-recover-symbolic"),
+             ("hardware", tr("Hardware"), "atlas-hardware-symbolic"),
+             ("diag", tr("Diagnóstico"), "atlas-diag-symbolic"))
+    GROUPS: ClassVar[dict] = {"home": "AUDIO", "recover": tr("SISTEMA")}
 
     def __init__(self, app):
         super().__init__(application=app, title="Atlas Audio", default_width=1280, default_height=880)
@@ -2688,7 +2791,7 @@ class MainWindow(Adw.ApplicationWindow):
         tbox.append(icon(LOGO_ICON, 26))
         tcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         tcol.append(lbl("Atlas Audio", ["brand"]))
-        tcol.append(lbl("CENTRO DE CONTROL DE AUDIO", ["brand-sub"]))
+        tcol.append(lbl(tr("CENTRO DE CONTROL DE AUDIO"), ["brand-sub"]))
         tbox.append(tcol)
         hb.set_title_widget(tbox)
         dev = Gtk.Box(spacing=6, css_classes=["title-chip"], valign=Gtk.Align.CENTER)
@@ -2697,10 +2800,10 @@ class MainWindow(Adw.ApplicationWindow):
         dev.append(self.dev_lbl)
         self.dev_chip = dev
         hb.pack_start(dev)
-        self.health_pill = hb_chip(LEVEL_ICON["unknown"], "Comprobando…", "unknown")
+        self.health_pill = hb_chip(LEVEL_ICON["unknown"], tr("Comprobando…"), "unknown")
         hb.pack_end(self.health_pill)
         self.prof_pill = hb_chip("atlas-profiles-symbolic", "", "profile")
-        self.prof_pill.set_tooltip_text("Perfil activo")
+        self.prof_pill.set_tooltip_text(tr("Perfil activo"))
         hb.pack_end(self.prof_pill)
         self.mode_sw = ModeSwitch(self.set_mode)
         hb.pack_end(self.mode_sw)
@@ -2709,7 +2812,7 @@ class MainWindow(Adw.ApplicationWindow):
         hb.pack_end(self.out_sw)
         self.output = {}
         view.add_top_bar(hb)
-        self.banner = Adw.Banner(button_label="Recuperar ahora")
+        self.banner = Adw.Banner(button_label=tr("Recuperar ahora"))
         self.banner.connect("button-clicked", lambda *_: self.go("recover", run=True))
         view.add_top_bar(self.banner)
 
@@ -2801,7 +2904,7 @@ class MainWindow(Adw.ApplicationWindow):
     def load_profiles(self):
         def done(r, err):
             if err:
-                self.toast(f"No pude leer los perfiles: {err}")
+                self.toast(tr("No pude leer los perfiles: {0}").format(err))
                 return
             self.profiles = r
             self.pages["home"].set_profiles(r)
@@ -2816,15 +2919,15 @@ class MainWindow(Adw.ApplicationWindow):
         def done(r, err):
             self._busy = False
             if err:
-                set_hb_chip(self.health_pill, LEVEL_ICON["fail"], "Sin CLI", "fail")
+                set_hb_chip(self.health_pill, LEVEL_ICON["fail"], tr("Sin CLI"), "fail")
                 self.statusbar.set_label(str(err))
                 return
             prev = self.status.get("profile")
             self.status = r
             h = r.get("health", {})
             overall = h.get("overall", "unknown")
-            health_text = {"ok": "Audio correcto", "warn": "Con avisos", "fail": "Sin audio",
-                           "unknown": "Sin verificar"}
+            health_text = {"ok": tr("Audio correcto"), "warn": tr("Con avisos"), "fail": tr("Sin audio"),
+                           "unknown": tr("Sin verificar")}
             set_hb_chip(self.health_pill, LEVEL_ICON.get(overall, LEVEL_ICON["unknown"]),
                         health_text.get(overall, overall), overall if overall in LEVELS else "unknown")
             self.health_pill.set_tooltip_text(h.get("levels", {}).get("hardware", {}).get("detail") or None)
@@ -2837,7 +2940,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.dev_chip.set_visible(sink is not None)
             # el nombre técnico completo sigue a mano, al pasar el ratón
             self.dev_chip.set_tooltip_text(sink["description"] if sink else None)
-            self.banner.set_title("El audio no llega al hardware: " +
+            self.banner.set_title(tr("El audio no llega al hardware: ") +
                                   h.get("levels", {}).get("hardware", {}).get("detail", "")[:120])
             self.banner.set_revealed(overall == "fail")
             self.pages["home"].update(r)
@@ -2847,9 +2950,9 @@ class MainWindow(Adw.ApplicationWindow):
                 self.pages["profiles"].set_profiles(self.profiles, r.get("profile"))
             c = r.get("clock", {})
             self.statusbar.set_label(
-                f"Atlas {__version__} · CLI {be.display_path(be.CLI)} · {c.get('rate', '?')} Hz / quantum "
-                f"{c.get('force_quantum') or c.get('quantum', '?')} · {h.get('audio', {}).get('playback_streams', 0)} "
-                f"stream(s)")
+                tr("Atlas {0} · CLI {1} · {2} Hz / quantum {3} · {4} stream(s)").format(
+                    __version__, be.display_path(be.CLI), c.get('rate', '?'),
+                    c.get('force_quantum') or c.get('quantum', '?'), h.get('audio', {}).get('playback_streams', 0)))
         be.run_async(be.status, done, probe)
 
     def refresh_auto(self):
@@ -2866,8 +2969,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def set_mode(self, mode):
         def done(r, err):
-            self.toast("Modo automático: Atlas elige el perfil según lo que suena" if mode == "auto"
-                       else "Modo manual: los perfiles solo cambian cuando los eliges")
+            self.toast(tr("Modo automático: Atlas elige el perfil según lo que suena") if mode == "auto"
+                       else tr("Modo manual: los perfiles solo cambian cuando los eliges"))
             self.refresh_auto()
         be.run_async(be.auto_set, done, mode == "auto")
 
@@ -2890,15 +2993,15 @@ class MainWindow(Adw.ApplicationWindow):
         for sw in switches:
             sw.set_output(mode)
             sw.set_sensitive(False)
-        self.toast("Cambiando a " + ("auriculares…" if mode == "headphones" else "altavoces…"))
+        self.toast(tr("Cambiando a ") + ("auriculares…" if mode == "headphones" else "altavoces…"))
 
         def done(r, err):
             self._out_busy = False
             for sw in switches:
                 sw.set_sensitive(True)
             rc, out = r if r else (1, str(err))
-            last = out.strip().splitlines()[-1] if out.strip() else "sin respuesta de la CLI"
-            self.toast(last if rc == 0 else f"No pude cambiar la salida: {last}")
+            last = out.strip().splitlines()[-1] if out.strip() else tr("sin respuesta de la CLI")
+            self.toast(last if rc == 0 else tr("No pude cambiar la salida: {0}").format(last))
             self.refresh_output()   # si falló, el selector vuelve a la salida real
             self.load_dsp()
             self.refresh()
@@ -2914,7 +3017,7 @@ class MainWindow(Adw.ApplicationWindow):
     def load_dsp(self):
         def done(r, err):
             if err:
-                self.toast(f"DSP no disponible: {err}")
+                self.toast(tr("DSP no disponible: {0}").format(err))
                 return
             state, presets = r
             self.dsp = state
@@ -2938,13 +3041,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     # --- acciones ---
     def apply_profile(self, pid):
-        self.toast(f"Aplicando «{self.profile_name(pid)}»…")
+        self.toast(tr("Aplicando «{0}»…").format(self.profile_name(pid)))
 
         def done(r, err):
             rc, out = r if r else (1, str(err))
             paused = rc == 0 and be.auto_mode()["mode"] == "auto-paused"
-            self.toast(f"Perfil «{self.profile_name(pid)}» aplicado"
-                       + (" · el automático vuelve cuando cambie lo que suena" if paused else "")
+            self.toast(tr("Perfil «{0}» aplicado").format(self.profile_name(pid))
+                       + (tr(" · el automático vuelve cuando cambie lo que suena") if paused else "")
                        if rc == 0 else f"Error: {out[-200:]}")
             self.refresh()
             self.refresh_auto()
@@ -2953,12 +3056,12 @@ class MainWindow(Adw.ApplicationWindow):
         be.run_async(be.apply_profile, done, pid)
 
     def test_tone(self):
-        self.toast("Tono de prueba…")
+        self.toast(tr("Tono de prueba…"))
         be.run_async(be.test_tone, lambda r, e: None, self.default_sink)
 
     def copy(self, text):
         self.get_clipboard().set(text)
-        self.toast("Copiado")
+        self.toast(tr("Copiado"))
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(text)), timeout=4))
@@ -3002,6 +3105,6 @@ def main(argv=None) -> int:
             start_page = argv[i + 1]
             del argv[i:i + 2]
     if not os.environ.get("WAYLAND_DISPLAY"):
-        print("Atlas Audio requiere una sesión Wayland (WAYLAND_DISPLAY no está definido).", file=sys.stderr)
+        print(tr("Atlas Audio requiere una sesión Wayland (WAYLAND_DISPLAY no está definido)."), file=sys.stderr)
         return 1
     return App(start_page).run(argv)

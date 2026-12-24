@@ -54,9 +54,11 @@ Guía para quien abre el código por primera vez. Para usar el programa, mira el
 
 | Módulo | Qué hace |
 |---|---|
+| `atlas_i18n.c` | Idiomas: `_("…")` devuelve el texto (escrito en español en el código) en el idioma elegido (`ui.language` = es/en/auto o `ATLAS_LANG`) con el catálogo `i18n/<idioma>.json`; lo que no esté traducido sale en español. Tablas estáticas con `N_()` y `_()` al usarlas. Comando `lang`. La ventana usa el mismo catálogo e idioma (`gui/atlasaudio/i18n.py`, `tr()`), preguntando a `audio-profile lang status --json`. `scripts/i18n.py` saca las frases (C, Python y nombre/descripción de `profiles/*/profile.conf`) y comprueba el catálogo. |
 | `atlas_audio.c` | Foto del estado de audio (tarjetas, sinks, streams) vía `pactl -f json`. |
 | `atlas_health.c`, `atlas_probe.c` | ¿Funciona el audio? Por niveles, hasta mirar si la tarjeta consume muestras de verdad. |
 | `atlas_silence.c` | ¿Sale sonido de verdad? Escucha la captura What U Hear (y un tono de −70 dBFS si hay silencio) para detectar el chip mudo; `card-check`, `card-reset` (pkexec → `data/root/atlas-card-reset`). |
+| `atlas_smartvol.c` | Smart Volume en cualquier tarjeta: el del chip si la salida actual lo tiene (control `FX: Smart Volume Playback Switch`), si no el de software: `compressor#90` (subida, Boosting), `compressor#91` (bajada) y `limiter#90` al final de los presets `Atlas_*`. En los archivos van como deben sonar fuera de los juegos; el daemon los ajusta en vivo por el socket de EasyEffects (`set_property`) tras cada carga de preset y al cambiar perfil, salida o configuración. Comando `smartvol`, sección del doctor. |
 | `atlas_rt.c` | Tiempo real y micrófono: qué programas usan el audio (lo que suena, lo que graba, EasyEffects, PipeWire; los clientes PulseAudio cuentan como pipewire-pulse) y si su hilo de audio es SCHED_FIFO/RR; configuraciones de PipeWire sin `module-rt`; preset de entrada de EasyEffects que borra la voz; aviso del daemon (una vez por programa). Lo usa `doctor`. |
 | `atlas_recover.c` | Recuperación escalonada: reabrir la tarjeta, reiniciar pipewire-pulse, reiniciar PipeWire. |
 | `atlas_doctor.c` | Diagnóstico completo (`audio-profile doctor`). |

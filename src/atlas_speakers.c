@@ -9,6 +9,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_base.h"
 #include "atlas_dsp.h"
 #include "atlas_output.h"
@@ -23,7 +24,8 @@
 
 static const char *const ch_names[ATLAS_SPK_CHANNELS] = { "fl", "fr", "fc", "lfe", "rl", "rr" };
 static const char *const ch_labels[ATLAS_SPK_CHANNELS] = {
-    "frontal izquierdo", "frontal derecho", "central", "subwoofer", "trasero izquierdo", "trasero derecho"
+    N_("frontal izquierdo"), N_("frontal derecho"), N_("central"), N_("subwoofer"), N_("trasero izquierdo"),
+    N_("trasero derecho")
 };
 
 int atlas_spk_channel(const char *name)
@@ -37,7 +39,7 @@ int atlas_spk_channel(const char *name)
 
 const char *atlas_spk_channel_label(int ch)
 {
-    return ch >= 0 && ch < ATLAS_SPK_CHANNELS ? ch_labels[ch] : "";
+    return ch >= 0 && ch < ATLAS_SPK_CHANNELS ? _(ch_labels[ch]) : "";
 }
 
 const char *atlas_spk_group_control(const char *group)
@@ -218,11 +220,11 @@ static int play(const short *buf, int frames)
     int rc;
 
     if (atlas_output_mode() == ATLAS_OUT_HEADPHONES) {
-        fprintf(stderr, "Estás en auriculares: pasa a los altavoces para probarlos.\n");
+        fprintf(stderr, _("Estás en auriculares: pasa a los altavoces para probarlos.\n"));
         return -1;
     }
     if (card_sink(sink, sizeof(sink)) != 0) {
-        fprintf(stderr, "No encuentro la salida 5.1 de la tarjeta.\n");
+        fprintf(stderr, _("No encuentro la salida 5.1 de la tarjeta.\n"));
         return -1;
     }
     atlas_mkdirs(atlas_state_dir());
@@ -280,12 +282,12 @@ static int set_control_db(int card, const char *control, double db)
 static int cmd_level(int argc, char **argv)
 {
     static const char *const groups[] = { "rear", "center", "lfe", NULL };
-    static const char *const labels[] = { "Traseros", "Central", "Subwoofer", NULL };
+    static const char *const labels[] = { N_("Traseros"), N_("Central"), N_("Subwoofer"), NULL };
     int card = card_index(), i;
     double front;
 
     if (card < 0 || control_db(card, "Front", &front) != 0) {
-        fprintf(stderr, "Esta tarjeta no tiene niveles por altavoz (Front/Surround/Center/LFE).\n");
+        fprintf(stderr, _("Esta tarjeta no tiene niveles por altavoz (Front/Surround/Center/LFE).\n"));
         return 1;
     }
     if (argc >= 2) {
@@ -294,7 +296,7 @@ static int cmd_level(int argc, char **argv)
         double rel = strtod(argv[1], &end), want, got;
         char *save[] = { "save" };
         if (!ctl || end == argv[1] || *end || rel < ATLAS_SPK_LEVEL_MIN || rel > ATLAS_SPK_LEVEL_MAX) {
-            fprintf(stderr, "Uso: audio-profile speakers level <rear|center|lfe> <dB %g..%g respecto a los frontales>\n",
+            fprintf(stderr, _("Uso: audio-profile speakers level <rear|center|lfe> <dB %g..%g respecto a los frontales>\n"),
                     ATLAS_SPK_LEVEL_MIN, ATLAS_SPK_LEVEL_MAX);
             return 2;
         }
@@ -303,7 +305,7 @@ static int cmd_level(int argc, char **argv)
             return 1;
         /* el control tiene un máximo: decir lo que quedó de verdad */
         if (control_db(card, ctl, &got) == 0 && fabs(got - want) > 0.6)
-            printf("Aviso: el control llega como mucho a %+.1f dB respecto a los frontales.\n", got - front);
+            printf(_("Aviso: el control llega como mucho a %+.1f dB respecto a los frontales.\n"), got - front);
         /* que forme parte de tu base de volumen (si no, el daemon lo devolvería) */
         if (atlas_cmd_base(1, save) != 0)
             return 1;
@@ -321,11 +323,11 @@ static int cmd_level(int argc, char **argv)
         atlas_json_print(b);
         return 0;
     }
-    printf("Frontales  : %+.1f dB (referencia)\n", front);
+    printf(_("Frontales  : %+.1f dB (referencia)\n"), front);
     for (i = 0; groups[i]; i++) {
         double v;
         if (control_db(card, atlas_spk_group_control(groups[i]), &v) == 0)
-            printf("%-11s: %+.1f dB respecto a los frontales\n", labels[i], v - front);
+            printf(_("%-11s: %+.1f dB respecto a los frontales\n"), _(labels[i]), v - front);
     }
     return 0;
 }
@@ -340,7 +342,7 @@ int atlas_cmd_speakers(int argc, char **argv)
         if (secs < 1 || secs > SPK_MAX_S)
             secs = SPK_DEFAULT_S;
         if (strcmp(argv[1], "all") && atlas_spk_channel(argv[1]) < 0) {
-            fprintf(stderr, "Altavoz desconocido: usa fl, fr, fc, lfe, rl, rr o all.\n");
+            fprintf(stderr, _("Altavoz desconocido: usa fl, fr, fc, lfe, rl, rr o all.\n"));
             return 2;
         }
         first = strcmp(argv[1], "all") ? atlas_spk_channel(argv[1]) : 0;
@@ -356,7 +358,7 @@ int atlas_cmd_speakers(int argc, char **argv)
             else
                 atlas_spk_noise(buf, frames, ch, 500.0, 2000.0, SPK_NOISE_DBFS, 1234u + ch);
             if (!atlas_json_mode)
-                printf("Sonando: %s\n", atlas_spk_channel_label(ch));
+                printf(_("Sonando: %s\n"), atlas_spk_channel_label(ch));
             fflush(stdout);
             rc = play(buf, frames);
         }
@@ -372,7 +374,7 @@ int atlas_cmd_speakers(int argc, char **argv)
          * del cruce; si el paso es bueno, el tono no se hunde ni se dispara */
         atlas_spk_sweep(buf, frames, 0x3u, 40.0, 250.0, SPK_SWEEP_DBFS);
         if (!atlas_json_mode)
-            puts("Barrido de 40 a 250 Hz por los frontales: debería sonar parejo al pasar de 120 Hz.");
+            puts(_("Barrido de 40 a 250 Hz por los frontales: debería sonar parejo al pasar de 120 Hz."));
         fflush(stdout);
         rc = play(buf, frames);
         free(buf);
@@ -380,8 +382,8 @@ int atlas_cmd_speakers(int argc, char **argv)
     }
     if (!strcmp(sub, "level"))
         return cmd_level(argc - 1, argv + 1);
-    fprintf(stderr, "Uso: audio-profile speakers test <fl|fr|fc|lfe|rl|rr|all> [segundos]\n"
+    fprintf(stderr, _("Uso: audio-profile speakers test <fl|fr|fc|lfe|rl|rr|all> [segundos]\n"
                     "     audio-profile speakers sweep\n"
-                    "     audio-profile speakers level [rear|center|lfe <dB>]\n");
+                    "     audio-profile speakers level [rear|center|lfe <dB>]\n"));
     return 2;
 }

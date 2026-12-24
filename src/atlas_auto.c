@@ -4,6 +4,7 @@
 #include <fnmatch.h>
 #include <glob.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include <gio/gio.h>
 
 #include "atlas_auto.h"
@@ -128,15 +130,15 @@ int atlas_apply_profile_id(const char *id, int by_auto)
     AudioProfile p;
 
     if (!id || !atlas_safe_name(id)) {
-        fprintf(stderr, "Nombre de perfil no válido.\n");
+        fprintf(stderr, _("Nombre de perfil no válido.\n"));
         return -1;
     }
     if (profile_load(id, &p) != 0) {
-        fprintf(stderr, "No pude cargar perfil: %s\n", id);
+        fprintf(stderr, _("No pude cargar perfil: %s\n"), id);
         return -1;
     }
     if (profile_apply(&p) != 0) {
-        fprintf(stderr, "No pude aplicar perfil: %s\n", id);
+        fprintf(stderr, _("No pude aplicar perfil: %s\n"), id);
         return -1;
     }
     if (!by_auto)
@@ -682,11 +684,11 @@ int atlas_auto_assign(const char *profile, const char *conds)
     AudioProfile p;
 
     if (!atlas_safe_name(profile) || profile_load(profile, &p) != 0) {
-        fprintf(stderr, "Perfil desconocido: %s\n", profile);
+        fprintf(stderr, _("Perfil desconocido: %s\n"), profile);
         return -1;
     }
     if (!conds || !*conds || strpbrk(conds, "\n\r")) {
-        fprintf(stderr, "Condición no válida.\n");
+        fprintf(stderr, _("Condición no válida.\n"));
         return -1;
     }
     atlas_mkdirs(atlas_config_dir());
@@ -839,16 +841,69 @@ int atlas_duck_should_lower(const AtlasAutoStream *s, const char *music_apps, in
 
 int atlas_duck_volume(int original, int pct)
 {
-    int v = original * pct / 100;
+    /* El % de pactl es cúbico: 30 % ahí son -31 dB, casi silencio. pct es el
+     * % de lo que se oye (amplitud): 30 % = -10,5 dB, baja pero se escucha.
+     * Silencio total lo decides tú con el volumen del propio programa. */
+    int v;
+    if (original <= 0)
+        return original;
+    if (pct <= 0 || pct >= 100)
+        return original;
+    v = (int)lround(original * cbrt(pct / 100.0));
     return v < 1 ? 1 : v;
 }
+
+/* ===================================================== detector de voz */
+
+double atlas_vad_dbfs(const short *s, int n)
+{
+    double sum = 0;
+    int i;
+    if (!s || n <= 0)
+        return -120.0;
+    for (i = 0; i < n; i++)
+        sum += (double)s[i] * s[i];
+    sum = sqrt(sum / n) / 32768.0;
+    return sum > 1e-6 ? 20.0 * log10(sum) : -120.0;
+}
+
+int atlas_vad_feed(AtlasVad *v, double dbfs, long long now_ms)
+{
+    int before = v->voice;
+
+    if (dbfs > ATLAS_VAD_THRESHOLD_DB) {
+        /* un golpe suelto (un clic, el aviso de Meet) no cuenta: hace falta
+         * sonido seguido */
+        if (++v->loud >= ATLAS_VAD_ATTACK_BLOCKS) {
+            v->voice = 1;
+            v->last_loud = now_ms;
+        }
+    } else {
+        v->loud = 0;
+    }
+    atlas_vad_expire(v, now_ms);
+    return v->voice != before;
+}
+
+int atlas_vad_expire(AtlasVad *v, long long now_ms)
+{
+    /* entre frase y frase la música sigue baja: solo vuelve tras un rato
+     * de silencio */
+    if (v->voice && now_ms - v->last_loud > ATLAS_VAD_HOLD_MS) {
+        v->voice = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* ================================================= llamadas y volúmenes */
 
 /*
  * ¿Hay una llamada en el navegador (WhatsApp Web, Meet...) o en una app de
  * llamadas? Se nota en que graba del micrófono: el navegador solo abre la
- * captura mientras una página usa el micrófono.
+ * captura mientras una página usa el micrófono. bins = esos programas.
  */
-static int mic_call_active(void)
+static int mic_call_binaries(char *bins, size_t bn)
 {
     const char *mic = atlas_conf_get("duck.mic_apps"), *calls = atlas_conf_get("duck.call_apps");
     char *json = NULL;
@@ -856,6 +911,8 @@ static int mic_call_active(void)
     int found = 0;
     guint i;
 
+    if (bn)
+        bins[0] = '\0';
     if (atlas_runl(&json, 3000, "pactl", "-f", "json", "list", "source-outputs", NULL) != 0) {
         free(json);
         return 0;
@@ -863,13 +920,18 @@ static int mic_call_active(void)
     p = json_parser_new();
     if (json_parser_load_from_data(p, json, -1, NULL) && JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p))) {
         JsonArray *arr = json_node_get_array(json_parser_get_root(p));
-        for (i = 0; i < json_array_get_length(arr) && !found; i++) {
+        for (i = 0; i < json_array_get_length(arr); i++) {
             JsonObject *o = json_array_get_object_element(arr, i);
             JsonObject *props = json_object_has_member(o, "properties")
                                     ? json_object_get_object_member(o, "properties") : NULL;
+            const char *bin = pstr(props, "application.process.binary");
             if (json_object_has_member(o, "corked") && json_object_get_boolean_member(o, "corked"))
                 continue;
-            found = atlas_duck_capture_is_call(pstr(props, "application.process.binary"), mic, calls);
+            if (atlas_duck_capture_is_call(bin, mic, calls) && !in_list(bins, bin)) {
+                size_t l = strlen(bins);
+                snprintf(bins + l, bn > l ? bn - l : 0, "%s%s", l ? "," : "", bin);
+                found = 1;
+            }
         }
     }
     g_object_unref(p);
@@ -878,6 +940,8 @@ static int mic_call_active(void)
 }
 
 #define DUCK_MAX 8
+#define DUCK_FADE_DOWN_MS 600    /* bajar: rápido pero sin golpe */
+#define DUCK_FADE_UP_MS   2500   /* devolver: gradual */
 
 static struct {
     int index;
@@ -886,10 +950,28 @@ static struct {
     char app[128];
 } ducked[DUCK_MAX], orphan[DUCK_MAX];
 static int nducked, norphan;
+/* streams cuyo volumen cambiaste tú durante la llamada: no se tocan más */
+static int overridden[DUCK_MAX], noverridden;
+/* lo que suena de la llamada (para el detector de voz del daemon) */
+static int call_streams[DUCK_MAX], ncall_streams;
+static int vad_voice = -1;   /* -1 sin detector, 0 silencio, 1 alguien habla */
 
 static int duck_active(void)
 {
     return nducked > 0;
+}
+
+void atlas_duck_set_voice(int voice)
+{
+    vad_voice = voice;
+}
+
+int atlas_duck_call_streams(int *out, int max)
+{
+    int i;
+    for (i = 0; i < ncall_streams && i < max; i++)
+        out[i] = call_streams[i];
+    return i;
 }
 
 static void set_stream_volume(int index, int pct)
@@ -900,43 +982,212 @@ static void set_stream_volume(int index, int pct)
     atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL);
 }
 
-/* Baja la música (con vídeos y llamadas) y los juegos (con llamadas) y los
- * devuelve a su volumen cuando termina. */
+/* ------------------------------------------------ cambios de volumen suaves
+ * Nada va de golpe: se baja en DUCK_FADE_DOWN_MS y se devuelve en
+ * DUCK_FADE_UP_MS, con pasos que da el daemon (atlas_duck_fade_step). */
+static struct {
+    int index, from, to, cur;
+    long long t0;
+    int dur;
+} fades[DUCK_MAX];
+static int nfades;
+
+int atlas_duck_fade_value(int from, int to, long long elapsed_ms, int dur_ms)
+{
+    double t, e;
+    if (dur_ms <= 0 || elapsed_ms >= dur_ms)
+        return to;
+    if (elapsed_ms <= 0)
+        return from;
+    t = (double)elapsed_ms / dur_ms;
+    e = t * t * (3.0 - 2.0 * t);   /* empieza y acaba despacio */
+    return (int)lround(from + (to - from) * e);
+}
+
+static int fade_find(int index)
+{
+    int i;
+    for (i = 0; i < nfades; i++)
+        if (fades[i].index == index)
+            return i;
+    return -1;
+}
+
+static void fade_drop(int i)
+{
+    fades[i] = fades[--nfades];
+}
+
+/* desde donde está ahora (si ya iba a medias, desde ese punto) */
+static void fade_start(int index, int from, int to, int dur)
+{
+    int i = fade_find(index);
+    if (i >= 0) {
+        from = fades[i].cur;
+        fade_drop(i);
+    }
+    if (from == to || from < 0 || nfades >= DUCK_MAX) {
+        if (from != to)
+            set_stream_volume(index, to);
+        return;
+    }
+    fades[nfades].index = index;
+    fades[nfades].from = fades[nfades].cur = from;
+    fades[nfades].to = to;
+    fades[nfades].t0 = atlas_now_ms();
+    fades[nfades].dur = dur;
+    nfades++;
+}
+
+/* ¿vol es un punto por el que ya pasó (o casi) el cambio suave? Lo que lee
+ * pactl puede ir un paso por detrás de lo último que pusimos. */
+static int fade_passed(int i, int vol)
+{
+    int lo = fades[i].from < fades[i].cur ? fades[i].from : fades[i].cur;
+    int hi = fades[i].from < fades[i].cur ? fades[i].cur : fades[i].from;
+    return vol >= lo - 1 && vol <= hi + 1;
+}
+
+int atlas_duck_fading(void)
+{
+    return nfades > 0;
+}
+
+int atlas_duck_fade_step(void)
+{
+    long long now = atlas_now_ms();
+    int i = 0;
+    while (i < nfades) {
+        int v = atlas_duck_fade_value(fades[i].from, fades[i].to, now - fades[i].t0, fades[i].dur);
+        int done = v == fades[i].to;
+        if (v != fades[i].cur) {
+            char idx[16], vol[16];
+            snprintf(idx, sizeof(idx), "%d", fades[i].index);
+            snprintf(vol, sizeof(vol), "%d%%", v);
+            if (atlas_runl(NULL, 3000, "pactl", "set-sink-input-volume", idx, vol, NULL) != 0)
+                done = 1;   /* el stream ya no existe */
+            fades[i].cur = v;
+        }
+        if (done)
+            fade_drop(i);
+        else
+            i++;
+    }
+    return nfades > 0;
+}
+
+void atlas_duck_restore_all(void)
+{
+    int j;
+    for (j = 0; j < nducked; j++) {
+        int f = fade_find(ducked[j].index);
+        if (f >= 0)
+            fade_drop(f);
+        if (ducked[j].saved > 0)
+            set_stream_volume(ducked[j].index, ducked[j].saved);
+    }
+    nducked = 0;
+    /* lo que ya estaba volviendo: directo a su volumen */
+    for (j = 0; j < nfades; j++)
+        set_stream_volume(fades[j].index, fades[j].to);
+    nfades = 0;
+}
+
+static int is_overridden(int index)
+{
+    int i;
+    for (i = 0; i < noverridden; i++)
+        if (overridden[i] == index)
+            return 1;
+    return 0;
+}
+
+/* Baja la música (con vídeos y cuando alguien habla en una llamada) y los
+ * juegos (cuando alguien habla en una llamada) y los devuelve después. */
 static void duck_pass(const AtlasAutoStream *st, int n)
 {
+    static int have_vad = -1;
     const char *music = atlas_conf_get("duck.music_apps"), *calls = atlas_conf_get("duck.call_apps");
     int enabled = atlas_conf_bool("duck.enabled"), games = atlas_conf_bool("duck.games");
-    int i, j, voice = 0, call = 0, candidates = 0, lowered = 0, restored = 0;
+    int i, j, voice = 0, call = 0, call_open = 0, candidates = 0, lowered = 0, restored = 0;
+    char bins[256] = "";
 
+    if (have_vad < 0)
+        have_vad = atlas_have_cmd("pw-record");
+    ncall_streams = 0;
     if (enabled) {
         for (i = 0; i < n; i++) {
-            voice |= atlas_duck_is_voice(&st[i], music, calls);
-            call |= atlas_duck_is_call(&st[i], music, calls);
+            call_open |= atlas_duck_is_call(&st[i], music, calls);
             candidates |= atlas_duck_is_music(&st[i], music) || (games && atlas_duck_is_game(&st[i]));
         }
         /* el micrófono solo se mira si hay algo que bajar */
-        if (!call && candidates && mic_call_active())
-            call = 1;
+        if (candidates && mic_call_binaries(bins, sizeof(bins)))
+            call_open = 1;
+        for (i = 0; i < n; i++) {
+            const AtlasAutoStream *x = &st[i];
+            int of_call = call_open && !x->corked && x->index >= 0 && !atlas_duck_is_music(x, music) &&
+                          !atlas_duck_is_game(x) && (atlas_duck_is_call(x, music, calls) || in_list(bins, x->binary));
+            if (of_call && ncall_streams < DUCK_MAX)
+                call_streams[ncall_streams++] = x->index;
+            /* la pestaña de la llamada no cuenta como vídeo: decide el detector de voz */
+            if (!of_call)
+                voice |= atlas_duck_is_voice(x, music, calls);
+        }
+        /* con la llamada abierta pero nadie hablando, la música suena normal */
+        if (call_open)
+            call = have_vad ? (ncall_streams > 0 && vad_voice == 1) : 1;
     }
+    if (!call_open && !voice)
+        noverridden = 0;   /* terminó: la próxima llamada vuelve a bajar todo */
     /* devolver lo que ya no hay que bajar (o el stream ya no existe) */
     for (j = 0; j < nducked;) {
-        int alive = -1;
+        int alive = -1, f;
         for (i = 0; i < n; i++)
             if (st[i].index == ducked[j].index)
                 alive = i;
+        /* le cambiaste el volumen tú: se queda como lo dejaste */
+        f = fade_find(ducked[j].index);
+        if (alive >= 0 && st[alive].volume >= 0 &&
+            (f >= 0 ? !fade_passed(f, st[alive].volume) : st[alive].volume != ducked[j].lowered)) {
+            if (f >= 0)
+                fade_drop(f);
+            if (noverridden < DUCK_MAX && (call_open || voice))
+                overridden[noverridden++] = ducked[j].index;
+            ducked[j] = ducked[--nducked];
+            continue;
+        }
         if (alive >= 0 && enabled && atlas_duck_should_lower(&st[alive], music, voice, call, games)) {
             j++;
             continue;
         }
         if (alive >= 0 && ducked[j].saved > 0) {
-            set_stream_volume(ducked[j].index, ducked[j].saved);
+            fade_start(ducked[j].index, st[alive].volume, ducked[j].saved, DUCK_FADE_UP_MS);
             restored++;
+        } else if (alive < 0 && f >= 0) {
+            /* se cerró a medio bajar: WirePlumber recuerda ese punto */
+            ducked[j].lowered = fades[f].cur;
+            fade_drop(f);
+            if (ducked[j].app[0] && norphan < DUCK_MAX)
+                orphan[norphan++] = ducked[j];
         } else if (alive < 0 && ducked[j].app[0] && norphan < DUCK_MAX) {
             /* se cerró bajado: WirePlumber recuerda ese volumen y el próximo
              * arranque saldría bajo; se corrige cuando vuelva a aparecer */
             orphan[norphan++] = ducked[j];
         }
         ducked[j] = ducked[--nducked];
+    }
+    /* lo movieron a mano mientras volvía: se queda donde lo dejaron */
+    for (j = 0; j < nfades;) {
+        int k, moved = 0;
+        for (i = 0; i < n; i++)
+            if (st[i].index == fades[j].index && st[i].volume >= 0 && !fade_passed(j, st[i].volume))
+                moved = 1;
+        for (k = 0; k < nducked; k++)
+            moved &= ducked[k].index != fades[j].index;   /* los bajados ya se miraron arriba */
+        if (moved)
+            fade_drop(j);
+        else
+            j++;
     }
     for (j = 0; j < norphan;) {
         int fixed = 0;
@@ -953,27 +1204,30 @@ static void duck_pass(const AtlasAutoStream *st, int n)
     }
     /* bajar lo nuevo */
     for (i = 0; enabled && i < n && nducked < DUCK_MAX; i++) {
-        int pct = atlas_conf_int("duck.level"), already = 0;
-        if (st[i].volume <= 0 || !atlas_duck_should_lower(&st[i], music, voice, call, games))
+        int pct = atlas_conf_int("duck.level"), already = 0, f;
+        if (st[i].volume <= 0 || is_overridden(st[i].index) ||
+            !atlas_duck_should_lower(&st[i], music, voice, call, games))
             continue;
         for (j = 0; j < nducked; j++)
             already |= ducked[j].index == st[i].index;
         if (already)
             continue;
+        /* si aún estaba volviendo, lo suyo es el volumen al que volvía */
+        f = fade_find(st[i].index);
         ducked[nducked].index = st[i].index;
-        ducked[nducked].saved = st[i].volume;
-        ducked[nducked].lowered = atlas_duck_volume(st[i].volume, pct > 0 && pct < 100 ? pct : 30);
+        ducked[nducked].saved = f >= 0 && fades[f].to > fades[f].from ? fades[f].to : st[i].volume;
+        ducked[nducked].lowered = atlas_duck_volume(ducked[nducked].saved, pct > 0 && pct < 100 ? pct : 30);
         snprintf(ducked[nducked].app, sizeof(ducked[nducked].app), "%s", st[i].app);
-        set_stream_volume(st[i].index, ducked[nducked].lowered);
+        fade_start(st[i].index, st[i].volume, ducked[nducked].lowered, DUCK_FADE_DOWN_MS);
         nducked++;
         lowered++;
     }
     if (lowered) {
-        printf("volumen bajado mientras suena %s\n", call ? "una llamada" : "otra cosa");
+        printf(_("volumen bajado: %s\n"), call ? _("alguien habla en la llamada") : _("suena un vídeo"));
         fflush(stdout);
     }
     if (restored) {
-        printf("volumen devuelto\n");
+        printf(_("volumen devuelto\n"));
         fflush(stdout);
     }
 }
@@ -1028,7 +1282,7 @@ int atlas_auto_tick(void)
     if (s.manual_lock) {
         if (!atlas_auto_should_release(&s, winner))
             return 0;
-        printf("auto: cambió lo que suena (%s), vuelve el modo automático\n", winner);
+        printf(_("auto: cambió lo que suena (%s), vuelve el modo automático\n"), winner);
         fflush(stdout);
         s.manual_lock = 0;
         s.lock_winner[0] = '\0';
@@ -1039,7 +1293,7 @@ int atlas_auto_tick(void)
     apply = winner;
     if (night_now() && atlas_night_replaces(winner)) {
         apply = "night";
-        snprintf(night_reason, sizeof(night_reason), "%s (horario de noche → night)", reason);
+        snprintf(night_reason, sizeof(night_reason), _("%s (horario de noche → night)"), reason);
         snprintf(reason, sizeof(reason), "%.*s", (int)sizeof(reason) - 1, night_reason);
     }
     if (!strcmp(apply, s.current)) {
@@ -1051,7 +1305,7 @@ int atlas_auto_tick(void)
         return 0;
     }
 
-    printf("auto: %s\n", reason);
+    printf(_("auto: %s\n"), reason);
     fflush(stdout);
     if (atlas_apply_profile_id(apply, 1) == 0) {
         snprintf(s.current, sizeof(s.current), "%s", apply);
@@ -1080,23 +1334,23 @@ int atlas_cmd_auto(int argc, char **argv)
         s.enabled = 1;
         s.manual_lock = 0;
         s.lock_winner[0] = '\0';
-        snprintf(s.reason, sizeof(s.reason), "automático activado");
+        snprintf(s.reason, sizeof(s.reason), _("automático activado"));
         atlas_auto_state_save(&s);
-        puts("Modo automático: Atlas elige el perfil según lo que suena.");
+        puts(_("Modo automático: Atlas elige el perfil según lo que suena."));
         return 0;
     }
     if (!strcmp(sub, "off")) {
         s.enabled = 0;
         atlas_auto_state_save(&s);
-        puts("Modo manual: los perfiles solo cambian cuando los eliges tú.");
+        puts(_("Modo manual: los perfiles solo cambian cuando los eliges tú."));
         return 0;
     }
     if (!strcmp(sub, "assign")) {
         char conds[384] = "";
         if (argc < 3) {
-            fprintf(stderr, "Uso: audio-profile auto assign <perfil> <condición...>\n"
+            fprintf(stderr, _("Uso: audio-profile auto assign <perfil> <condición...>\n"
                             "  p. ej.  audio-profile auto assign racing steam=244210\n"
-                            "          audio-profile auto assign fps binary=cs2\n");
+                            "          audio-profile auto assign fps binary=cs2\n"));
             return 2;
         }
         for (i = 2; i < argc; i++) {
@@ -1105,7 +1359,7 @@ int atlas_cmd_auto(int argc, char **argv)
         }
         if (atlas_auto_assign(argv[1], conds) != 0)
             return 1;
-        printf("Regla añadida: %s %s\n", argv[1], conds);
+        printf(_("Regla añadida: %s %s\n"), argv[1], conds);
         return 0;
     }
     if (!strcmp(sub, "rules")) {
@@ -1137,7 +1391,7 @@ int atlas_cmd_auto(int argc, char **argv)
 
     if (!strcmp(sub, "once")) {
         if (!winner[0]) {
-            puts("Nada sonando: se mantiene el perfil actual.");
+            puts(_("Nada sonando: se mantiene el perfil actual."));
             return 0;
         }
         printf("%s\n", reason);
@@ -1186,25 +1440,25 @@ int atlas_cmd_auto(int argc, char **argv)
         return 0;
     }
 
-    printf("Modo                : %s\n",
-           !s.enabled ? "manual (los perfiles solo cambian cuando los eliges; audio-profile auto on)"
-           : s.manual_lock ? "automático en pausa: elegiste un perfil a mano; vuelve solo cuando cambie lo que suena"
-                           : "automático");
-    printf("Perfil actual       : %s%s%s\n", s.current[0] ? s.current : "-",
+    printf(_("Modo                : %s\n"),
+           !s.enabled ? _("manual (los perfiles solo cambian cuando los eliges; audio-profile auto on)")
+           : s.manual_lock ? _("automático en pausa: elegiste un perfil a mano; vuelve solo cuando cambie lo que suena")
+                           : _("automático"));
+    printf(_("Perfil actual       : %s%s%s\n"), s.current[0] ? s.current : "-",
            s.reason[0] ? " · " : "", s.reason);
-    printf("Ganador ahora       : %s\n", winner[0] ? reason : "nada sonando");
-    puts("\nStreams:");
+    printf(_("Ganador ahora       : %s\n"), winner[0] ? reason : _("nada sonando"));
+    puts(_("\nStreams:"));
     for (i = 0; i < n; i++) {
         printf("  %-16s %-24s %s%s%s%s%s → %s\n", st[i].binary[0] ? st[i].binary : "?",
-               st[i].app, st[i].corked ? "[pausa] " : "",
+               st[i].app, st[i].corked ? _("[pausa] ") : "",
                st[i].steam_appid[0] ? "steam=" : "", st[i].steam_appid,
-               st[i].genre[0] ? " género=" : "", st[i].genre,
-               st[i].profile[0] ? st[i].profile : "(sin regla)");
+               st[i].genre[0] ? _(" género=") : "", st[i].genre,
+               st[i].profile[0] ? st[i].profile : _("(sin regla)"));
         if (st[i].mpris[0])
             printf("      ▶ %s%s%s\n", st[i].mpris, st[i].url[0] ? "  " : "", st[i].url);
     }
     if (!n)
-        puts("  (ninguno)");
+        puts(_("  (ninguno)"));
     return 0;
 }
 
@@ -1216,23 +1470,23 @@ int atlas_cmd_duck(int argc, char **argv)
 
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         atlas_conf_set("duck.enabled", !strcmp(sub, "on") ? "yes" : "no");
-        printf("Bajar música (vídeos y llamadas) y juegos (llamadas): %s\n", !strcmp(sub, "on") ? "sí" : "no");
+        printf(_("Bajar música (vídeos y llamadas) y juegos (llamadas): %s\n"), !strcmp(sub, "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "games") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         atlas_conf_set("duck.games", !strcmp(argv[1], "on") ? "yes" : "no");
-        printf("Bajar los juegos durante las llamadas: %s\n", !strcmp(argv[1], "on") ? "sí" : "no");
+        printf(_("Bajar los juegos durante las llamadas: %s\n"), !strcmp(argv[1], "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "level") && argc > 1) {
         char *end;
         long v = strtol(argv[1], &end, 10);
         if (end == argv[1] || *end || v < 5 || v > 90) {
-            fprintf(stderr, "El nivel va de 5 a 90 (%% del volumen que tenía).\n");
+            fprintf(stderr, _("El nivel va de 5 a 90 (%% del volumen que tenía).\n"));
             return 2;
         }
         atlas_conf_set("duck.level", argv[1]);
-        printf("La música y los juegos bajan al %ld%% de su volumen.\n", v);
+        printf(_("La música y los juegos bajan al %ld%% de su volumen.\n"), v);
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -1250,14 +1504,14 @@ int atlas_cmd_duck(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("Bajar volumen   : %s\nJuegos en llamadas: %s\nNivel           : %d%%\nMúsica          : %s\n"
-               "Llamadas        : %s\nLlamadas con micro (navegador): %s\n",
-               atlas_conf_bool("duck.enabled") ? "sí" : "no", atlas_conf_bool("duck.games") ? "sí" : "no",
+        printf(_("Bajar volumen   : %s\nJuegos en llamadas: %s\nNivel           : %d%%\nMúsica          : %s\n"
+               "Llamadas        : %s\nLlamadas con micro (navegador): %s\n"),
+               atlas_conf_bool("duck.enabled") ? _("sí") : _("no"), atlas_conf_bool("duck.games") ? _("sí") : _("no"),
                atlas_conf_int("duck.level"), atlas_conf_get("duck.music_apps"), atlas_conf_get("duck.call_apps"),
                atlas_conf_get("duck.mic_apps"));
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile duck [status|on|off|level <5-90>|games on|off]\n");
+    fprintf(stderr, _("Uso: audio-profile duck [status|on|off|level <5-90>|games on|off]\n"));
     return 2;
 }
 
@@ -1267,19 +1521,19 @@ int atlas_cmd_night(int argc, char **argv)
 
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         atlas_conf_set("night.auto", !strcmp(sub, "on") ? "yes" : "no");
-        printf("Perfil de noche por horario (%s a %s): %s\n", atlas_conf_get("night.start"),
-               atlas_conf_get("night.end"), !strcmp(sub, "on") ? "sí" : "no");
+        printf(_("Perfil de noche por horario (%s a %s): %s\n"), atlas_conf_get("night.start"),
+               atlas_conf_get("night.end"), !strcmp(sub, "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "hours") && argc > 2) {
         if (atlas_hhmm_parse(argv[1]) < 0 || atlas_hhmm_parse(argv[2]) < 0 ||
             atlas_hhmm_parse(argv[1]) == atlas_hhmm_parse(argv[2])) {
-            fprintf(stderr, "Horas en formato HH:MM, distintas (p. ej. 23:00 07:00).\n");
+            fprintf(stderr, _("Horas en formato HH:MM, distintas (p. ej. 23:00 07:00).\n"));
             return 2;
         }
         atlas_conf_set("night.start", argv[1]);
         atlas_conf_set("night.end", argv[2]);
-        printf("Horario de noche: de %s a %s\n", argv[1], argv[2]);
+        printf(_("Horario de noche: de %s a %s\n"), argv[1], argv[2]);
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -1294,10 +1548,10 @@ int atlas_cmd_night(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("Perfil de noche por horario: %s (de %s a %s)%s\n", atlas_conf_bool("night.auto") ? "sí" : "no",
-               atlas_conf_get("night.start"), atlas_conf_get("night.end"), night_now() ? " · ahora es de noche" : "");
+        printf(_("Perfil de noche por horario: %s (de %s a %s)%s\n"), atlas_conf_bool("night.auto") ? _("sí") : _("no"),
+               atlas_conf_get("night.start"), atlas_conf_get("night.end"), night_now() ? _(" · ahora es de noche") : "");
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile night [status|on|off|hours <HH:MM> <HH:MM>]\n");
+    fprintf(stderr, _("Uso: audio-profile night [status|on|off|hours <HH:MM> <HH:MM>]\n"));
     return 2;
 }

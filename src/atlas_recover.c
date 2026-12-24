@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_audio.h"
 #include "atlas_health.h"
 #include "atlas_probe.h"
@@ -12,10 +13,10 @@
 
 static const char *level_names[] = { "evidence", "card-cycle", "pulse", "pipewire" };
 static const char *level_desc[] = {
-    "Capturar evidencia",
-    "Reabrir la tarjeta (perfil off → anterior)",
-    "Reiniciar pipewire-pulse",
-    "Reiniciar PipeWire, pipewire-pulse y WirePlumber",
+    N_("Capturar evidencia"),
+    N_("Reabrir la tarjeta (perfil off → anterior)"),
+    N_("Reiniciar pipewire-pulse"),
+    N_("Reiniciar PipeWire, pipewire-pulse y WirePlumber"),
 };
 
 /* ============================================================ eventos */
@@ -44,7 +45,7 @@ static void emit(const char *kind, int level, const char *msg)
         return;
     }
     if (!strcmp(kind, "level"))
-        printf("\n== Nivel %d: %s ==\n", level, msg);
+        printf(_("\n== Nivel %d: %s ==\n"), level, msg);
     else if (!strcmp(kind, "ok"))
         printf("  ✓ %s\n", msg);
     else if (!strcmp(kind, "fail"))
@@ -223,7 +224,7 @@ static int ask_heard(void)
     if (!isatty(STDIN_FILENO) || atlas_json_mode)
         return 1;
     atlas_test_tone(NULL, 1.0, 440, 0.12);
-    printf("  ¿Se oyó el tono? [s/N]: ");
+    printf(_("  ¿Se oyó el tono? [s/N]: "));
     fflush(stdout);
     if (!fgets(line, sizeof(line), stdin))
         return 0;
@@ -334,7 +335,7 @@ static int do_card_cycle(const AtlasHealth *h, char *detail, size_t n)
                  strlen(detail) ? ", " : "", c->description, c->active_profile);
     }
     if (ndone == 0) {
-        snprintf(detail, n, "no hay tarjeta ALSA activa que reabrir");
+        snprintf(detail, n, _("no hay tarjeta ALSA activa que reabrir"));
         return -1;
     }
     atlas_msleep(1500);
@@ -368,14 +369,14 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
     snprintf(report_path, rpn, "%s/recover-%s.txt", rdir, ts);
     for (from = 2; atlas_file_exists(report_path) && from < 100; from++)
         snprintf(report_path, rpn, "%s/recover-%s-%d.txt", rdir, ts, from);
-    emit("level", 0, level_desc[0]);
-    atlas_report_capture(report_path, "ANTES de cualquier acción", 0);
+    emit("level", 0, _(level_desc[0]));
+    atlas_report_capture(report_path, _("ANTES de cualquier acción"), 0);
     snprintf(msg, sizeof(msg), "informe: %s", report_path);
     emit("info", 0, msg);
 
     atlas_clock_query(&clock);
     atlas_health_check(initial, 1);
-    snprintf(msg, sizeof(msg), "estado inicial: servicios=%s conexión=%s hardware=%s · %s",
+    snprintf(msg, sizeof(msg), _("estado inicial: servicios=%s conexión=%s hardware=%s · %s"),
              atlas_level_name(initial->services), atlas_level_name(initial->connection),
              atlas_level_name(initial->hardware), initial->hardware_detail);
     emit(initial->overall == ATLAS_FAIL ? "fail" : "info", 0, msg);
@@ -383,7 +384,7 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
 
     /* instantánea a restaurar: la indicada, o la actual si el servidor respondía */
     if (o->snapshot && atlas_audio_load_snapshot(snap, o->snapshot) == 0)
-        emit("info", 0, "usando instantánea previa a la suspensión");
+        emit("info", 0, _("usando instantánea previa a la suspensión"));
     else
         *snap = initial->audio;
 
@@ -392,12 +393,12 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
         if (o->confirm)
             heard = ask_heard();
         if (heard) {
-            emit("ok", 0, verified ? "audio sano (hardware verificado): no se hace nada"
-                                   : "servicios y conexión sanos; hardware no verificable: no se hace nada");
+            emit("ok", 0, verified ? _("audio sano (hardware verificado): no se hace nada")
+                                   : _("servicios y conexión sanos; hardware no verificable: no se hace nada"));
             ok = 1;
             goto done;
         }
-        emit("warn", 0, "la sonda dice OK pero no se oyó: se intentará la recuperación");
+        emit("warn", 0, _("la sonda dice OK pero no se oyó: se intentará la recuperación"));
     }
 
     from = o->force ? 1 : start_level(initial);
@@ -413,10 +414,10 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
 
         memset(st, 0, sizeof(*st));
         st->level = level;
-        emit("level", level, level_desc[level]);
+        emit("level", level, _(level_desc[level]));
 
         if (o->dry_run) {
-            snprintf(st->detail, sizeof(st->detail), "simulación: no se ejecuta");
+            snprintf(st->detail, sizeof(st->detail), _("simulación: no se ejecuta"));
             emit("info", level, st->detail);
             continue;
         }
@@ -446,9 +447,9 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
                 snprintf(q, sizeof(q), "%d", clock.force_quantum);
                 atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-rate", r, NULL);
                 atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-quantum", q, NULL);
-                emit("info", level, "rate/quantum del perfil reaplicados");
+                emit("info", level, _("rate/quantum del perfil reaplicados"));
             }
-            snprintf(st->detail, sizeof(st->detail), "pila de audio reiniciada");
+            snprintf(st->detail, sizeof(st->detail), _("pila de audio reiniciada"));
         }
 
         if (level >= 2 && snap->server_ok) {
@@ -475,12 +476,12 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
         atlas_health_check(h, 1);
         st->ms = atlas_now_ms() - t0;
         st->ok = healthy(h, &verified);
-        snprintf(msg, sizeof(msg), "verificación: %s", h->hardware_detail);
+        snprintf(msg, sizeof(msg), _("verificación: %s"), h->hardware_detail);
         report_note(report_path, "\n>>> Nivel %s: %s\n", level_names[level], h->hardware_detail);
 
         if (st->ok && o->confirm && !ask_heard()) {
             st->ok = 0;
-            snprintf(msg, sizeof(msg), "la sonda dice OK pero no se oyó; se sube de nivel");
+            snprintf(msg, sizeof(msg), _("la sonda dice OK pero no se oyó; se sube de nivel"));
         }
         emit(st->ok ? "ok" : "fail", level, msg);
         if (st->ok) {
@@ -490,29 +491,29 @@ int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
     }
 
     if (o->dry_run) {
-        emit("info", 0, "simulación terminada: no se modificó nada");
+        emit("info", 0, _("simulación terminada: no se modificó nada"));
         ok = healthy(initial, &verified);
     } else if (!ok) {
-        emit("fail", max_level, "no se pudo recuperar automáticamente; revisa el informe");
+        emit("fail", max_level, _("no se pudo recuperar automáticamente; revisa el informe"));
         if (initial->probe.result == ATLAS_PROBE_STALLED)
             emit("info", max_level,
-                 "el hardware sigue sin consumir muestras: puede ser un fallo del driver "
-                 "tras S3 (mira IO_PAGE_FAULT en el informe). Último recurso: reiniciar el equipo");
+                 _("el hardware sigue sin consumir muestras: puede ser un fallo del driver "
+                 "tras S3 (mira IO_PAGE_FAULT en el informe). Último recurso: reiniciar el equipo"));
     }
 
 done:
     if (!o->dry_run)
-        atlas_report_capture(report_path, ok ? "DESPUÉS (recuperado)" : "DESPUÉS (sin recuperar)", 1);
+        atlas_report_capture(report_path, ok ? _("DESPUÉS (recuperado)") : _("DESPUÉS (sin recuperar)"), 1);
     history_write(o, initial, steps, nsteps, ok, verified, report_path);
 
     if (atlas_json_mode) {
         snprintf(msg, sizeof(msg), "%s", ok ? "recovered" : "failed");
         emit("result", ok ? 0 : 1, msg);
     } else {
-        printf("\nResultado: %s\n", ok ? (verified ? "audio funcionando (verificado en hardware)"
-                                                   : "servicios sanos (hardware no verificable)")
-                                       : "SIN RECUPERAR");
-        printf("Informe:   %s\n", report_path);
+        printf(_("\nResultado: %s\n"), ok ? (verified ? _("audio funcionando (verificado en hardware)")
+                                                   : _("servicios sanos (hardware no verificable)"))
+                                       : _("SIN RECUPERAR"));
+        printf(_("Informe:   %s\n"), report_path);
     }
     free(initial);
     free(h);
@@ -542,14 +543,14 @@ int atlas_cmd_recover(int argc, char **argv)
         else if (!strcmp(argv[i], "--trigger") && i + 1 < argc)
             o.trigger = argv[++i];
         else {
-            fprintf(stderr, "Opción desconocida: %s\n", argv[i]);
-            fprintf(stderr, "Uso: audio-profile recover [--dry-run] [--force] [--confirm] "
-                            "[--level 1-3] [--max-level 1-3]\n");
+            fprintf(stderr, _("Opción desconocida: %s\n"), argv[i]);
+            fprintf(stderr, _("Uso: audio-profile recover [--dry-run] [--force] [--confirm] "
+                            "[--level 1-3] [--max-level 1-3]\n"));
             return 2;
         }
     }
     if (!atlas_json_mode) {
-        puts("Project Atlas · Recuperación escalonada");
+        puts(_("Project Atlas · Recuperación escalonada"));
         puts("=======================================");
     }
     return atlas_recover(&o, report, sizeof(report));
@@ -564,7 +565,7 @@ int atlas_cmd_report(void)
     atlas_timestamp(ts, sizeof(ts), 1);
     snprintf(path, sizeof(path), "%s/report-%s.txt", rdir, ts);
     if (atlas_report_capture(path, "Informe manual", 0) != 0) {
-        fprintf(stderr, "No pude escribir %s\n", path);
+        fprintf(stderr, _("No pude escribir %s\n"), path);
         return 1;
     }
     if (atlas_json_mode) {
@@ -574,7 +575,7 @@ int atlas_cmd_report(void)
         json_builder_end_object(b);
         atlas_json_print(b);
     } else {
-        printf("Informe creado: %s\n", path);
+        printf(_("Informe creado: %s\n"), path);
     }
     return 0;
 }
@@ -607,11 +608,11 @@ int atlas_cmd_history(int argc, char **argv)
     }
 
     if (total == 0) {
-        puts("Sin historial todavía.");
+        puts(_("Sin historial todavía."));
         free(data);
         return 0;
     }
-    puts("Historial de recuperaciones (más reciente al final)");
+    puts(_("Historial de recuperaciones (más reciente al final)"));
     puts("----------------------------------------------------");
     for (i = start; i < total; i++) {
         JsonParser *p = json_parser_new();
@@ -627,13 +628,13 @@ int atlas_cmd_history(int argc, char **argv)
                          json_object_get_boolean_member(so, "ok") ? "✓" : "✗");
             }
             int dry = json_object_has_member(o, "dry_run") && json_object_get_boolean_member(o, "dry_run");
-            printf("%s  %-7s inicial=%-5s sonda=%-11s %s  %s\n",
+            printf(_("%s  %-7s inicial=%-5s sonda=%-11s %s  %s\n"),
                    json_object_get_string_member(o, "time"),
                    json_object_get_string_member(o, "trigger"),
                    json_object_get_string_member(o, "initial"),
                    json_object_get_string_member(o, "initial_probe"),
-                   dry ? "simulación (sin cambios)" : (acts[0] ? acts : "sin acciones"),
-                   json_object_get_boolean_member(o, "final_ok") ? "OK" : "FALLO");
+                   dry ? _("simulación (sin cambios)") : (acts[0] ? acts : _("sin acciones")),
+                   json_object_get_boolean_member(o, "final_ok") ? "OK" : _("FALLO"));
         }
         g_object_unref(p);
     }

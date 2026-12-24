@@ -13,6 +13,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_ee.h"
 #include "atlas_eq.h"
 
@@ -280,6 +281,11 @@ static int ee_config_get(const char *group, const char *key, char *out, size_t n
     return rc;
 }
 
+int atlas_ee_config_get(const char *group, const char *key, char *out, size_t n)
+{
+    return ee_config_get(group, key, out, n);
+}
+
 /* Cambia varias claves de [StreamOutputs] con EasyEffects parado; lo vuelve a
  * arrancar si estaba abierto. keys/values terminan en NULL. */
 static int ee_config_set_outputs(const char *const keys[], const char *const values[])
@@ -320,9 +326,9 @@ static int ee_config_set_outputs(const char *const keys[], const char *const val
 
 static const char *state_name(int st)
 {
-    return st == ATLAS_EE_RUNNING ? "abierto y responde"
-           : st == ATLAS_EE_STUCK ? "abierto pero NO responde (bloqueado)"
-           : st == ATLAS_EE_CLOSED ? "cerrado" : "no instalado";
+    return st == ATLAS_EE_RUNNING ? _("abierto y responde")
+           : st == ATLAS_EE_STUCK ? _("abierto pero NO responde (bloqueado)")
+           : st == ATLAS_EE_CLOSED ? _("cerrado") : _("no instalado");
 }
 
 static int launcher(int on)
@@ -342,14 +348,14 @@ static int launcher(int on)
                 unlink(dst);
             free(text);
         }
-        puts("Acceso directo de EasyEffects: el del sistema.");
+        puts(_("Acceso directo de EasyEffects: el del sistema."));
         return 0;
     }
     for (i = 0; cands[i]; i++)
         if (atlas_file_exists(cands[i]))
             snprintf(src, sizeof(src), "%s", cands[i]);
     if (!src[0] || !(text = atlas_read_file(src, 1 << 16))) {
-        fprintf(stderr, "No encontré el acceso directo de EasyEffects del sistema.\n");
+        fprintf(stderr, _("No encontré el acceso directo de EasyEffects del sistema.\n"));
         return 1;
     }
     out = g_string_new(NULL);
@@ -374,7 +380,7 @@ static int launcher(int on)
     g_string_free(out, TRUE);
     if (i != 0)
         return 1;
-    puts("Acceso directo de EasyEffects: abre sin el bloqueo de Qt Quick y sin avisos en el registro.");
+    puts(_("Acceso directo de EasyEffects: abre sin el bloqueo de Qt Quick y sin avisos en el registro."));
     return 0;
 }
 
@@ -389,18 +395,18 @@ static int check(int repair, int quiet)
     }
     if (st != ATLAS_EE_STUCK) {
         if (!quiet)
-            printf("EasyEffects: %s\n", state_name(st));
+            printf(_("EasyEffects: %s\n"), state_name(st));
         return 0;
     }
     if (!repair) {
-        printf("EasyEffects: %s\n", state_name(st));
+        printf(_("EasyEffects: %s\n"), state_name(st));
         return 1;
     }
     if (atlas_ee_restart() == 0) {
-        printf("EasyEffects estaba bloqueado: reiniciado y responde.\n");
+        printf(_("EasyEffects estaba bloqueado: reiniciado y responde.\n"));
         return 0;
     }
-    printf("EasyEffects estaba bloqueado y no pude reiniciarlo.\n");
+    printf(_("EasyEffects estaba bloqueado y no pude reiniciarlo.\n"));
     return 1;
 }
 
@@ -428,13 +434,13 @@ int atlas_cmd_ee(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("EasyEffects      : %s\n", state_name(st));
-        printf("Servicio         : %s\n", unit_installed(ATLAS_EE_UNIT) ? ATLAS_EE_UNIT : "no instalado");
-        printf("Al iniciar sesión: %s\n", atlas_runl(NULL, 3000, "systemctl", "--user", "is-enabled", "--quiet",
-                                                     ATLAS_EE_UNIT, NULL) == 0 ? "sí" : "no");
-        printf("Vigilancia       : %s\n", atlas_conf_int("ee.watchdog_seconds") > 0 ? "cada pocos minutos" : "apagada");
-        printf("Salida           : %s\n", dev[0] ? dev : "(la por defecto)");
-        printf("Excluidas        : %s\n", bl[0] ? bl : "(ninguna)");
+        printf(_("EasyEffects      : %s\n"), state_name(st));
+        printf(_("Servicio         : %s\n"), unit_installed(ATLAS_EE_UNIT) ? ATLAS_EE_UNIT : _("no instalado"));
+        printf(_("Al iniciar sesión: %s\n"), atlas_runl(NULL, 3000, "systemctl", "--user", "is-enabled", "--quiet",
+                                                     ATLAS_EE_UNIT, NULL) == 0 ? _("sí") : _("no"));
+        printf(_("Vigilancia       : %s\n"), atlas_conf_int("ee.watchdog_seconds") > 0 ? "cada pocos minutos" : "apagada");
+        printf(_("Salida           : %s\n"), dev[0] ? dev : _("(la por defecto)"));
+        printf(_("Excluidas        : %s\n"), bl[0] ? bl : _("(ninguna)"));
         return 0;
     }
     if (!strcmp(sub, "check")) {
@@ -447,39 +453,39 @@ int atlas_cmd_ee(int argc, char **argv)
     }
     if (!strcmp(sub, "restart") || !strcmp(sub, "start")) {
         if (atlas_eq_easyeffects_state() == ATLAS_EE_MISSING) {
-            fprintf(stderr, "EasyEffects no está instalado.\n");
+            fprintf(stderr, _("EasyEffects no está instalado.\n"));
             return 1;
         }
         if ((!strcmp(sub, "start") && atlas_eq_easyeffects_state() == ATLAS_EE_RUNNING) || atlas_ee_restart() == 0) {
-            puts("EasyEffects abierto y responde.");
+            puts(_("EasyEffects abierto y responde."));
             return 0;
         }
-        fprintf(stderr, "EasyEffects no arrancó o no responde.\n");
+        fprintf(stderr, _("EasyEffects no arrancó o no responde.\n"));
         return 1;
     }
     if (!strcmp(sub, "autostart") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         int on = !strcmp(argv[1], "on");
         if (!unit_installed(ATLAS_EE_UNIT)) {
-            fprintf(stderr, "Falta %s (make install).\n", ATLAS_EE_UNIT);
+            fprintf(stderr, _("Falta %s (make install).\n"), ATLAS_EE_UNIT);
             return 1;
         }
         if (atlas_runl(NULL, 5000, "systemctl", "--user", on ? "enable" : "disable", ATLAS_EE_UNIT, NULL) != 0)
             return 1;
         /* si ya está abierto por otro lado, pasa al servicio (sin el bloqueo) */
         if (on && atlas_ee_restart() != 0)
-            fprintf(stderr, "Aviso: EasyEffects no respondió tras arrancarlo.\n");
-        printf("EasyEffects al iniciar sesión: %s\n", on ? "sí" : "no");
+            fprintf(stderr, _("Aviso: EasyEffects no respondió tras arrancarlo.\n"));
+        printf(_("EasyEffects al iniciar sesión: %s\n"), on ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "launcher") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off")))
         return launcher(!strcmp(argv[1], "on"));
     if (!strcmp(sub, "watchdog") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         atlas_conf_set("ee.watchdog_seconds", !strcmp(argv[1], "on") ? "120" : "0");
-        printf("Vigilancia de EasyEffects: %s\n", !strcmp(argv[1], "on") ? "activa" : "apagada");
+        printf(_("Vigilancia de EasyEffects: %s\n"), !strcmp(argv[1], "on") ? _("activa") : "apagada");
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile ee [status|check [--repair]|restart|autostart on|off|"
-                    "launcher on|off|watchdog on|off]\n");
+    fprintf(stderr, _("Uso: audio-profile ee [status|check [--repair]|restart|autostart on|off|"
+                    "launcher on|off|watchdog on|off]\n"));
     return 2;
 }
 
@@ -623,7 +629,7 @@ void atlas_surround_output_changed(AtlasOutputMode m)
         return;
     snprintf(apps, sizeof(apps), "%s", atlas_conf_get("surround.apps"));
     if (surround_exclude(apps, m == ATLAS_OUT_SPEAKERS) != 0)
-        fprintf(stderr, "No pude cambiar las aplicaciones excluidas de EasyEffects.\n");
+        fprintf(stderr, _("No pude cambiar las aplicaciones excluidas de EasyEffects.\n"));
     if (m == ATLAS_OUT_SPEAKERS)
         surround_sync();
 }
@@ -641,7 +647,7 @@ int atlas_cmd_surround(int argc, char **argv)
 
     if ((!strcmp(sub, "add") || !strcmp(sub, "remove")) && argc > 1) {
         if (!atlas_safe_name(argv[1])) {
-            fprintf(stderr, "Nombre de programa no válido.\n");
+            fprintf(stderr, _("Nombre de programa no válido.\n"));
             return 2;
         }
         if (!strcmp(sub, "add") ? atlas_list_add(apps, sizeof(apps), argv[1])
@@ -658,27 +664,27 @@ int atlas_cmd_surround(int argc, char **argv)
         }
         if (!strcmp(sub, "add") && surround_active())
             surround_sync();
-        printf("Programas con 5.1 directo: %s\n", apps);
+        printf(_("Programas con 5.1 directo: %s\n"), apps);
         return 0;
     }
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         int on = !strcmp(sub, "on"), hp = atlas_output_mode() == ATLAS_OUT_HEADPHONES;
         if (surround_exclude(apps, on && !hp) != 0) {
-            fprintf(stderr, "No pude cambiar la configuración de EasyEffects.\n");
+            fprintf(stderr, _("No pude cambiar la configuración de EasyEffects.\n"));
             return 1;
         }
         atlas_conf_set("surround.enabled", on ? "yes" : "no");
         if (surround_active())
             surround_sync();
-        printf("%s\n", on && hp ? "5.1 directo: se aplicará al volver a los altavoces."
-                          : on ? "5.1 directo: vídeo y juegos van a la tarjeta sin pasar por EasyEffects."
-                          : "5.1 directo apagado: todo pasa por EasyEffects (en estéreo).");
+        printf("%s\n", on && hp ? _("5.1 directo: se aplicará al volver a los altavoces.")
+                          : on ? _("5.1 directo: vídeo y juegos van a la tarjeta sin pasar por EasyEffects.")
+                          : _("5.1 directo apagado: todo pasa por EasyEffects (en estéreo)."));
         return 0;
     }
     if (!strcmp(sub, "learn")) {   /* lo llama el daemon */
         int n = surround_active() ? surround_sync() : 0;
         if (n > 0)
-            printf("5.1 directo: %d programa(s) nuevo(s) en la lista.\n", n);
+            printf(_("5.1 directo: %d programa(s) nuevo(s) en la lista.\n"), n);
         return n < 0;
     }
     if (!strcmp(sub, "status")) {
@@ -691,10 +697,10 @@ int atlas_cmd_surround(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("5.1 directo : %s\nProgramas   : %s\n", atlas_conf_bool("surround.enabled") ? "sí" : "no", apps);
+        printf(_("5.1 directo : %s\nProgramas   : %s\n"), atlas_conf_bool("surround.enabled") ? _("sí") : _("no"), apps);
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile surround [status|on|off|add <programa>|remove <programa>]\n");
+    fprintf(stderr, _("Uso: audio-profile surround [status|on|off|add <programa>|remove <programa>]\n"));
     return 2;
 }
 
@@ -720,7 +726,7 @@ static int upmix_link(void)
     if (!atlas_file_exists(src))   /* árbol de desarrollo: data/pipewire */
         snprintf(src, sizeof(src), "%s/data/pipewire/atlas-upmix-%s.conf", atlas_data_dir(), upmix_mode());
     if (!atlas_file_exists(src)) {
-        fprintf(stderr, "Falta %s (make install).\n", src);
+        fprintf(stderr, _("Falta %s (make install).\n"), src);
         return -1;
     }
     atlas_mkdirs(atlas_state_dir());
@@ -815,28 +821,28 @@ int atlas_cmd_upmix(int argc, char **argv)
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         int on = !strcmp(sub, "on");
         if (on && !unit_installed(ATLAS_UPMIX_UNIT)) {
-            fprintf(stderr, "Falta %s (make install).\n", ATLAS_UPMIX_UNIT);
+            fprintf(stderr, _("Falta %s (make install).\n"), ATLAS_UPMIX_UNIT);
             return 1;
         }
         atlas_conf_set("upmix.enabled", on ? "yes" : "no");
         if (on && atlas_output_mode() == ATLAS_OUT_HEADPHONES) {
-            puts("Música en todos los altavoces: activada (se aplicará al volver a los altavoces).");
+            puts(_("Música en todos los altavoces: activada (se aplicará al volver a los altavoces)."));
             return 0;
         }
         if (upmix_route(on, !on) != 0) {
-            fprintf(stderr, "No pude %s la mezcla a 5 altavoces.\n", on ? "activar" : "quitar");
+            fputs(on ? _("No pude activar la mezcla a 5 altavoces.\n") : _("No pude quitar la mezcla a 5 altavoces.\n"), stderr);
             if (on) {
                 atlas_conf_set("upmix.enabled", "no");
                 upmix_route(0, 1);
             }
             return 1;
         }
-        printf("Música en todos los altavoces: %s\n", on ? "sí" : "no");
+        printf(_("Música en todos los altavoces: %s\n"), on ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "mode") && argc > 1) {
         if (strcmp(argv[1], "suave") && strcmp(argv[1], "fiesta")) {
-            fprintf(stderr, "Modos: suave (ambiente discreto) o fiesta (llenar la sala).\n");
+            fprintf(stderr, _("Modos: suave (ambiente discreto) o fiesta (llenar la sala).\n"));
             return 2;
         }
         atlas_conf_set("upmix.mode", argv[1]);
@@ -845,7 +851,7 @@ int atlas_cmd_upmix(int argc, char **argv)
         /* el sink se llama igual: EasyEffects vuelve a él solo, sin reiniciarlo */
         if (atlas_runl(NULL, 3000, "systemctl", "--user", "is-active", "--quiet", ATLAS_UPMIX_UNIT, NULL) == 0)
             atlas_runl(NULL, 8000, "systemctl", "--user", "restart", ATLAS_UPMIX_UNIT, NULL);
-        printf("Música en todos los altavoces, modo %s.\n", argv[1]);
+        printf(_("Música en todos los altavoces, modo %s.\n"), argv[1]);
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -860,11 +866,11 @@ int atlas_cmd_upmix(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("Música en todos los altavoces: %s%s (modo %s)\n", on ? "sí" : "no",
-               on && !live ? " (ahora no: auriculares o servicio parado)" : "", upmix_mode());
+        printf(_("Música en todos los altavoces: %s%s (modo %s)\n"), on ? _("sí") : _("no"),
+               on && !live ? _(" (ahora no: auriculares o servicio parado)") : "", upmix_mode());
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile upmix [status|on|off|mode suave|fiesta]\n");
+    fprintf(stderr, _("Uso: audio-profile upmix [status|on|off|mode suave|fiesta]\n"));
     return 2;
 }
 
@@ -883,7 +889,7 @@ static int unit_active(const char *unit)
 static int unit_switch(const char *unit, int on)
 {
     if (!unit_installed(unit)) {
-        fprintf(stderr, "Falta %s (make install).\n", unit);
+        fprintf(stderr, _("Falta %s (make install).\n"), unit);
         return -1;
     }
     return atlas_runl(NULL, 10000, "systemctl", "--user", on ? "enable" : "disable", "--now", unit, NULL) == 0 ? 0
@@ -933,7 +939,7 @@ static void lan_ip(char *out, size_t n)
 {
     char *txt = NULL, *p;
 
-    snprintf(out, n, "IP-DE-ESTE-PC");
+    snprintf(out, n, _("IP-DE-ESTE-PC"));
     if (atlas_runl(&txt, 3000, "ip", "-4", "-o", "addr", "show", "scope", "global", NULL) == 0 && txt &&
         (p = strstr(txt, " inet "))) {
         p += 6;
@@ -950,13 +956,13 @@ int atlas_cmd_remote(int argc, char **argv)
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         int on = !strcmp(sub, "on");
         if (on && remote_key(key, sizeof(key), 1) != 0) {
-            fprintf(stderr, "No pude crear la clave de acceso.\n");
+            fprintf(stderr, _("No pude crear la clave de acceso.\n"));
             return 1;
         }
         if (unit_switch(ATLAS_REMOTE_UNIT, on) != 0)
             return 1;
         if (!on) {
-            puts("Control desde el móvil: apagado.");
+            puts(_("Control desde el móvil: apagado."));
             return 0;
         }
     } else if (!strcmp(sub, "new-key")) {
@@ -967,9 +973,9 @@ int atlas_cmd_remote(int argc, char **argv)
             return 1;
         if (unit_active(ATLAS_REMOTE_UNIT))
             atlas_runl(NULL, 10000, "systemctl", "--user", "restart", ATLAS_REMOTE_UNIT, NULL);
-        puts("Clave nueva: el enlace anterior deja de funcionar.");
+        puts(_("Clave nueva: el enlace anterior deja de funcionar."));
     } else if (strcmp(sub, "status")) {
-        fprintf(stderr, "Uso: audio-profile remote [status|on|off|new-key]\n");
+        fprintf(stderr, _("Uso: audio-profile remote [status|on|off|new-key]\n"));
         return 2;
     }
     remote_key(key, sizeof(key), 0);
@@ -986,10 +992,10 @@ int atlas_cmd_remote(int argc, char **argv)
         return 0;
     }
     if (!unit_active(ATLAS_REMOTE_UNIT)) {
-        puts("Control desde el móvil: apagado (audio-profile remote on).");
+        puts(_("Control desde el móvil: apagado (audio-profile remote on)."));
         return 0;
     }
-    printf("Control desde el móvil: activo. Abre en el móvil (misma red):\n  %s\n", url);
+    printf(_("Control desde el móvil: activo. Abre en el móvil (misma red):\n  %s\n"), url);
     return 0;
 }
 
@@ -1000,7 +1006,7 @@ int atlas_cmd_tray(int argc, char **argv)
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         if (unit_switch(ATLAS_TRAY_UNIT, !strcmp(sub, "on")) != 0)
             return 1;
-        printf("Icono en la bandeja: %s\n", !strcmp(sub, "on") ? "sí" : "no");
+        printf(_("Icono en la bandeja: %s\n"), !strcmp(sub, "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "status")) {
@@ -1013,9 +1019,9 @@ int atlas_cmd_tray(int argc, char **argv)
             atlas_json_print(b);
             return 0;
         }
-        printf("Icono en la bandeja: %s\n", unit_active(ATLAS_TRAY_UNIT) ? "sí" : "no");
+        printf(_("Icono en la bandeja: %s\n"), unit_active(ATLAS_TRAY_UNIT) ? _("sí") : _("no"));
         return 0;
     }
-    fprintf(stderr, "Uso: audio-profile tray [status|on|off]\n");
+    fprintf(stderr, _("Uso: audio-profile tray [status|on|off]\n"));
     return 2;
 }

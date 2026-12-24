@@ -7,6 +7,7 @@
 #include <json-glib/json-glib.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
@@ -153,12 +154,12 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
     if (!a)
         return -1;
     if (load_config(&cfg) != 0) {
-        fprintf(stderr, "La tarjeta por defecto no declara salida de auriculares en la Hardware DB.\n");
+        fprintf(stderr, _("La tarjeta por defecto no declara salida de auriculares en la Hardware DB.\n"));
         free(a);
         return -1;
     }
     if (atlas_audio_query(a) != 0) {
-        fprintf(stderr, "pipewire-pulse no responde.\n");
+        fprintf(stderr, _("pipewire-pulse no responde.\n"));
         free(a);
         return -1;
     }
@@ -181,7 +182,7 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
 
     if (card && target[0] && strcmp(card->active_profile, target)) {
         if (atlas_audio_set_card_profile(card->name, target) != 0) {
-            fprintf(stderr, "No pude cambiar el perfil de la tarjeta a %s\n", target);
+            fprintf(stderr, _("No pude cambiar el perfil de la tarjeta a %s\n"), target);
             rc = -1;
         } else {
             atlas_msleep(900);
@@ -213,8 +214,8 @@ int atlas_output_set(AtlasOutputMode m, const char *reason)
     atlas_upmix_output_changed(m);
 
     if (!atlas_json_mode)
-        printf("Salida: %s%s\n", m == ATLAS_OUT_HEADPHONES ? "auriculares" : "altavoces",
-               target[0] ? "" : " (perfil de tarjeta sin cambios)");
+        printf(_("Salida: %s%s\n"), m == ATLAS_OUT_HEADPHONES ? _("auriculares") : _("altavoces"),
+               target[0] ? "" : _(" (perfil de tarjeta sin cambios)"));
     free(a);
     return rc;
 }
@@ -272,13 +273,13 @@ void atlas_output_tick(void)
     if (j == last)
         return;
     last = j;
-    printf("jack de auriculares: %s → %s\n", cfg.jack, j ? "conectado" : "desconectado");
+    printf(_("jack de auriculares: %s → %s\n"), cfg.jack, j ? "conectado" : "desconectado");
     fflush(stdout);
     if (atlas_output_set(j ? ATLAS_OUT_HEADPHONES : ATLAS_OUT_SPEAKERS, "jack") == 0 &&
         atlas_conf_bool("watch.notify") && atlas_have_cmd("notify-send"))
         atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i",
-                   j ? "audio-headphones" : "audio-speakers", "Salida de audio",
-                   j ? "Auriculares" : "Altavoces 5.1", NULL);
+                   j ? "audio-headphones" : "audio-speakers", _("Salida de audio"),
+                   j ? _("Auriculares") : _("Altavoces 5.1"), NULL);
 }
 
 /* =============================================================== comando */
@@ -298,7 +299,7 @@ int atlas_cmd_output(int argc, char **argv)
         return atlas_output_set(m == ATLAS_OUT_HEADPHONES ? ATLAS_OUT_SPEAKERS : ATLAS_OUT_HEADPHONES,
                                 "manual") == 0 ? 0 : 1;
     if (strcmp(sub, "status")) {
-        fprintf(stderr, "Uso: audio-profile output [status|speakers|headphones|toggle]\n");
+        fprintf(stderr, _("Uso: audio-profile output [status|speakers|headphones|toggle]\n"));
         return 2;
     }
 
@@ -317,13 +318,13 @@ int atlas_cmd_output(int argc, char **argv)
         atlas_json_print(b);
         return 0;
     }
-    printf("Salida      : %s\n", m == ATLAS_OUT_HEADPHONES ? "auriculares" : "altavoces");
+    printf(_("Salida      : %s\n"), m == ATLAS_OUT_HEADPHONES ? _("auriculares") : _("altavoces"));
     if (!cfg.ok) {
-        puts("La tarjeta por defecto no declara auriculares en la Hardware DB.");
+        puts(_("La tarjeta por defecto no declara auriculares en la Hardware DB."));
         return 0;
     }
-    printf("Jack        : %s = %s\n", cfg.jack, jack < 0 ? "?" : (jack ? "on" : "off"));
-    printf("Automático  : %s (reacciona al enchufar/desenchufar)\n",
-           atlas_conf_bool("output.follow_jack") ? "sí" : "no");
+    printf(_("Jack        : %s = %s\n"), cfg.jack, jack < 0 ? "?" : (jack ? "on" : "off"));
+    printf(_("Automático  : %s (reacciona al enchufar/desenchufar)\n"),
+           atlas_conf_bool("output.follow_jack") ? _("sí") : _("no"));
     return 0;
 }

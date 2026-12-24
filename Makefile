@@ -30,7 +30,7 @@ SRC = \
 	src/atlas_util.c src/atlas_audio.c src/atlas_probe.c src/atlas_health.c \
 	src/atlas_doctor.c src/atlas_rt.c src/atlas_recover.c src/atlas_hwdb.c src/atlas_dsp.c \
 	src/atlas_auto.c src/atlas_watch.c src/atlas_base.c src/atlas_steam.c src/atlas_genre.c src/atlas_mpd.c src/atlas_eq.c src/atlas_nowplaying.c src/atlas_output.c src/atlas_tune.c \
-	src/atlas_ee.c src/atlas_speakers.c src/atlas_transfer.c src/atlas_silence.c \
+	src/atlas_ee.c src/atlas_smartvol.c src/atlas_i18n.c src/atlas_speakers.c src/atlas_transfer.c src/atlas_silence.c \
 	src/profile.c src/profile_apply.c \
 	src/pipewire_cmd.c \
 	src/status.c \
@@ -99,7 +99,7 @@ lint:
 install: audio-profile
 	install -Dm755 audio-profile $(BINDIR)/audio-profile
 	install -d $(SHAREDIR)
-	cp -a profiles hardware presets rules $(SHAREDIR)/
+	cp -a profiles hardware presets rules i18n $(SHAREDIR)/
 	install -Dm644 data/sway/atlas-audio.conf $(SHAREDIR)/sway/atlas-audio.conf
 	sed -i 's|@BINDIR@|$(PREFIX)/bin|g' $(SHAREDIR)/sway/atlas-audio.conf
 	install -Dm644 data/audio-profile-watch.service $(UNITDIR)/audio-profile-watch.service

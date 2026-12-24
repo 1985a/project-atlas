@@ -13,6 +13,7 @@
 #include <gio/gunixfdlist.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
@@ -27,7 +28,9 @@
 #include "atlas_eq.h"
 #include "atlas_nowplaying.h"
 #include "atlas_watch.h"
+#include "atlas_smartvol.h"
 #include "atlas_rt.h"
+#include <signal.h>
 
 static GDBusConnection *sysbus;
 static int inhibit_fd = -1;
@@ -71,10 +74,10 @@ static void take_inhibitor(void)
         sysbus, "org.freedesktop.login1", "/org/freedesktop/login1",
         "org.freedesktop.login1.Manager", "Inhibit",
         g_variant_new("(ssss)", "sleep", "audio-profile",
-                      "Cerrar el audio antes de suspender (BUG-001)", "delay"),
+                      _("Cerrar el audio antes de suspender (BUG-001)"), "delay"),
         G_VARIANT_TYPE("(h)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &fds, NULL, &err);
     if (!r) {
-        logm("no se pudo tomar el inhibidor de logind: %s", err ? err->message : "?");
+        logm(_("no se pudo tomar el inhibidor de logind: %s"), err ? err->message : "?");
         g_clear_error(&err);
         return;
     }
@@ -148,7 +151,7 @@ void atlas_watch_before_sleep(void)
     atlas_mkdirs(atlas_state_dir());
 
     if (atlas_audio_query(a) != 0) {
-        logm("antes de suspender: pipewire-pulse no responde; no se cierra nada");
+        logm(_("antes de suspender: pipewire-pulse no responde; no se cierra nada"));
         free(a);
         free(db);
         return;
@@ -175,7 +178,7 @@ void atlas_watch_before_sleep(void)
             atlas_json_kv_str(b, "card", c->name);
             atlas_json_kv_str(b, "profile", c->active_profile);
             json_builder_end_object(b);
-            logm("antes de suspender: %s cerrada (perfil %s)", c->description, c->active_profile);
+            logm(_("antes de suspender: %s cerrada (perfil %s)"), c->description, c->active_profile);
         }
     }
     json_builder_end_array(b);
@@ -222,7 +225,7 @@ static int restore_quiesced(void)
                 int tries;
                 for (tries = 0; tries < 3; tries++) {
                     if (atlas_audio_set_card_profile(card, prof) == 0) {
-                        logm("después de reanudar: %s → %s", card, prof);
+                        logm(_("después de reanudar: %s → %s"), card, prof);
                         n++;
                         break;
                     }
@@ -299,14 +302,14 @@ void atlas_watch_after_resume(void)
         rc = atlas_recover(&o, report, sizeof(report));
         atlas_json_mode = saved;
         if (rc != 0)
-            notify("Audio sin recuperar tras suspender",
-                   "Atlas no pudo restaurar el sonido. Abre Atlas Audio → Recuperación.");
+            notify(_("Audio sin recuperar tras suspender"),
+                   _("Atlas no pudo restaurar el sonido. Abre Atlas Audio → Recuperación."));
         prune_reports(60);
     }
 
     atlas_current_profile(cur, sizeof(cur));
     if (rc == 0 && atlas_conf_bool("watch.reapply_profile") && strcmp(cur, "ninguno")) {
-        logm("reaplicando perfil %s", cur);
+        logm(_("reaplicando perfil %s"), cur);
         atlas_apply_profile_id(cur, 1);
     }
 }
@@ -326,7 +329,7 @@ static void on_prepare_for_sleep(GDBusConnection *c, const gchar *sender, const 
     g_variant_get(params, "(b)", &going);
     if (going) {
         sleeping = 1;
-        logm("logind: preparando suspensión");
+        logm(_("logind: preparando suspensión"));
         if (atlas_conf_bool("watch.quiesce_before_sleep"))
             atlas_watch_before_sleep();
         release_inhibitor();
@@ -398,7 +401,7 @@ static gboolean on_ctl(gint fd, GIOCondition cond, gpointer data)
     (void)data;
 
     if (cond & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) {
-        logm("eventos ALSA: la tarjeta se cerró; vuelvo al sondeo");
+        logm(_("eventos ALSA: la tarjeta se cerró; vuelvo al sondeo"));
         card_lost = 1;
         ctl_src = 0;
         snd_ctl_close(ctl);
@@ -444,10 +447,10 @@ static void ctl_open(void)
         return;
     }
     ctl_src = g_unix_fd_add(pfd.fd, G_IO_IN | G_IO_ERR | G_IO_HUP, on_ctl, NULL);
-    logm("eventos ALSA: escuchando la tarjeta %s (sin sondeo)", dev);
+    logm(_("eventos ALSA: escuchando la tarjeta %s (sin sondeo)"), dev);
     if (card_lost) {
         card_lost = 0;
-        logm("la tarjeta volvió: compruebo que suena (card-check --auto)");
+        logm(_("la tarjeta volvió: compruebo que suena (card-check --auto)"));
         atlas_silence_after_card_return(self_exe);
     }
 }
@@ -523,6 +526,215 @@ static void mpd_watch_sync(void)
     }
 }
 
+/*
+ * Detector de voz de las llamadas: mientras hay una llamada abierta y algo
+ * que bajar, se escucha lo que suena de la llamada (pw-record a 8 kHz mono,
+ * casi sin coste) y la música solo baja cuando alguien habla.
+ * node.dont-fallback: si el stream ya no existe, pw-record falla en vez de
+ * escuchar el micrófono.
+ */
+#define VAD_MAX 4
+#define VAD_BLOCK_BYTES 1600   /* 100 ms a 8 kHz, s16 mono */
+
+typedef struct {
+    GPid pid;
+    guint src;
+    GIOChannel *ch;
+    int index;
+    AtlasVad vad;
+    unsigned char buf[VAD_BLOCK_BYTES];
+    size_t have;
+} VadMon;
+
+static VadMon vads[VAD_MAX];
+static int nvads, vad_published = -1;
+
+static void schedule_auto(guint ms);
+
+static void vad_publish(void)
+{
+    int i, voice = nvads ? 0 : -1;
+    for (i = 0; i < nvads; i++)
+        voice |= vads[i].vad.voice;
+    if (voice == vad_published)
+        return;
+    vad_published = voice;
+    atlas_duck_set_voice(voice);
+    if (voice >= 0)
+        logm("llamada: %s", voice ? "alguien habla" : "silencio");
+    schedule_auto(100);
+}
+
+static void vad_stop(int i)
+{
+    if (vads[i].src)
+        g_source_remove(vads[i].src);
+    if (vads[i].ch)
+        g_io_channel_unref(vads[i].ch);
+    if (vads[i].pid > 0)
+        kill(vads[i].pid, SIGTERM);   /* lo recoge su child watch */
+    vads[i] = vads[--nvads];
+}
+
+static gboolean on_vad_data(GIOChannel *ch, GIOCondition cond, gpointer data)
+{
+    int index = GPOINTER_TO_INT(data), i, me = -1;
+    gsize got = 0;
+
+    for (i = 0; i < nvads; i++)
+        if (vads[i].index == index && vads[i].ch == ch)
+            me = i;
+    if (me < 0)
+        return G_SOURCE_REMOVE;
+    if (cond & G_IO_IN) {
+        VadMon *m = &vads[me];
+        while (g_io_channel_read_chars(ch, (gchar *)m->buf + m->have, VAD_BLOCK_BYTES - m->have, &got, NULL) ==
+                   G_IO_STATUS_NORMAL && got > 0) {
+            m->have += got;
+            if (m->have == VAD_BLOCK_BYTES) {
+                short pcm[VAD_BLOCK_BYTES / 2];
+                memcpy(pcm, m->buf, sizeof(pcm));
+                if (atlas_vad_feed(&m->vad, atlas_vad_dbfs(pcm, VAD_BLOCK_BYTES / 2), atlas_now_ms()))
+                    vad_publish();
+                m->have = 0;
+            }
+        }
+    }
+    if (cond & (G_IO_HUP | G_IO_ERR)) {
+        vads[me].src = 0;   /* se quita al volver G_SOURCE_REMOVE */
+        vad_stop(me);
+        vad_publish();
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_vad_exit(GPid pid, gint status, gpointer data)
+{
+    (void)status;
+    (void)data;
+    g_spawn_close_pid(pid);
+}
+
+static void vad_start(int index)
+{
+    char target[24], props[] = "{ node.name = atlas-voz node.dont-fallback = true node.dont-reconnect = true "
+                               "node.dont-move = true node.passive = true application.name = \"Atlas\" "
+                               "media.name = \"Atlas detector de voz\" }";
+    char prog[] = "pw-record", o_p[] = "-P", o_t[] = "--target", o_raw[] = "--raw", o_rate[] = "--rate",
+         rate[] = "8000", o_ch[] = "--channels", one[] = "1", o_fmt[] = "--format", s16[] = "s16",
+         o_lat[] = "--latency", lat[] = "100ms", dash[] = "-";
+    gchar *argv[] = { prog, o_p, props, o_t, target, o_raw, o_rate, rate, o_ch, one, o_fmt, s16, o_lat, lat, dash,
+                      NULL };
+    gint out_fd;
+    VadMon *m;
+
+    if (nvads >= VAD_MAX)
+        return;
+    snprintf(target, sizeof(target), "%d", index);
+    m = &vads[nvads];
+    memset(m, 0, sizeof(*m));
+    if (!g_spawn_async_with_pipes(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD |
+                                  G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &m->pid, NULL, &out_fd, NULL, NULL))
+        return;
+    m->index = index;
+    m->ch = g_io_channel_unix_new(out_fd);
+    g_io_channel_set_close_on_unref(m->ch, TRUE);
+    g_io_channel_set_encoding(m->ch, NULL, NULL);
+    g_io_channel_set_buffered(m->ch, FALSE);
+    g_io_channel_set_flags(m->ch, G_IO_FLAG_NONBLOCK, NULL);
+    m->src = g_io_add_watch(m->ch, G_IO_IN | G_IO_HUP | G_IO_ERR, on_vad_data, GINT_TO_POINTER(index));
+    g_child_watch_add(m->pid, on_vad_exit, NULL);
+    nvads++;
+}
+
+/* Detectores = lo que suena de las llamadas abiertas (tras cada pasada). */
+static void vad_sync(void)
+{
+    int want[VAD_MAX], n = atlas_duck_call_streams(want, VAD_MAX), i, j, changed = 0;
+
+    for (i = 0; i < nvads;) {
+        int keep = 0;
+        for (j = 0; j < n; j++)
+            keep |= want[j] == vads[i].index;
+        if (keep) {
+            i++;
+        } else {
+            vad_stop(i);
+            changed = 1;
+        }
+    }
+    for (j = 0; j < n; j++) {
+        int have = 0;
+        for (i = 0; i < nvads; i++)
+            have |= vads[i].index == want[j];
+        if (!have) {
+            vad_start(want[j]);
+            changed = 1;
+        }
+    }
+    if (changed)
+        vad_publish();
+}
+
+static void vad_expire_all(void)
+{
+    int i, changed = 0;
+    for (i = 0; i < nvads; i++)
+        changed |= atlas_vad_expire(&vads[i].vad, atlas_now_ms());
+    if (changed)
+        vad_publish();
+}
+
+static guint fade_src;
+
+static gboolean fade_cb(gpointer data)
+{
+    (void)data;
+    if (atlas_duck_fade_step())
+        return G_SOURCE_CONTINUE;
+    fade_src = 0;
+    return G_SOURCE_REMOVE;
+}
+
+/* los cambios suaves de volumen avanzan solos, aparte de las comprobaciones */
+static void fade_sync(void)
+{
+    if (!fade_src && atlas_duck_fading())
+        fade_src = g_timeout_add(ATLAS_DUCK_FADE_STEP_MS, fade_cb, NULL);
+}
+
+static guint sv_src;
+
+static gboolean sv_cb(gpointer data);
+
+/* Smart Volume por software: reajusta tras cargar un preset o al cambiar
+ * perfil/salida/configuración; solo programa un aviso si lo pide. */
+static void sv_sync(void)
+{
+    int ms = atlas_sv_tick();
+    if (ms > 0 && !sv_src)
+        sv_src = g_timeout_add((guint)ms, sv_cb, NULL);
+}
+
+static gboolean sv_cb(gpointer data)
+{
+    (void)data;
+    sv_src = 0;
+    if (!sleeping)
+        sv_sync();
+    return G_SOURCE_REMOVE;
+}
+
+/* al arrancar: presets y preset cargado al día sin esperar a un evento */
+static gboolean sv_start(gpointer data)
+{
+    (void)data;
+    atlas_sv_preset_loaded();
+    sv_sync();
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean auto_cb(gpointer data)
 {
     int recheck_ms;
@@ -531,6 +743,9 @@ static gboolean auto_cb(gpointer data)
     if (sleeping)
         return G_SOURCE_REMOVE;
     recheck_ms = atlas_auto_tick();
+    fade_sync();
+    sv_sync();
+    vad_sync();
     mpd_watch_sync();
     if (recheck_ms > 0)   /* un cambio esperando confirmación */
         auto_src = g_timeout_add((guint)recheck_ms, auto_cb, NULL);
@@ -636,10 +851,17 @@ static gboolean auto_tick(gpointer data)
         atlas_ee_watchdog(self_exe);
     if (elapsed % 10 == 0)
         atlas_surround_watch(self_exe);
+    vad_expire_all();   /* por si la llamada deja de mandar sonido */
     /* programas con audio sin tiempo real: avisar (una vez por programa) */
     if (elapsed % 60 == 0)
         atlas_rt_watch();
     return G_SOURCE_CONTINUE;
+}
+
+static gboolean on_quit(gpointer data)
+{
+    g_main_loop_quit(data);
+    return G_SOURCE_REMOVE;
 }
 
 int atlas_cmd_watch(int argc, char **argv)
@@ -650,10 +872,10 @@ int atlas_cmd_watch(int argc, char **argv)
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--simulate-resume")) {
             /* prueba manual del ciclo completo sin suspender */
-            logm("simulación: antes de suspender");
+            logm(_("simulación: antes de suspender"));
             atlas_watch_before_sleep();
             atlas_msleep(1500);
-            logm("simulación: después de reanudar");
+            logm(_("simulación: después de reanudar"));
             atlas_watch_after_resume();
             return 0;
         }
@@ -675,7 +897,7 @@ int atlas_cmd_watch(int argc, char **argv)
     }
     sysbus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &err);
     if (!sysbus) {
-        fprintf(stderr, "No pude conectar con el bus del sistema: %s\n", err ? err->message : "?");
+        fprintf(stderr, _("No pude conectar con el bus del sistema: %s\n"), err ? err->message : "?");
         return 1;
     }
     g_dbus_connection_signal_subscribe(sysbus, "org.freedesktop.login1",
@@ -683,12 +905,12 @@ int atlas_cmd_watch(int argc, char **argv)
                                        "/org/freedesktop/login1", NULL, G_DBUS_SIGNAL_FLAGS_NONE,
                                        on_prepare_for_sleep, NULL, NULL);
     take_inhibitor();
-    logm("Atlas watch %s: vigilando suspensión%s", ATLAS_VERSION,
-         inhibit_fd >= 0 ? " (inhibidor delay activo: se cierra el PCM antes de S3)" : "");
+    logm(_("Atlas watch %s: vigilando suspensión%s"), ATLAS_VERSION,
+         inhibit_fd >= 0 ? _(" (inhibidor delay activo: se cierra el PCM antes de S3)") : "");
 
     /* si el daemon murió entre suspensión y reanudación */
     if (restore_quiesced())
-        logm("restauradas tarjetas que quedaron cerradas de una suspensión anterior");
+        logm(_("restauradas tarjetas que quedaron cerradas de una suspensión anterior"));
 
     /* al iniciar sesión: base de volumen + perfil actual (sustituye al
      * `alsactl --file ~/.config/asound.state restore` manual) */
@@ -697,15 +919,23 @@ int atlas_cmd_watch(int argc, char **argv)
         atlas_audio_wait_ready(NULL, 10000);
         atlas_current_profile(cur, sizeof(cur));
         if (strcmp(cur, "ninguno") && atlas_apply_profile_id(cur, 1) == 0)
-            logm("inicio: perfil %s aplicado sobre tu base de volumen", cur);
+            logm(_("inicio: perfil %s aplicado sobre tu base de volumen"), cur);
         else if (atlas_base_apply() == 0)
-            logm("inicio: base de volumen aplicada");
+            logm(_("inicio: base de volumen aplicada"));
     }
 
     ctl_open();
     pulse_events_start();
     g_timeout_add_seconds(2, auto_tick, NULL);
+    g_timeout_add_seconds(3, sv_start, NULL);
     loop = g_main_loop_new(NULL, FALSE);
+    g_unix_signal_add(SIGTERM, on_quit, loop);
+    g_unix_signal_add(SIGINT, on_quit, loop);
     g_main_loop_run(loop);
+    /* al cerrar (o reiniciar el servicio): nada se queda bajado */
+    while (nvads)
+        vad_stop(0);
+    atlas_duck_restore_all();
+    logm("fin");
     return 0;
 }

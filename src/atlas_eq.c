@@ -15,7 +15,9 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_eq.h"
+#include "atlas_smartvol.h"
 #include "atlas_mpd.h"
 #include "atlas_nowplaying.h"
 #include "atlas_output.h"
@@ -484,6 +486,12 @@ int atlas_eq_build_preset(const char *base_json, const AtlasEqFamily *f, const A
     }
     if (corr && corr->crossfeed)
         add_crossfeed(pipeline, eqkey);
+    {
+        /* Smart Volume por software al final (en pausa; se activa si no hay chip) */
+        AtlasSvParams svp;
+        atlas_sv_current_params(&svp);
+        atlas_sv_inject(pipeline, &svp, 0);   /* puro: atlas_eq_install lo pone al día */
+    }
     g = json_generator_new();
     json_generator_set_root(g, json_parser_get_root(p));
     json_generator_set_pretty(g, TRUE);
@@ -588,7 +596,7 @@ static int install_factory_base(const char *name, int verbose)
     snprintf(src, sizeof(src), "%s/presets/easyeffects/%s.json", atlas_data_dir(), name);
     if (!(txt = atlas_read_file(src, EQ_PRESET_MAX_BYTES))) {
         if (verbose)
-            fprintf(stderr, "Falta el preset de fábrica %s (¿make install?).\n", src);
+            fprintf(stderr, _("Falta el preset de fábrica %s (¿make install?).\n"), src);
         return -1;
     }
     if (presets_dir(dir, sizeof(dir)) == 0)
@@ -623,15 +631,15 @@ int atlas_eq_install(int force, int verbose)
         }
         if (strcmp(base_name, factory) != 0 && install_factory_base(factory, verbose) == 0) {
             if (verbose)
-                printf("No encuentro tu preset base «%s»: uso el de fábrica «%s».\n"
-                       "(Para usar el tuyo: audio-profile eq base <preset>)\n", base_name, factory);
+                printf(_("No encuentro tu preset base «%s»: uso el de fábrica «%s».\n"
+                       "(Para usar el tuyo: audio-profile eq base <preset>)\n"), base_name, factory);
             atlas_conf_set(base_key(), factory);
             free(corr);
             return atlas_eq_install(force, verbose);
         }
         if (verbose)
-            fprintf(stderr, "No encuentro el preset base de EasyEffects «%s» (%s).\n"
-                            "Elige otro con: audio-profile eq base <preset>\n", base_name, base_path);
+            fprintf(stderr, _("No encuentro el preset base de EasyEffects «%s» (%s).\n"
+                            "Elige otro con: audio-profile eq base <preset>\n"), base_name, base_path);
         free(corr);
         return -1;
     }
@@ -656,7 +664,7 @@ int atlas_eq_install(int force, int verbose)
             continue;   /* al día (o retocado por ti en EasyEffects) */
         if (atlas_eq_build_preset(base, &fams[i], corr, &json, &comp) != 0) {
             if (verbose)
-                fprintf(stderr, "Tu preset base «%s» no tiene ecualizador: no puedo generar %s.\n",
+                fprintf(stderr, _("Tu preset base «%s» no tiene ecualizador: no puedo generar %s.\n"),
                         base_name, fams[i].preset);
             free(base);
             free(corr);
@@ -670,7 +678,7 @@ int atlas_eq_install(int force, int verbose)
             if (atlas_write_file_atomic(path, json) == 0) {
                 written++;
                 if (verbose)
-                    printf("  %-12s → %s (volumen compensado %+.1f dB)\n", fams[i].family, fams[i].preset, comp);
+                    printf(_("  %-12s → %s (volumen compensado %+.1f dB)\n"), fams[i].family, fams[i].preset, comp);
             }
         } else {
             /* mismo contenido: solo se renueva la fecha para no rehacerlo */
@@ -681,6 +689,8 @@ int atlas_eq_install(int force, int verbose)
     }
     free(base);
     free(corr);
+    if (written > 0)
+        atlas_sv_sync_files();   /* Smart Volume: en pausa o activo según la tarjeta */
     return written;
 }
 
@@ -726,6 +736,8 @@ static int ee_load_preset(const char *name)
         send(fd, cmd, (size_t)len, MSG_NOSIGNAL) == len)
         r = 0;
     close(fd);
+    if (r == 0)
+        atlas_sv_preset_loaded();   /* el nivelador se reajusta cuando termine de cargar */
     return r;
 }
 
@@ -778,13 +790,13 @@ const char *atlas_eq_easyeffects_text(int state)
 {
     switch (state) {
     case ATLAS_EE_RUNNING:
-        return "abierto";
+        return _("abierto");
     case ATLAS_EE_CLOSED:
-        return "instalado pero cerrado (ábrelo o: audio-profile ee start)";
+        return _("instalado pero cerrado (ábrelo o: audio-profile ee start)");
     case ATLAS_EE_STUCK:
-        return "abierto pero NO responde (bloqueado: el audio pasa, pero no cambia de preset)";
+        return _("abierto pero NO responde (bloqueado: el audio pasa, pero no cambia de preset)");
     default:
-        return "NO instalado: es necesario (paquete easyeffects)";
+        return _("NO instalado: es necesario (paquete easyeffects)");
     }
 }
 
@@ -909,7 +921,7 @@ static void send_preset(const char *preset, const char *family, const char *why,
         /* EasyEffects cerrado: se reintenta en la siguiente pasada */
         eqs.retry = 1;
         if (strcmp(eqs.logged_error, preset)) {
-            printf("eq: no pude hablar con EasyEffects para cargar %s (¿está abierto?)\n", preset);
+            printf(_("eq: no pude hablar con EasyEffects para cargar %s (¿está abierto?)\n"), preset);
             fflush(stdout);
             snprintf(eqs.logged_error, sizeof(eqs.logged_error), "%s", preset);
         }
@@ -920,7 +932,7 @@ static void send_preset(const char *preset, const char *family, const char *why,
     snprintf(eqs.family, sizeof(eqs.family), "%s", family);
     snprintf(eqs.preset, sizeof(eqs.preset), "%s", preset);
     snprintf(eqs.why, sizeof(eqs.why), "%s", why);
-    printf("eq: %s → %s (%s)\n", family[0] ? family : "base", preset, why);
+    printf(_("eq: %s → %s (%s)\n"), family[0] ? family : "base", preset, why);
     fflush(stdout);
     state_save(source);
 }
@@ -1007,11 +1019,11 @@ static void refresh(int changed)
                 return;
             eqs.pending_since = 0;
             fam[0] = '\0';
-            snprintf(why, sizeof(why), "internet no contestó");
+            snprintf(why, sizeof(why), _("internet no contestó"));
         } else {
             eqs.pending_since = 0;
         }
-        apply_family(fam, why[0] ? why : "género desconocido", "mpd");
+        apply_family(fam, why[0] ? why : _("género desconocido"), "mpd");
         return;
     }
     case ATLAS_EQ_SRC_RETRO:
@@ -1020,11 +1032,11 @@ static void refresh(int changed)
                                   fam, sizeof(fam), why, sizeof(why)) == ATLAS_NP_FAMILY)
             apply_family(fam, why, "retro");
         else if (changed || eqs.retry || eqs.family[0])
-            apply_neutral(why[0] ? why : "consola sin preset propio", "retro");
+            apply_neutral(why[0] ? why : _("consola sin preset propio"), "retro");
         return;
     default:
         if (changed || eqs.retry)
-            apply_neutral("sin género para este programa", "-");
+            apply_neutral(_("sin género para este programa"), "-");
         return;
     }
 }
@@ -1095,7 +1107,7 @@ int atlas_eq_correction_changed(int verbose)
     w = atlas_eq_install(1, 0);
     if (w < 0) {
         if (verbose)
-            fprintf(stderr, "No pude regenerar los presets (falta tu preset base «%s»).\n",
+            fprintf(stderr, _("No pude regenerar los presets (falta tu preset base «%s»).\n"),
                     atlas_eq_base_name());
         return -1;
     }
@@ -1110,9 +1122,9 @@ int atlas_eq_correction_changed(int verbose)
         if (strcmp(target, loaded))
             state_set_preset(target);
         if (verbose)
-            printf("EasyEffects: cargado %s.\n", target);
+            printf(_("EasyEffects: cargado %s.\n"), target);
     } else if (target && verbose) {
-        printf("EasyEffects no está abierto: se aplicará al abrirlo.\n");
+        printf(_("EasyEffects no está abierto: se aplicará al abrirlo.\n"));
     }
     return w;
 }
@@ -1127,15 +1139,15 @@ static int cmd_compare(int on)
     target = on ? effective : loaded;
     if (!target[0] || (on && !strcmp(loaded, effective))) {
         if (!atlas_json_mode)
-            printf("Ya suena tu base: no hay nada que comparar.\n");
+            printf(_("Ya suena tu base: no hay nada que comparar.\n"));
         return 0;
     }
     if (!atlas_safe_name(target) || ee_load_preset(target) != 0) {
-        fprintf(stderr, "EasyEffects no está abierto.\n");
+        fprintf(stderr, _("EasyEffects no está abierto.\n"));
         return 1;
     }
     if (!atlas_json_mode)
-        printf("%s %s\n", on ? "Comparando con" : "De vuelta a", target);
+        printf("%s %s\n", on ? _("Comparando con") : _("De vuelta a"), target);
     return 0;
 }
 
@@ -1179,14 +1191,14 @@ static void print_status(void)
         json_builder_end_object(b);
         atlas_json_print(b);
     } else {
-        printf("Ecualizador automático : %s\n", atlas_conf_bool("eq.enabled") ? "activo" : "desactivado");
-        printf("Preset base            : %s\n", atlas_eq_base_name());
-        printf("Familia actual         : %s\n", family[0] ? family : "(base)");
-        printf("Preset cargado         : %s\n", preset[0] ? preset : "(ninguno aún)");
-        printf("Por qué                : %s\n", why[0] ? why : "-");
-        printf("Actualizado            : %s\n", updated[0] ? updated : "-");
-        printf("Búsqueda en internet   : %s\n", atlas_conf_bool("eq.online_lookup") ? "sí (solo el nombre del artista)" : "no");
-        printf("EasyEffects            : %s\n", atlas_eq_easyeffects_text(atlas_eq_easyeffects_state()));
+        printf(_("Ecualizador automático : %s\n"), atlas_conf_bool("eq.enabled") ? _("activo") : _("desactivado"));
+        printf(_("Preset base            : %s\n"), atlas_eq_base_name());
+        printf(_("Familia actual         : %s\n"), family[0] ? family : "(base)");
+        printf(_("Preset cargado         : %s\n"), preset[0] ? preset : _("(ninguno aún)"));
+        printf(_("Por qué                : %s\n"), why[0] ? why : "-");
+        printf(_("Actualizado            : %s\n"), updated[0] ? updated : "-");
+        printf(_("Búsqueda en internet   : %s\n"), atlas_conf_bool("eq.online_lookup") ? _("sí (solo el nombre del artista)") : _("no"));
+        printf(_("EasyEffects            : %s\n"), atlas_eq_easyeffects_text(atlas_eq_easyeffects_state()));
         atlas_tune_status(NULL);
     }
     g_object_unref(p);
@@ -1195,7 +1207,7 @@ static void print_status(void)
 
 static void usage(void)
 {
-    puts("Uso: audio-profile eq <orden>\n"
+    puts(_("Uso: audio-profile eq <orden>\n"
          "  status              familia y preset actuales (--json)\n"
          "  on | off            activar o desactivar el ecualizador automático\n"
          "  install [--force]   generar los presets Atlas_* desde tu preset base\n"
@@ -1208,7 +1220,7 @@ static void usage(void)
          "  balance [<-50..50>] balance izquierda/derecha (altavoces; 0 = centro)\n"
          "  headphones [presets | search <texto> | set <modelo> | off]\n"
          "                      corrección de auriculares: incluidas con Atlas y AutoEq\n"
-         "  crossfeed [on|off]  auriculares: sonido menos «dentro de la cabeza»");
+         "  crossfeed [on|off]  auriculares: sonido menos «dentro de la cabeza»"));
 }
 
 int atlas_cmd_eq(int argc, char **argv)
@@ -1228,15 +1240,15 @@ int atlas_cmd_eq(int argc, char **argv)
              * auriculares, si la hay: no depende de lo que suena) */
             const char *base = atlas_eq_effective_base();
             if (ee_load_preset(base) == 0)
-                printf("Ecualizador automático desactivado; cargado tu preset base «%s».\n", base);
+                printf(_("Ecualizador automático desactivado; cargado tu preset base «%s».\n"), base);
             else
-                printf("Ecualizador automático desactivado (EasyEffects no está abierto).\n");
+                printf(_("Ecualizador automático desactivado (EasyEffects no está abierto).\n"));
         } else {
             int w;
             if (atlas_eq_easyeffects_state() == ATLAS_EE_MISSING)
-                fprintf(stderr, "Aviso: EasyEffects no está instalado y es necesario para el ecualizador.\n");
+                fprintf(stderr, _("Aviso: EasyEffects no está instalado y es necesario para el ecualizador.\n"));
             w = atlas_eq_install(0, 1);
-            printf("Ecualizador automático activado%s.\n", w < 0 ? " (falta tu preset base)" : "");
+            printf(_("Ecualizador automático activado%s.\n"), w < 0 ? _(" (falta tu preset base)") : "");
         }
         return 0;
     }
@@ -1244,19 +1256,19 @@ int atlas_cmd_eq(int argc, char **argv)
         int force = argc > 1 && !strcmp(argv[1], "--force");
         int w;
         if (atlas_eq_easyeffects_state() == ATLAS_EE_MISSING)
-            fprintf(stderr, "Aviso: EasyEffects no está instalado; los presets se generan, pero sin él "
-                            "no se aplican.\n");
-        printf("Generando presets desde «%s»:\n", atlas_eq_base_name());
+            fprintf(stderr, _("Aviso: EasyEffects no está instalado; los presets se generan, pero sin él "
+                            "no se aplican.\n"));
+        printf(_("Generando presets desde «%s»:\n"), atlas_eq_base_name());
         w = atlas_eq_install(force, 1);
         if (w < 0)
             return 1;
-        printf("%d preset(s) escritos%s.\n", w, w ? "" : " (ya estaban al día)");
+        printf(_("%d preset(s) escritos%s.\n"), w, w ? "" : _(" (ya estaban al día)"));
         return 0;
     }
     if (!strcmp(sub, "base") && argc > 1) {
         char path[PATH_MAX];
         if (preset_path(argv[1], path, sizeof(path)) != 0 || !atlas_file_exists(path)) {
-            fprintf(stderr, "No existe el preset de salida «%s» en EasyEffects.\n", argv[1]);
+            fprintf(stderr, _("No existe el preset de salida «%s» en EasyEffects.\n"), argv[1]);
             return 1;
         }
         if (atlas_conf_set(base_key(), argv[1]) != 0)   /* la de la salida actual */
@@ -1269,10 +1281,10 @@ int atlas_cmd_eq(int argc, char **argv)
         char fam[24], why[256];
         int r = atlas_np_mpd_file_family(argv[1], fam, sizeof(fam), why, sizeof(why));
         if (r == ATLAS_NP_ERROR) {
-            fprintf(stderr, "MPD no responde.\n");
+            fprintf(stderr, _("MPD no responde.\n"));
             return 1;
         }
-        printf("%s\n  familia: %s\n  por qué: %s\n", argv[1],
+        printf(_("%s\n  familia: %s\n  por qué: %s\n"), argv[1],
                r == ATLAS_NP_FAMILY ? fam : r == ATLAS_NP_PENDING ? "(consultando internet)" : "(base)", why);
         return 0;
     }
@@ -1290,7 +1302,7 @@ int atlas_cmd_eq(int argc, char **argv)
         AtlasEqFamily f[ATLAS_EQ_MAX_FAMILIES];
         int n = atlas_eq_families_load(f, ATLAS_EQ_MAX_FAMILIES), i;
         for (i = 0; i < n; i++)
-            printf("  %-12s %-22s %s\n", f[i].family, f[i].preset, f[i].flat ? "plano" : "sobre tu base");
+            printf("  %-12s %-22s %s\n", f[i].family, f[i].preset, f[i].flat ? _("plano") : _("sobre tu base"));
         return 0;
     }
     usage();

@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "atlas.h"
+#include "atlas_i18n.h"
 #include "atlas_auto.h"
 #include "atlas_health.h"
 #include "atlas_transfer.h"
@@ -77,7 +78,7 @@ static int export_cmd(const char *file, int with_ee)
     int n = 0, rc;
 
     if (!home() || rel_to_home(atlas_config_dir(), cfg, sizeof(cfg)) != 0) {
-        fprintf(stderr, "Tu configuración no está dentro de tu carpeta personal: no puedo exportarla.\n");
+        fprintf(stderr, _("Tu configuración no está dentro de tu carpeta personal: no puedo exportarla.\n"));
         return 1;
     }
     if (file[0] == '/')
@@ -104,16 +105,16 @@ static int export_cmd(const char *file, int with_ee)
     }
     argv[n] = NULL;
     if (!atlas_dir_exists(atlas_config_dir())) {
-        fprintf(stderr, "Aún no hay ajustes de Atlas que exportar.\n");
+        fprintf(stderr, _("Aún no hay ajustes de Atlas que exportar.\n"));
         return 1;
     }
     rc = atlas_run(argv, NULL, TRANSFER_TIMEOUT_MS, 0);
     if (rc != 0) {
         unlink(abs_file);
-        fprintf(stderr, "No pude crear %s.\n", abs_file);
+        fprintf(stderr, _("No pude crear %s.\n"), abs_file);
         return 1;
     }
-    printf("Ajustes exportados a %s%s\n", abs_file, eerel[0] && n > 8 ? " (con tus presets de EasyEffects)" : "");
+    printf(_("Ajustes exportados a %s%s\n"), abs_file, eerel[0] && n > 8 ? _(" (con tus presets de EasyEffects)") : "");
     return 0;
 }
 
@@ -132,13 +133,13 @@ static int import_cmd(const char *file)
         allowed[1] = eerel;
     /* primero mirar qué trae: solo esas dos carpetas, nada fuera de ellas */
     if (atlas_runl(&list, TRANSFER_TIMEOUT_MS, "tar", "-tzf", file, NULL) != 0 || !list) {
-        fprintf(stderr, "%s no es un archivo de ajustes válido.\n", file);
+        fprintf(stderr, _("%s no es un archivo de ajustes válido.\n"), file);
         free(list);
         return 1;
     }
     for (line = strtok_r(list, "\n", &save); line; line = strtok_r(NULL, "\n", &save), count++)
         if (!atlas_transfer_member_ok(line, allowed)) {
-            fprintf(stderr, "Contenido no permitido en el archivo: %s\n", line);
+            fprintf(stderr, _("Contenido no permitido en el archivo: %s\n"), line);
             bad = 1;
         }
     free(list);
@@ -161,13 +162,13 @@ static int import_cmd(const char *file)
     /* sin dueños ni permisos del archivo: todo queda tuyo; sin enlaces fuera */
     if (atlas_runl(NULL, TRANSFER_TIMEOUT_MS, "tar", "-xzf", file, "-C", home(), "--no-same-owner",
                    "--no-same-permissions", "--no-overwrite-dir", "--no-unquote", NULL) != 0) {
-        fprintf(stderr, "No pude importar %s.\n", file);
+        fprintf(stderr, _("No pude importar %s.\n"), file);
         return 1;
     }
     if (backup[0])
-        printf("Ajustes importados. Los de antes están en %s\n", backup);
+        printf(_("Ajustes importados. Los de antes están en %s\n"), backup);
     else
-        puts("Ajustes importados.");
+        puts(_("Ajustes importados."));
     {
         char cur[128];
         atlas_current_profile(cur, sizeof(cur));
@@ -187,7 +188,7 @@ int atlas_cmd_settings(int argc, char **argv)
     }
     if (!strcmp(sub, "import") && argc > 1)
         return import_cmd(argv[1]);
-    fprintf(stderr, "Uso: audio-profile settings export <archivo.tar.gz> [--no-easyeffects]\n"
-                    "     audio-profile settings import <archivo.tar.gz>\n");
+    fprintf(stderr, _("Uso: audio-profile settings export <archivo.tar.gz> [--no-easyeffects]\n"
+                    "     audio-profile settings import <archivo.tar.gz>\n"));
     return 2;
 }

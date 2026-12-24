@@ -286,9 +286,20 @@ EasyEffects no.
 ### Bajar la música con vídeos y llamadas
 
 `audio-profile duck on|off` y `duck level <5-90>`: mientras suena un vídeo (un reproductor
-que dice por MPRIS que está reproduciendo) o una llamada (rol `phone` o un programa de
-`duck.call_apps`), la música de MPD baja a ese % de su volumen y luego vuelve. Es opcional:
-Smart Volume de la tarjeta hace algo parecido para todo.
+que dice por MPRIS que está reproduciendo) o alguien habla en una llamada (rol `phone`, un
+programa de `duck.call_apps` o un navegador con el micrófono abierto), la música de MPD baja
+a ese % de lo que se oía, de forma suave, y vuelve poco a poco. Nunca la deja en silencio.
+
+### Smart Volume en cualquier tarjeta
+
+`audio-profile smartvol [status|on|off|mode normal|loud|night|level 0-100]`: nivela la
+mezcla completa (sube lo flojo, baja lo fuerte): si entra un vídeo encima de la música, la
+música queda debajo pero se sigue oyendo. Si la tarjeta trae Smart Volume (Sound Blaster),
+lo hace su chip y estos mandos lo ajustan; si no, Atlas lo hace por software con tres etapas
+al final de los presets `Atlas_*` de EasyEffects (compresor de subida, de bajada y
+limitador). Viene encendido; en los perfiles de juegos se pausa. `smartvol engine software`
+fuerza el de software (para comparar en una Sound Blaster: el chip se apaga mientras tanto);
+`engine auto` lo deja como estaba.
 
 ### Noche por horario
 
@@ -360,11 +371,25 @@ datos de pacman, extrae solo los plugins y declara `LV2_PATH`, `LADSPA_PATH`, et
 
 | Ruta | Contenido |
 |---|---|
-| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`, `upmix.*`, `surround.*`, `duck.*`, `night.*`, `ee.*`, `remote.*`, `card.*`) |
+| `~/.config/audio-profile/atlas.conf` | opciones (`watch.*`, `recover.*`, `probe.*`, `eq.*`, `tune.*`, `upmix.*`, `surround.*`, `duck.*`, `smartvol.*`, `night.*`, `ui.language`, `ee.*`, `remote.*`, `card.*`) |
 | `~/.config/audio-profile/remote.key` | clave del control desde el móvil (solo tu usuario) |
 | `~/.config/audio-profile/headphones-eq.txt` | curva de corrección de tus auriculares (AutoEq) |
 | `~/.config/audio-profile/{profiles,hardware,presets,snapshots}` | datos del usuario |
 | `~/.local/state/audio-profile/` | historial, informes, copias ALSA, estado |
+
+### Idioma (español / inglés)
+
+Atlas habla español por defecto. Para pasarlo a inglés (o que siga el idioma del sistema):
+
+```bash
+audio-profile lang en      # en · es · auto (el del sistema si es español o inglés; si no, inglés)
+audio-profile lang         # idioma en uso y ajuste
+ATLAS_LANG=en audio-profile doctor   # solo para una orden
+```
+
+También desde la ventana: Opciones → Idioma (se ve al volver a abrir Atlas Audio; el aviso trae
+«Reabrir ahora»). Cambia todo a la vez: la ventana, la bandeja, la página del móvil, los mensajes
+de `audio-profile` y los nombres de los perfiles. El ajuste es `ui.language` en `atlas.conf`.
 
 ## Para desarrolladores
 

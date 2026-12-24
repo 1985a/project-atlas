@@ -155,8 +155,72 @@ static void test_duck(void)
     }
     mpd.corked = 1;
     TEST_ASSERT(!atlas_duck_is_music(&mpd, music));
-    TEST_ASSERT_EQ_INT(30, atlas_duck_volume(100, 30));
-    TEST_ASSERT_EQ_INT(1, atlas_duck_volume(2, 10));
+    /* 30 % de lo que se oye = 67 % en la escala cúbica de pactl (-10,5 dB), no casi silencio */
+    TEST_ASSERT_EQ_INT(67, atlas_duck_volume(100, 30));
+    TEST_ASSERT_EQ_INT(10, atlas_duck_volume(15, 30));   /* MPD al 15 %: sigue sonando */
+    TEST_ASSERT_EQ_INT(46, atlas_duck_volume(100, 10));
+    TEST_ASSERT_EQ_INT(1, atlas_duck_volume(1, 10));
+    TEST_ASSERT_EQ_INT(80, atlas_duck_volume(80, 100));
+    /* cambio suave: empieza y acaba donde toca, a mitad va por la mitad, sin saltos grandes */
+    TEST_ASSERT_EQ_INT(67, atlas_duck_fade_value(67, 100, 0, 2500));
+    TEST_ASSERT_EQ_INT(100, atlas_duck_fade_value(67, 100, 2500, 2500));
+    TEST_ASSERT_EQ_INT(100, atlas_duck_fade_value(67, 100, 9999, 2500));
+    TEST_ASSERT_EQ_INT(84, atlas_duck_fade_value(67, 100, 1250, 2500));
+    TEST_ASSERT_EQ_INT(80, atlas_duck_fade_value(100, 80, 5, 0));
+    {
+        int t, prev = 67, maxjump = 0;
+        for (t = 80; t <= 2500; t += 80) {
+            int v = atlas_duck_fade_value(67, 100, t, 2500);
+            TEST_ASSERT(v >= prev);
+            if (v - prev > maxjump)
+                maxjump = v - prev;
+            prev = v;
+        }
+        TEST_ASSERT(maxjump <= 3);
+    }
+}
+
+static void test_vad(void)
+{
+    AtlasVad v;
+    short quiet[800], loud[800];
+    long long t = 1000000;
+    int i;
+
+    memset(&v, 0, sizeof(v));
+    for (i = 0; i < 800; i++) {
+        quiet[i] = (short)(i % 2 ? 1 : -1);              /* ruido de confort de Meet, ~-90 dBFS */
+        loud[i] = (short)(i % 16 < 8 ? 3000 : -3000);    /* una voz, ~-21 dBFS */
+    }
+    TEST_ASSERT(atlas_vad_dbfs(quiet, 800) < -80);
+    TEST_ASSERT(atlas_vad_dbfs(loud, 800) > -25);
+    TEST_ASSERT(atlas_vad_dbfs(NULL, 0) <= -120);
+    /* nadie habla: la música no baja */
+    for (i = 0; i < 50; i++)
+        TEST_ASSERT_EQ_INT(0, atlas_vad_feed(&v, atlas_vad_dbfs(quiet, 800), t += 100));
+    TEST_ASSERT_EQ_INT(0, v.voice);
+    /* un golpe suelto (aviso de Meet, clic) no cuenta */
+    atlas_vad_feed(&v, -20, t += 100);
+    atlas_vad_feed(&v, -90, t += 100);
+    TEST_ASSERT_EQ_INT(0, v.voice);
+    /* alguien habla: a los 200 ms */
+    TEST_ASSERT_EQ_INT(0, atlas_vad_feed(&v, -20, t += 100));
+    TEST_ASSERT_EQ_INT(1, atlas_vad_feed(&v, -20, t += 100));
+    /* pausa entre frases (3 s): sigue baja */
+    for (i = 0; i < 30; i++)
+        TEST_ASSERT_EQ_INT(0, atlas_vad_feed(&v, -90, t += 100));
+    TEST_ASSERT_EQ_INT(1, v.voice);
+    /* 4 s de silencio: vuelve */
+    for (i = 0; i < 50 && v.voice; i++)
+        atlas_vad_feed(&v, -90, t += 100);
+    TEST_ASSERT_EQ_INT(0, v.voice);
+    /* sin bloques (la llamada dejó de mandar sonido): caduca por tiempo */
+    atlas_vad_feed(&v, -20, t += 100);
+    atlas_vad_feed(&v, -20, t += 100);
+    TEST_ASSERT_EQ_INT(1, v.voice);
+    TEST_ASSERT_EQ_INT(0, atlas_vad_expire(&v, t + 1000));
+    TEST_ASSERT_EQ_INT(1, atlas_vad_expire(&v, t + ATLAS_VAD_HOLD_MS + 1));
+    TEST_ASSERT_EQ_INT(0, v.voice);
 }
 
 static double channel_rms(const short *buf, int frames, int ch)
@@ -230,6 +294,7 @@ int main(void)
     test_lists();
     test_night();
     test_duck();
+    test_vad();
     test_speakers();
     test_transfer();
     return test_summary();

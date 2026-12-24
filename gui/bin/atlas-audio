@@ -11,6 +11,12 @@ for path in (here, lib, os.path.expanduser("~/.local/lib/audio-profile"), "/usr/
         sys.path.insert(0, path)
         break
 
+# El idioma se fija antes de cargar las ventanas (sus tablas de textos se
+# traducen al importarlas)
+from atlasaudio import i18n  # noqa: E402
+
+i18n.setup()
+
 # --tray: icono en la bandeja (GTK 3) · --remote: control desde el móvil (sin GTK)
 if len(sys.argv) > 1 and sys.argv[1] == "--tray":
     from atlasaudio.tray import main
