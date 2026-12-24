@@ -1319,7 +1319,8 @@ class EqPage(Gtk.Box):
         warn = {"stuck": tr("EasyEffects está abierto pero no responde: el audio pasa, pero no cambia de preset. "
                             "Ciérralo y ábrelo (Diagnóstico tiene el comando)."),
                 "closed": tr("EasyEffects está cerrado: ábrelo para que Atlas pueda cambiar de preset."),
-                "missing": tr("EasyEffects no está instalado: es necesario para esta parte.")}.get(st.get("easyeffects"))
+                "missing": tr("EasyEffects no está instalado: es necesario para esta parte.")}.get(
+                    st.get("easyeffects"))
         self.ee_warn.set_label(warn or "")
         self.ee_warn.set_visible(bool(warn))
 
