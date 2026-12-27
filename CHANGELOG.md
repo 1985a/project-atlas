@@ -1,6 +1,16 @@
 # Changelog
 
 ## Sin publicar
+
+### Seguridad (2026-12-27)
+- `settings import` ya no acepta enlaces ni archivos especiales. Con dos archivos preparados a mala idea, el primero podía dejar un enlace en tu configuración y el segundo escribir a través de él fuera de ella (por ejemplo en `~/.bashrc`). Al exportar, los enlaces se guardan como el archivo al que apuntan.
+- `settings import` nunca cambia la clave del control desde el móvil, y se admiten nombres de archivo con «:».
+- Control desde el móvil: 16 conexiones a la vez como máximo y 10 s para hablar; antes cualquiera de la red podía abrir miles sin la clave. Las órdenes con datos de otro tipo se rechazan sin error interno.
+- Los títulos de canciones, ventanas y programas se limpian de secuencias de terminal antes de mostrarse.
+- El aviso de avería de la ventana muestra bien los textos con «&» o «<».
+- El ejecutable se compila con más protecciones (pila y tablas de enlace) y ya no usa `popen()`.
+
+### Más cambios
 - Inglés: Atlas entero (ventana, bandeja, página del móvil, mensajes de `audio-profile` y nombres de los perfiles) en español o inglés. `audio-profile lang es|en|auto` o Opciones → Idioma; por defecto, español. Las traducciones están en `i18n/en.json` y `make test` falla si falta alguna (`scripts/i18n.py check`).
 - Smart Volume en cualquier tarjeta (`audio-profile smartvol`, página Opciones, doctor): nivelador de la mezcla completa que sube lo flojo y baja lo fuerte, como el de la Sound Blaster Z. Si la tarjeta lo trae, actúa su chip; si no, Atlas lo hace por software en EasyEffects. Modos Normal (con nivel 0–100), Fuerte y Noche; en los juegos se pausa.
 - Los cambios de volumen de vídeos y llamadas ya no van de golpe: la música baja en 0,6 s y vuelve de forma gradual en 2,5 s. Si mueves el volumen a mano a mitad, se queda donde lo dejes.

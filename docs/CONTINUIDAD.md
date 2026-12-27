@@ -201,6 +201,14 @@ Hecho fuera del repo (configuración del sistema y de EasyEffects), en una sesi�
 3. Opcional: `sudo pacman -S --asdeps libltc` para los plugins x42 en `/mnt/disco16t/plugins_audio`.
 4. Decidir push/merge de `feature/atlas-0.2`.
 
+## 2026-12-27: revisión de seguridad y buenas prácticas
+Corregido (detalle en CHANGELOG): enlaces en `settings import` (permitían escribir en `~/.bashrc`), clave del móvil
+importable, conexiones sin límite en `remote`, secuencias de terminal en títulos y el último `popen()`. Pruebas de
+ataque en `tests/test_import.py` y `tests/test_remote.py`.
+Pendiente de calidad: partir las funciones más largas (`atlas_cmd_dsp`, `main`, `duck_pass`, `atlas_recover`) y
+`gui/atlasaudio/app.py` (3100 líneas), quitar unas 50 funciones que nadie usa (`ppm_vector`, `ppm_string`,
+`core/ppm_*`), documentar las clases y funciones de la GUI y comprobar tipos con mypy.
+
 ## Para retomar
 ```bash
 cd ~/GIT/audio-profile && git log --oneline -3

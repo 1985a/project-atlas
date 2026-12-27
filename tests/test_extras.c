@@ -286,6 +286,27 @@ static void test_transfer(void)
     TEST_ASSERT(!atlas_transfer_member_ok("", allowed));
     /* «..» dentro de un nombre sí vale */
     TEST_ASSERT(atlas_transfer_member_ok(".config/audio-profile/a..b", allowed));
+    /* solo archivos y carpetas: ni enlaces ni dispositivos */
+    TEST_ASSERT(atlas_transfer_type_ok("-rw-r--r-- 1000/1000 5 2026-12-27 09:00 a"));
+    TEST_ASSERT(atlas_transfer_type_ok("drwxr-xr-x 1000/1000 0 2026-12-27 09:00 d/"));
+    TEST_ASSERT(!atlas_transfer_type_ok("lrwxrwxrwx 1000/1000 0 2026-12-27 09:00 d -> ../.."));
+    TEST_ASSERT(!atlas_transfer_type_ok("hrw-r--r-- 1000/1000 0 2026-12-27 09:00 h link to .bashrc"));
+    TEST_ASSERT(!atlas_transfer_type_ok("prw-r--r-- 1000/1000 0 2026-12-27 09:00 p"));
+    TEST_ASSERT(!atlas_transfer_type_ok(""));
+}
+
+/* Un título con secuencias de terminal queda como texto inofensivo. */
+static void test_clean_text(void)
+{
+    char esc[] = "a\033]0;x\007b", c1[] = "a\xc2\x9b" "31mb", ok[] = "Canción ñ → ♪";
+
+    atlas_clean_text(esc);
+    TEST_ASSERT_EQ_STR("a ]0;x b", esc);
+    atlas_clean_text(c1);
+    TEST_ASSERT_EQ_STR("a  31mb", c1);
+    atlas_clean_text(ok);
+    TEST_ASSERT_EQ_STR("Canción ñ → ♪", ok);
+    atlas_clean_text(NULL);
 }
 
 int main(void)
@@ -297,5 +318,6 @@ int main(void)
     test_vad();
     test_speakers();
     test_transfer();
+    test_clean_text();
     return test_summary();
 }

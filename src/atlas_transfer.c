@@ -71,10 +71,39 @@ int atlas_transfer_member_ok(const char *member, const char *const allowed[])
     return 0;
 }
 
+int atlas_transfer_type_ok(const char *verbose_line)
+{
+    /* «tar -tv» empieza cada línea por el tipo: «-» archivo, «d» carpeta,
+     * «l»/«h» enlaces, y otras letras para dispositivos y tuberías */
+    return verbose_line && (verbose_line[0] == '-' || verbose_line[0] == 'd');
+}
+
+/* Comprueba que el archivo solo trae archivos y carpetas normales. Un enlace
+ * importado quedaría en tu configuración y otra importación podría escribir
+ * a través de él fuera de ella (en ~/.bashrc, por ejemplo). 0 si está bien. */
+static int check_types(const char *file)
+{
+    char *list = NULL, *line, *save = NULL;
+    int bad = 0;
+
+    if (atlas_runl(&list, TRANSFER_TIMEOUT_MS, "tar", "--force-local", "--numeric-owner", "-tvzf", file, NULL) != 0 ||
+        !list) {
+        free(list);
+        return -1;
+    }
+    for (line = strtok_r(list, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
+        if (!atlas_transfer_type_ok(line)) {
+            fprintf(stderr, _("Contenido no permitido en el archivo: %s\n"), line);
+            bad = 1;
+        }
+    free(list);
+    return bad ? -1 : 0;
+}
+
 static int export_cmd(const char *file, int with_ee)
 {
     char cfg[PATH_MAX], ee[PATH_MAX], eerel[PATH_MAX] = "", abs_file[PATH_MAX];
-    const char *argv[12];
+    const char *argv[16];
     int n = 0, rc;
 
     if (!home() || rel_to_home(atlas_config_dir(), cfg, sizeof(cfg)) != 0) {
@@ -91,6 +120,10 @@ static int export_cmd(const char *file, int with_ee)
     }
     ee_output_dir(ee, sizeof(ee));
     argv[n++] = "tar";
+    argv[n++] = "--force-local";   /* un «:» en el nombre no es otro equipo */
+    /* los enlaces viajan como el archivo al que apuntan: al importar no se admiten */
+    argv[n++] = "--dereference";
+    argv[n++] = "--hard-dereference";
     argv[n++] = "-czf";
     argv[n++] = abs_file;
     argv[n++] = "-C";
@@ -114,7 +147,7 @@ static int export_cmd(const char *file, int with_ee)
         fprintf(stderr, _("No pude crear %s.\n"), abs_file);
         return 1;
     }
-    printf(_("Ajustes exportados a %s%s\n"), abs_file, eerel[0] && n > 8 ? _(" (con tus presets de EasyEffects)") : "");
+    printf(_("Ajustes exportados a %s%s\n"), abs_file, eerel[0] ? _(" (con tus presets de EasyEffects)") : "");
     return 0;
 }
 
@@ -132,7 +165,7 @@ static int import_cmd(const char *file)
     if (rel_to_home(ee, eerel, sizeof(eerel)) == 0)
         allowed[1] = eerel;
     /* primero mirar qué trae: solo esas dos carpetas, nada fuera de ellas */
-    if (atlas_runl(&list, TRANSFER_TIMEOUT_MS, "tar", "-tzf", file, NULL) != 0 || !list) {
+    if (atlas_runl(&list, TRANSFER_TIMEOUT_MS, "tar", "--force-local", "-tzf", file, NULL) != 0 || !list) {
         fprintf(stderr, _("%s no es un archivo de ajustes válido.\n"), file);
         free(list);
         return 1;
@@ -143,7 +176,7 @@ static int import_cmd(const char *file)
             bad = 1;
         }
     free(list);
-    if (bad || !count)
+    if (bad || !count || check_types(file) != 0)
         return 1;
     /* lo de ahora queda guardado por si acaso (si hay algo) */
     backup[0] = '\0';
@@ -159,8 +192,9 @@ static int import_cmd(const char *file)
     } else {
         backup[0] = '\0';
     }
-    /* sin dueños ni permisos del archivo: todo queda tuyo; sin enlaces fuera */
-    if (atlas_runl(NULL, TRANSFER_TIMEOUT_MS, "tar", "-xzf", file, "-C", home(), "--no-same-owner",
+    /* sin dueños ni permisos del archivo: todo queda tuyo. La clave del móvil
+     * nunca se importa: quien hizo el archivo la conocería */
+    if (atlas_runl(NULL, TRANSFER_TIMEOUT_MS, "tar", "--force-local", "--exclude=remote.key", "-xzf", file, "-C", home(), "--no-same-owner",
                    "--no-same-permissions", "--no-overwrite-dir", "--no-unquote", NULL) != 0) {
         fprintf(stderr, _("No pude importar %s.\n"), file);
         return 1;

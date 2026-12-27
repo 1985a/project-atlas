@@ -187,6 +187,9 @@ int atlas_repair_portals(char *log, size_t n)
     snprintf(list, sizeof(list), "%s", atlas_conf_get("recover.portal_units"));
     for (tok = strtok_r(list, " ,", &save); tok; tok = strtok_r(NULL, " ,", &save)) {
         AtlasUnit u;
+        /* viene de atlas.conf (que se puede importar): un nombre, no una opción */
+        if (tok[0] == '-')
+            continue;
         if (atlas_unit_query(tok, &u) != 0 || !u.loaded || !strcmp(u.active, "active"))
             continue;
         atlas_runl(NULL, 4000, "systemctl", "--user", "reset-failed", tok, NULL);

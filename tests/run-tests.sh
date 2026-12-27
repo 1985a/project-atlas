@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 # TEST_CC permite compilar las pruebas con otro compilador o con
 # sanitizadores (lo usa `make test-asan`).
 make -C tests clean >/dev/null
-make -C tests ${TEST_CC:+CC="$TEST_CC"}
+make -C tests -j"$(nproc)" ${TEST_CC:+CC="$TEST_CC"}
 
 passed=0
 failed=0

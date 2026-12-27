@@ -2,7 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "atlas.h"
 #include "ppm_pipewire.h"
+
+#define PW_TOP_LIMIT_MS 4000
 
 static int parse_pwtop_line(const char *line, PpmAudioNode *n) {
     char state;
@@ -27,32 +30,27 @@ static int parse_pwtop_line(const char *line, PpmAudioNode *n) {
         n->name
     );
 
-    //return matched >= 13 && state == 'R';
     return matched >= 10 && state == 'R' && n->quantum > 0 && n->rate > 0;
 }
 
+/* Nodo de la tarjeta según pw-top, o 0 si no hay ninguno activo. */
 int ppm_get_main_audio_node(PpmAudioNode *node) {
-    FILE *fp;
-    char line[1024];
+    char *out = NULL, *line, *save = NULL;
     PpmAudioNode n;
     int found = 0;
 
-    fp = popen("timeout 1s pw-top -b 2>/dev/null", "r");
-    if (!fp)
-        return 0;
-
-    while (fgets(line, sizeof(line), fp)) {
+    /* pw-top no termina solo y no entrega su salida hasta que se le pide acabar:
+     * lo hace timeout(1), y por eso el código de salida no dice nada */
+    atlas_runl(&out, PW_TOP_LIMIT_MS, "timeout", "1s", "pw-top", "-b", NULL);
+    for (line = out ? strtok_r(out, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
         if (!parse_pwtop_line(line, &n))
             continue;
-
-     //   if (strstr(n.name, "alsa_output") || strstr(n.name, "CA0132")) {
         if (strstr(line, "alsa_output") || strstr(line, "CA0132") || strstr(line, "analog-surround")) {
             *node = n;
             found = 1;
         }
     }
-
-    pclose(fp);
+    free(out);
     return found;
 }
 

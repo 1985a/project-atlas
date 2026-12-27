@@ -632,6 +632,14 @@ int atlas_auto_streams(AtlasAutoStream *out, int max)
                 if (!s->url[0])
                     snprintf(s->url, sizeof(s->url), "%s", players[k].url);
             }
+        /* estos textos los pone cada programa o página y acaban en la terminal */
+        atlas_clean_text(s->media);
+        atlas_clean_text(s->binary);
+        atlas_clean_text(s->app);
+        atlas_clean_text(s->role);
+        atlas_clean_text(s->title);
+        atlas_clean_text(s->mpris);
+        atlas_clean_text(s->url);
         n++;
     }
     if (cp)

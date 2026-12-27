@@ -7,6 +7,9 @@ PKGS = libpipewire-0.3 wireplumber-0.5 json-glib-1.0 gio-2.0 gio-unix-2.0 alsa
 CFLAGS ?= -O2
 ATLAS_CPPFLAGS = -Iinclude -Iinclude/common $(shell pkg-config --cflags $(PKGS))
 ATLAS_CFLAGS   = -std=gnu17 -Wall -Wextra -MMD -MP
+# Protecciones del ejecutable: detectar pilas pisadas y tablas de enlace de solo lectura
+ATLAS_CFLAGS  += -fstack-protector-strong
+ATLAS_LDFLAGS  = -Wl,-z,relro,-z,now
 ATLAS_LDLIBS   = $(shell pkg-config --libs $(PKGS)) -lm
 
 # Instalación: por defecto en el usuario (no necesita root ni espacio en /).
@@ -73,7 +76,7 @@ print-src:
 all: audio-profile
 
 audio-profile: $(OBJ)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(ATLAS_LDLIBS) $(LDLIBS)
+	$(CC) $(CFLAGS) $(ATLAS_LDFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(ATLAS_LDLIBS) $(LDLIBS)
 
 # Cada objeto depende solo de las cabeceras que incluye (archivos .d de -MMD).
 %.o: %.c
@@ -83,6 +86,7 @@ audio-profile: $(OBJ)
 
 test: audio-profile
 	./tests/run-tests.sh
+	python3 -m unittest discover -s tests -p "test_*.py"
 
 # Pruebas con AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer:
 # detectan fugas, accesos fuera de rango y comportamiento indefinido.

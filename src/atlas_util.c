@@ -476,6 +476,20 @@ int atlas_safe_name(const char *s)
     return n < 64;
 }
 
+void atlas_clean_text(char *s)
+{
+    unsigned char *c = (unsigned char *)s;
+
+    for (; c && *c; c++) {
+        if (*c < 0x20 || *c == 0x7f) {
+            *c = ' ';
+        } else if (c[0] == 0xc2 && c[1] >= 0x80 && c[1] <= 0x9f) {
+            c[0] = c[1] = ' ';   /* controles C1 en UTF-8: U+009B equivale a «ESC [» */
+            c++;
+        }
+    }
+}
+
 static const char *home_dir(void)
 {
     const char *h = getenv("HOME");

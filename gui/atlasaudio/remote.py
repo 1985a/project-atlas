@@ -28,6 +28,8 @@ from .i18n import N_, language, tr
 PROFILE_RE = re.compile(r"^[a-z0-9_-]{1,48}$")
 FAIL_DELAY_S = 1.0          # cada clave errónea cuesta un segundo
 MAX_BODY = 4096
+CLIENT_TIMEOUT_S = 10       # quien conecta y no habla, se desconecta
+MAX_CLIENTS = 16            # conexiones a la vez; de sobra para unos móviles
 TOGGLES = {"upmix": "upmix", "duck": "duck", "night": "night", "surround": "surround"}
 
 PAGE = """<!DOCTYPE html>
@@ -203,12 +205,12 @@ def do(body: dict) -> None:
         _run(cli, "output", body["output"], timeout=30)
     elif "volume" in body:
         v = body["volume"]
-        if not isinstance(v, (int, float)) or not 0 <= v <= 100:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
             raise ValueError("volumen")
         _run("amixer", "-q", "set", "Master", f"{int(v)}%")
     elif "toggle" in body:
         name = body["toggle"]
-        if name not in TOGGLES:
+        if not isinstance(name, str) or name not in TOGGLES:
             raise ValueError("opción")
         on = bool(_cli_json(TOGGLES[name], "status").get("enabled"))
         _run(cli, TOGGLES[name], "off" if on else "on", timeout=60)
@@ -226,9 +228,38 @@ def do(body: dict) -> None:
         raise ValueError("orden")
 
 
+class Server(ThreadingHTTPServer):
+    """Servidor con un tope de conexiones: nadie de la red puede agotar el PC abriendo miles."""
+
+    daemon_threads = True
+
+    def __init__(self, address, handler):
+        super().__init__(address, handler)
+        self._slots = threading.BoundedSemaphore(MAX_CLIENTS)
+
+    def process_request(self, request, client_address):
+        """Atiende la conexión si queda sitio; si no, la cierra."""
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()   # no llegó a crearse el hilo que la libera
+            raise
+
+    def process_request_thread(self, request, client_address):
+        """Libera el sitio al terminar, pase lo que pase."""
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "AtlasRemote"
     sys_version = ""
+    timeout = CLIENT_TIMEOUT_S
 
     def log_message(self, fmt, *args):  # sin registros: llevarían IPs de la red
         pass
@@ -293,8 +324,7 @@ def main(argv: list[str]) -> int:
     if not _key():
         print(tr("Falta la clave: audio-profile remote on"), file=sys.stderr)
         return 1
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-    srv.daemon_threads = True
+    srv = Server(("0.0.0.0", port), Handler)
     print(tr("Atlas remote en el puerto {0}").format(port), flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         srv.serve_forever()

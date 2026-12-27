@@ -93,6 +93,7 @@ int atlas_mpd_field(const char *reply, const char *key, char *out, size_t n)
         }
         p += len + (eol ? 1 : 0);
     }
+    atlas_clean_text(out);   /* las etiquetas pueden venir de una radio de internet */
     return found ? 0 : -1;
 }
 

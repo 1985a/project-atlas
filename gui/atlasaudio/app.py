@@ -2941,8 +2941,9 @@ class MainWindow(Adw.ApplicationWindow):
             self.dev_chip.set_visible(sink is not None)
             # el nombre técnico completo sigue a mano, al pasar el ratón
             self.dev_chip.set_tooltip_text(sink["description"] if sink else None)
-            self.banner.set_title(tr("El audio no llega al hardware: ") +
-                                  h.get("levels", {}).get("hardware", {}).get("detail", "")[:120])
+            detail = h.get("levels", {}).get("hardware", {}).get("detail", "")[:120]
+            # el aviso interpreta etiquetas: sin escapar, un «&» lo dejaría en blanco
+            self.banner.set_title(GLib.markup_escape_text(tr("El audio no llega al hardware: ") + detail))
             self.banner.set_revealed(overall == "fail")
             self.pages["home"].update(r)
             if self.stack.get_visible_child_name() == "mixer":

@@ -69,3 +69,4 @@ tests/test_tune
 tests/test_*
 !tests/test_*.c
 !tests/test_*.h
+!tests/test_*.py

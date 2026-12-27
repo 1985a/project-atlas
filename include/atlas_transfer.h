@@ -12,6 +12,10 @@
 /* ¿Puede entrar este miembro del tar? (relativo, sin «..», dentro de allowed). */
 int atlas_transfer_member_ok(const char *member, const char *const allowed[]);
 
+/* ¿Es un archivo o carpeta normal? Recibe una línea de «tar -tv». Los enlaces
+ * se rechazan: permitirían escribir fuera de las dos carpetas. */
+int atlas_transfer_type_ok(const char *verbose_line);
+
 int atlas_cmd_settings(int argc, char **argv);
 
 #endif

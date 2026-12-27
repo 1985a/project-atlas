@@ -66,6 +66,10 @@ int atlas_append_line(const char *path, const char *line);
 /* Nombres seguros: [A-Za-z0-9._-], sin '.' ni '..', longitud 1..63 */
 int atlas_safe_name(const char *s);
 
+/* Cambia por espacios los caracteres de control de un texto ajeno (título de
+ * una canción o de una ventana): en la terminal podrían ejecutar secuencias. */
+void atlas_clean_text(char *s);
+
 /* ------------------------------------------------------------ config */
 
 /* ~/.config/audio-profile/atlas.conf (clave=valor). Valores por defecto
