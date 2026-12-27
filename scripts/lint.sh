@@ -17,6 +17,7 @@ read -r -a sources <<< "$(make -s print-src)"
 echo "== C: gcc -fanalyzer (${#sources[@]} archivos)"
 report=$(mktemp)
 # varios a la vez; cada uno escribe su informe de una pieza para no mezclarlos
+# shellcheck disable=SC2016  # las variables son del sh interior
 printf '%s\0' "${sources[@]}" | xargs -0 -P "$(nproc)" -I{} \
     sh -c 'out=$(gcc "$@" -o /dev/null 2>&1); [ -z "$out" ] || printf "%s\n" "$out"' _ \
     "${cflags[@]}" -fanalyzer -c {} >"$report"
