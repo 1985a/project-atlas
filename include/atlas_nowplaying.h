@@ -8,6 +8,11 @@
  *   extensión/carpetas de la ruta → etiqueta Genre → votación con el resto
  *   del artista en la biblioteca → votación con su carpeta → caché de
  *   internet (MusicBrainz, luego iTunes) → nada (preset base).
+ * Emisoras de internet (URL sin duración; la ruta no dice nada):
+ *   etiqueta Genre → nombre de la emisora → género que anuncia su servidor
+ *   (icy-genre) → artista de la canción («Artista - Título») en la
+ *   biblioteca y en internet → familia «radio», que siempre tiene preset.
+ *   Se decide de nuevo con cada canción, no solo al cambiar de emisora.
  *   Las votaciones se guardan en memoria (tablas acotadas) y se olvidan si
  *   MPD avisa de que cambió la base de datos.
  *
@@ -29,11 +34,26 @@
 /* Resultado */
 #define ATLAS_NP_FAMILY   1     /* familia en fam */
 #define ATLAS_NP_NONE     0     /* no se sabe: preset base */
-#define ATLAS_NP_PENDING  2     /* esperando a internet (aún sin familia) */
+#define ATLAS_NP_PENDING  2     /* esperando a internet (fam: la que valdría si no contesta, o "") */
 #define ATLAS_NP_ERROR   -1     /* MPD no responde */
 #define ATLAS_NP_MODERN   3     /* retro: consola de 32 bits o más («-» en retro.map) */
 
+/* Familia de una emisora de la que no se sabe el género */
+#define ATLAS_NP_RADIO    "radio"
+
 /* ----------------------------------------------------------- puras */
+
+/* ¿Es una emisora? URL de red y sin duración (una canción servida por HTTP
+ * sí la tiene, y trae sus etiquetas). info = respuesta de currentsong. */
+int atlas_np_is_radio(const char *info);
+/* Artista del título que manda una emisora: «Artista - Canción». 0 si no
+ * lo hay o si es el propio nombre de la emisora. */
+int atlas_np_radio_artist(const char *title, const char *station, char *out, size_t n);
+/* Familia en un texto libre («Salsa FM», «80s Pop Rock»): entero y luego
+ * palabra a palabra. 1 = familia, 0 = nada. */
+int atlas_np_text_family(const AtlasGenreMap *m, const char *text, char *fam, size_t n);
+/* Valor de icy-genre en unas cabeceras HTTP (con redirecciones, el último). */
+int atlas_np_icy_genre(const char *headers, char *out, size_t n);
 
 /* «Pete Tong, James Zabiela», «Bad Bunny x J Balvin», «A feat. B»:
  * el primer artista. 1 si había varios, 0 si out = in. */

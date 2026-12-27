@@ -401,7 +401,7 @@ static void test_factory(void)
         return;
     n = atlas_eq_families_parse(txt, f, ATLAS_EQ_MAX_FAMILIES, 0);
     free(txt);
-    TEST_ASSERT_EQ_INT(8, n);
+    TEST_ASSERT_EQ_INT(9, n);
     for (i = 0; i < n; i++) {
         TEST_ASSERT(!strncmp(f[i].preset, "Atlas_", 6));
         flat += f[i].flat;

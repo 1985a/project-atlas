@@ -1,6 +1,12 @@
 /* Qué suena: artistas, internet y consolas retro (funciones puras). */
 #include "test_common.h"
 
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "atlas.h"
 #include "atlas_genre.h"
 #include "atlas_nowplaying.h"
@@ -194,6 +200,120 @@ static void test_retro_rule(void)
     free(map_txt);
 }
 
+static void test_radio(void)
+{
+    char out[256];
+
+    /* emisora = URL de red sin duración */
+    TEST_ASSERT_EQ_INT(1, atlas_np_is_radio("file: https://radio.example/live.mp3\nTitle: A - B\nPos: 0\nOK\n"));
+    TEST_ASSERT_EQ_INT(1, atlas_np_is_radio("file: HTTP://radio.example:8000/\nOK\n"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_is_radio("file: http://nas/cancion.flac\nTime: 215\nduration: 215.3\nOK\n"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_is_radio("file: Salsa/Lavoe/El cantante.mp3\nOK\n"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_is_radio("file: cdda:///dev/sr0/1\nOK\n"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_is_radio("OK\n"));
+    TEST_ASSERT_EQ_INT(0, atlas_np_is_radio(NULL));
+
+    /* el artista viene dentro del título */
+    TEST_ASSERT_EQ_INT(1, atlas_np_radio_artist("Héctor Lavoe - El cantante", "La Mejor", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Héctor Lavoe", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_radio_artist("Queen - Bohemian Rhapsody - Live", NULL, out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("Queen", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_radio_artist("Mi Radio - En directo", "MI RADIO", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_radio_artist("Noticias", "x", out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_radio_artist(" - Sin artista", "x", out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_radio_artist(NULL, NULL, out, sizeof(out)));
+
+    /* nombre de la emisora o géneros sueltos */
+    TEST_ASSERT_EQ_INT(1, atlas_np_text_family(&map, "Salsa FM 98.5", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("salsa", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_text_family(&map, "Ibiza Global Radio", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("electronica", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_text_family(&map, "Greatest Hits Pop", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("pop", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_text_family(&map, "Radio Nacional", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_text_family(&map, "", out, sizeof(out)));
+
+    /* cabeceras: tras una redirección vale la última respuesta */
+    TEST_ASSERT_EQ_INT(1, atlas_np_icy_genre("HTTP/1.0 302 Found\r\nLocation: x\r\n\r\nHTTP/1.0 200 OK\r\n"
+                                             "Icy-Name: X\r\nIcy-Genre: House,Dance\r\n\r\n", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("House,Dance", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_icy_genre("HTTP/1.0 200 OK\r\nicy-genre:\r\n\r\n", out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_icy_genre(NULL, out, sizeof(out)));
+}
+
+/* MPD de mentira: contesta a cada conexión con la siguiente canción (o con
+ * una biblioteca vacía si le piden una votación). */
+static pid_t fake_mpd(const char *path, const char *const songs[])
+{
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    int srv = socket(AF_UNIX, SOCK_STREAM, 0), i = 0;
+    pid_t pid;
+
+    snprintf(sa.sun_path, sizeof(sa.sun_path), "%s", path);
+    if (srv < 0 || bind(srv, (struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(srv, 4) != 0 || (pid = fork()) < 0)
+        return -1;
+    if (pid) {
+        close(srv);
+        return pid;
+    }
+    for (;;) {
+        char cmd[2048];
+        ssize_t r;
+        int c = accept(srv, NULL, NULL);
+        dprintf(c, "OK MPD 0.24.0\n");
+        while ((r = read(c, cmd, sizeof(cmd) - 1)) > 0) {
+            cmd[r] = '\0';
+            if (!strncmp(cmd, "currentsong", 11))
+                dprintf(c, "%sOK\n", songs[i] ? songs[i++] : "");
+            else
+                dprintf(c, "OK\n");
+        }
+        close(c);
+    }
+}
+
+static void test_radio_mpd(void)
+{
+    /* la misma emisora todo el rato: solo cambia lo que anuncia */
+    static const char *const songs[] = {
+        "file: http://127.0.0.1:1/live\nName: Radio Uno\nTitle: Noticias\n",
+        "file: http://127.0.0.1:1/live\nName: Radio Uno\nTitle: X - Y\nGenre: Salsa\n",
+        "file: http://127.0.0.1:1/live\nName: Rock FM\nTitle: X - Y\n",
+        "file: http://127.0.0.1:1/live\nTitle: Noticias\n",
+        "file: Jazz/x.flac\nduration: 10.0\n",
+        NULL };
+    char dir[] = "/tmp/atlas-np-XXXXXX", sock[64], fam[32], why[256];
+    pid_t pid;
+
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+    snprintf(sock, sizeof(sock), "%s/mpd", dir);
+    setenv("ATLAS_DATA_DIR", ".", 1);
+    TEST_ASSERT_EQ_INT(0, atlas_conf_set("eq.online_lookup", "no"));   /* sin red en las pruebas */
+    TEST_ASSERT_EQ_INT(0, atlas_conf_set("eq.mpd", sock));
+    pid = fake_mpd(sock, songs);
+    TEST_ASSERT(pid > 0);
+    if (pid > 0) {
+        TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR(ATLAS_NP_RADIO, fam);          /* sin pistas: preset de radio, nunca «no sé» */
+        TEST_ASSERT_NOT_NULL(strstr(why, "Radio Uno"));
+        TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR("salsa", fam);
+        TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR("rock", fam);
+        TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR(ATLAS_NP_RADIO, fam);
+        TEST_ASSERT_NOT_NULL(strstr(why, "127.0.0.1:1"));  /* sin nombre: se dice el servidor */
+        TEST_ASSERT_EQ_INT(ATLAS_NP_NONE, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR("", fam);                       /* un archivo sigue como antes */
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+    }
+    unlink(sock);
+    rmdir(dir);
+}
+
 static void test_history(void)
 {
     char path[512];
@@ -226,6 +346,8 @@ int main(void)
     test_itunes();
     test_libretro_core();
     test_retro_rule();
+    test_radio();
+    test_radio_mpd();
     test_history();
     atlas_genre_map_free(&map);
     return test_summary();

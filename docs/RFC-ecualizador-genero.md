@@ -54,6 +54,11 @@ Atlas decide; EasyEffects solo aplica. Todo funciona sin la GUI abierta.
       artista, desactivable con `eq.online_lookup=no`. En un proceso aparte y
       con caché. Mientras contesta se deja el preset que haya; si en 2 min
       no contesta, el base.
+   Una **emisora de internet** (URL sin duración) sigue otra cadena, porque su ruta no
+   dice nada y la URL no cambia con la canción: etiqueta `Genre` → nombre de la emisora →
+   cabecera `icy-genre` de su servidor (en un proceso aparte, con la misma caché) →
+   artista de «Artista - Título» en la biblioteca y en internet → familia `radio`
+   (`Atlas_Radio`). Siempre acaba en un preset.
    Medido en la biblioteca: 66 % trae etiqueta; la ruta resuelve ~25.800 de
    las ~36.900 sin etiqueta.
 5. **Juegos retro**: núcleo de RetroArch cargado (`/proc/<pid>/maps`,

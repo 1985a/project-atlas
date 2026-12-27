@@ -1012,13 +1012,13 @@ static void refresh(int changed)
         eqs.mpd_dirty = 0;
         if (r == ATLAS_NP_PENDING) {
             /* mientras contesta internet se deja el preset que haya (un
-             * cambio en vez de dos); si no contesta, el preset base */
+             * cambio en vez de dos); si no contesta, el preset base (o el de
+             * radio, si es una emisora: viene en fam) */
             if (!eqs.pending_since)
                 eqs.pending_since = atlas_now_ms();
             if (atlas_now_ms() - eqs.pending_since < EQ_ONLINE_WAIT_MS)
                 return;
             eqs.pending_since = 0;
-            fam[0] = '\0';
             snprintf(why, sizeof(why), _("internet no contestó"));
         } else {
             eqs.pending_since = 0;

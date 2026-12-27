@@ -30,6 +30,7 @@
 #define LPL_MAX_BYTES       (4 * 1024 * 1024)
 #define MB_TRIES            3
 #define MB_RETRY_MS         1500
+#define STATION_TIMEOUT_MS  8000      /* igual que el -m de curl */
 #define ONLINE_UA           "audio-profile/" ATLAS_VERSION " ( https://github.com/1985a/project-atlas )"
 
 /* ======================================================= puras: artista */
@@ -63,6 +64,64 @@ int atlas_np_main_artist(const char *in, char *out, size_t n)
     }
     snprintf(out, n, "%.*s", (int)len, in);
     return cut != NULL && out[0];
+}
+
+/* ======================================================= puras: emisoras */
+
+int atlas_np_is_radio(const char *info)
+{
+    static const char *const schemes[] = { "http://", "https://", "hls+http://", "hls+https://",
+                                           "mms://", "mmsh://", "rtsp://", "rtmp://", "icy://" };
+    char file[1024], dur[32];
+    size_t i;
+
+    if (atlas_mpd_field(info, "file", file, sizeof(file)) != 0)
+        return 0;
+    for (i = 0; i < sizeof(schemes) / sizeof(schemes[0]); i++)
+        if (!strncasecmp(file, schemes[i], strlen(schemes[i])))
+            return atlas_mpd_field(info, "duration", dur, sizeof(dur)) != 0 || atof(dur) <= 0;
+    return 0;
+}
+
+int atlas_np_text_family(const AtlasGenreMap *m, const char *text, char *fam, size_t n)
+{
+    char norm[256], *word, *save = NULL;
+
+    if (atlas_genre_classify(m, text, fam, n) == ATLAS_GENRE_FAMILY)
+        return 1;
+    atlas_genre_normalize(text ? text : "", norm, sizeof(norm));
+    for (word = strtok_r(norm, " ", &save); word; word = strtok_r(NULL, " ", &save))
+        if (atlas_np_informative(word) && atlas_genre_classify(m, word, fam, n) == ATLAS_GENRE_FAMILY)
+            return 1;
+    if (n)
+        fam[0] = '\0';
+    return 0;
+}
+
+int atlas_np_icy_genre(const char *headers, char *out, size_t n)
+{
+    static const char key[] = "icy-genre:";
+    const char *p = headers;
+
+    if (n)
+        out[0] = '\0';
+    while (p && *p) {
+        size_t len = strcspn(p, "\r\n");
+        if (len > sizeof(key) - 1 && !strncasecmp(p, key, sizeof(key) - 1)) {
+            const char *v = p + sizeof(key) - 1;
+            len -= sizeof(key) - 1;
+            while (len && *v == ' ') {
+                v++;
+                len--;
+            }
+            snprintf(out, n, "%.*s", (int)len, v);
+            p = v;
+        }
+        p += len;
+        p += strspn(p, "\r\n");
+    }
+    atlas_clean_text(out);
+    return out[0] != '\0';
 }
 
 void atlas_np_cache_key(const char *artist, char *out, size_t n)
@@ -116,6 +175,23 @@ static int same_artist(const char *a, const char *b)
     atlas_genre_normalize(a, na, sizeof(na));
     atlas_genre_normalize(b, nb, sizeof(nb));
     return na[0] && !strcmp(na, nb);
+}
+
+int atlas_np_radio_artist(const char *title, const char *station, char *out, size_t n)
+{
+    const char *sep = title ? strstr(title, " - ") : NULL;
+    char artist[256];
+
+    if (n)
+        out[0] = '\0';
+    if (!sep || sep == title)
+        return 0;
+    snprintf(artist, sizeof(artist), "%.*s", (int)(sep - title), title);
+    /* «Mi Radio - En directo»: es un anuncio de la emisora, no una canción */
+    if (!atlas_np_informative(artist) || (station && same_artist(artist, station)))
+        return 0;
+    snprintf(out, n, "%s", artist);
+    return 1;
 }
 
 /* Etiquetas de MusicBrainz → familia con más votos (cuenta de la etiqueta). */
@@ -525,6 +601,38 @@ static int online_lookup(const char *artist, char *fam, size_t n, char *src, siz
     return mb_ok ? 0 : -1;
 }
 
+/* Lo que se busca es una emisora (URL) y no un artista. */
+static int is_station_url(const char *s)
+{
+    return !strncasecmp(s, "http://", 7) || !strncasecmp(s, "https://", 8);
+}
+
+/* Género que anuncia la propia emisora en sus cabeceras. Solo se habla con
+ * su servidor (el mismo que ya usa MPD) y se corta al llegar el audio. */
+static int station_lookup(const char *url, char *fam, size_t n, char *src, size_t sn)
+{
+    char genre[256], *out = NULL;
+
+    snprintf(src, sn, "icy-genre");
+    /* curl acaba con error a propósito (tamaño máximo): cuentan las cabeceras */
+    atlas_runl(&out, STATION_TIMEOUT_MS + 2000, "curl", "-sS", "-g", "-L", "--proto", "=http,https",
+               "--proto-redir", "=http,https", "-m", "8", "--max-filesize", "1", "-A", ONLINE_UA,
+               "-D", "-", "-o", "/dev/null", "--url", url, NULL);
+    atlas_np_icy_genre(out, genre, sizeof(genre));
+    free(out);
+    return atlas_np_text_family(genre_map(), genre, fam, n);
+}
+
+/* Busca y guarda. Una emisora que no dice su género no lo dirá en un rato:
+ * se guarda como «no encontrado» también si no contestó. */
+static int lookup_and_cache(const char *what, char *fam, size_t n, char *src, size_t sn)
+{
+    int r = is_station_url(what) ? station_lookup(what, fam, n, src, sn) : online_lookup(what, fam, n, src, sn);
+    if (r >= 0)
+        cache_write(what, r == 1 ? fam : "", src);
+    return r;
+}
+
 static char background_cli[PATH_MAX];
 
 void atlas_np_set_background_lookups(const char *cli_path)
@@ -537,7 +645,7 @@ static void lookup_in_background(const char *artist)
     static char pending[MAX_PENDING][96];
     static long long launched[MAX_PENDING];
     static int next;
-    char subcommand[] = "genre-lookup", name[256], key[96];
+    char subcommand[] = "genre-lookup", name[1024], key[96];
     gchar *argv[] = { background_cli, subcommand, name, NULL };
     int i;
 
@@ -554,7 +662,7 @@ static void lookup_in_background(const char *artist)
     next = (next + 1) % MAX_PENDING;
 }
 
-/* Familia por internet para el artista. Desde el daemon nunca espera. */
+/* Familia por internet para el artista (o la URL de una emisora). Desde el daemon nunca espera. */
 static int online_family(const char *artist, char *fam, size_t n, char *why, size_t wn)
 {
     char src[32];
@@ -578,9 +686,7 @@ static int online_family(const char *artist, char *fam, size_t n, char *why, siz
         snprintf(why, wn, _("buscando «%s» en internet"), artist);
         return ATLAS_NP_PENDING;
     }
-    r = online_lookup(artist, fam, n, src, sizeof(src));
-    if (r >= 0)
-        cache_write(artist, r == 1 ? fam : "", src);
+    r = lookup_and_cache(artist, fam, n, src, sizeof(src));
     if (r == 1) {
         snprintf(why, wn, _("artista «%s» según %s"), artist, src);
         return ATLAS_NP_FAMILY;
@@ -592,7 +698,7 @@ static int online_family(const char *artist, char *fam, size_t n, char *why, siz
 
 int atlas_cmd_genre_lookup(int argc, char **argv)
 {
-    char fam[32], src[32], artist[256];
+    char fam[32], src[32], artist[1024];
     int r;
 
     if (argc < 1 || !argv[0][0]) {
@@ -604,9 +710,7 @@ int atlas_cmd_genre_lookup(int argc, char **argv)
         fprintf(stderr, _("«%s» no parece un nombre de artista.\n"), artist);
         return 2;
     }
-    r = online_lookup(artist, fam, sizeof(fam), src, sizeof(src));
-    if (r >= 0)
-        cache_write(artist, r == 1 ? fam : "", src);
+    r = lookup_and_cache(artist, fam, sizeof(fam), src, sizeof(src));
     if (atlas_json_mode) {
         JsonBuilder *b = json_builder_new();
         json_builder_begin_object(b);
@@ -637,7 +741,8 @@ static VoteEntry artist_votes[VOTE_CACHE_SIZE], dir_votes[VOTE_CACHE_SIZE];
 static int artist_next, dir_next;
 
 static struct {
-    char file[1024];
+    char track[2048];          /* qué suena (track_id) */
+    int radio;
     char fam[ATLAS_GENRE_FAMILY_LEN];
     char why[256];
     char online_artist[256];   /* si espera a internet: qué artista */
@@ -682,6 +787,83 @@ static int vote(AtlasMpd *c, VoteEntry *tab, int *next, const char *tag, const c
     return r;
 }
 
+/* Qué suena: el archivo y, en una emisora, también lo que anuncia (la URL
+ * no cambia de una canción a otra). */
+static void track_id(const char *info, int radio, char *out, size_t n)
+{
+    char file[1024], artist[256] = "", title[512] = "", name[256] = "";
+
+    atlas_mpd_field(info, "file", file, sizeof(file));
+    if (radio) {
+        atlas_mpd_field(info, "Artist", artist, sizeof(artist));
+        atlas_mpd_field(info, "Title", title, sizeof(title));
+        atlas_mpd_field(info, "Name", name, sizeof(name));
+    }
+    snprintf(out, n, radio ? "%s\n%s\n%s\n%s" : "%s", file, name, artist, title);
+}
+
+/* Cadena para una emisora: siempre acaba en una familia (o esperando). */
+static int resolve_radio(AtlasMpd *c, const char *info, char *fam, size_t n, char *why, size_t wn)
+{
+    char file[1024], genre[256], name[256], title[512], artist[256], main_artist[256], label[256];
+    const char *host;
+    int r;
+
+    atlas_mpd_field(info, "file", file, sizeof(file));
+    atlas_mpd_field(info, "Genre", genre, sizeof(genre));
+    atlas_mpd_field(info, "Name", name, sizeof(name));
+    atlas_mpd_field(info, "Title", title, sizeof(title));
+    atlas_mpd_field(info, "Artist", artist, sizeof(artist));
+    host = strstr(file, "://");
+    host = host ? host + 3 : file;
+    if (name[0])
+        snprintf(label, sizeof(label), "%s", name);
+    else
+        snprintf(label, sizeof(label), "%.*s", (int)strcspn(host, "/?"), host);
+
+    /* 1. la emisora dice qué pone: etiqueta, nombre o cabecera del servidor */
+    if (atlas_np_text_family(genre_map(), genre, fam, n)) {
+        snprintf(why, wn, _("etiqueta «%s»"), genre);
+        return ATLAS_NP_FAMILY;
+    }
+    if (atlas_np_text_family(genre_map(), name, fam, n)) {
+        snprintf(why, wn, _("nombre de la emisora «%s»"), label);
+        return ATLAS_NP_FAMILY;
+    }
+    if (is_station_url(file)) {
+        r = online_family(file, fam, n, why, wn);
+        if (r == ATLAS_NP_FAMILY)
+            snprintf(why, wn, _("género que anuncia la emisora «%s»"), label);
+        if (r == ATLAS_NP_PENDING) {
+            snprintf(why, wn, _("preguntando el género a la emisora «%s»"), label);
+            snprintf(fam, n, "%s", ATLAS_NP_RADIO);
+        }
+        if (r != ATLAS_NP_NONE)
+            return r;
+    }
+    /* 2. la canción que suena ahora */
+    if (artist[0] || atlas_np_radio_artist(title, name, artist, sizeof(artist))) {
+        atlas_np_main_artist(artist, main_artist, sizeof(main_artist));
+        r = main_artist[0] ? vote(c, artist_votes, &artist_next, "Artist", "==", main_artist, fam, n)
+                           : ATLAS_GENRE_NONE;
+        if (r == -2)
+            return ATLAS_NP_ERROR;
+        if (r == ATLAS_GENRE_FAMILY) {
+            snprintf(why, wn, _("otras canciones de «%s»"), main_artist);
+            return ATLAS_NP_FAMILY;
+        }
+        r = online_family(main_artist, fam, n, why, wn);
+        if (r == ATLAS_NP_PENDING)
+            snprintf(fam, n, "%s", ATLAS_NP_RADIO);
+        if (r != ATLAS_NP_NONE)
+            return r;
+    }
+    /* 3. sin más pistas: el preset pensado para radio */
+    snprintf(fam, n, "%s", ATLAS_NP_RADIO);
+    snprintf(why, wn, _("emisora «%s» sin género conocido"), label);
+    return ATLAS_NP_FAMILY;
+}
+
 /* Cadena completa para una canción (respuesta de currentsong o lsinfo). */
 static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why, size_t wn, char *online_artist,
                    size_t on)
@@ -690,6 +872,8 @@ static int resolve(AtlasMpd *c, const char *info, char *fam, size_t n, char *why
     int r, tag_other, artist_other = 0;
 
     online_artist[0] = '\0';
+    if (atlas_np_is_radio(info))
+        return resolve_radio(c, info, fam, n, why, wn);
     atlas_mpd_field(info, "file", file, sizeof(file));
     atlas_mpd_field(info, "Genre", genre, sizeof(genre));
     atlas_mpd_field(info, "Artist", artist, sizeof(artist));
@@ -776,8 +960,8 @@ static int mpd_open(AtlasMpd *c)
 int atlas_np_mpd_family(char *fam, size_t n, char *why, size_t wn)
 {
     AtlasMpd c;
-    char *info = NULL, file[1024];
-    int r;
+    char *info = NULL, track[2048];
+    int r, radio;
 
     if (n)
         fam[0] = '\0';
@@ -790,8 +974,12 @@ int atlas_np_mpd_family(char *fam, size_t n, char *why, size_t wn)
         atlas_mpd_close(&c);
         return ATLAS_NP_ERROR;
     }
-    atlas_mpd_field(info, "file", file, sizeof(file));
-    if (song.valid && file[0] && !strcmp(file, song.file)) {
+    radio = atlas_np_is_radio(info);
+    track_id(info, radio, track, sizeof(track));
+    /* una emisora que espera a internet repasa su cadena entera: tras el
+     * género de la emisora aún puede tocarle al artista (todo con caché) */
+    if (song.valid && track[0] && !strcmp(track, song.track) &&
+        !(song.radio && song.result == ATLAS_NP_PENDING)) {
         /* misma canción (pausa, salto dentro de ella...): sin más consultas,
          * salvo mirar si internet ya contestó */
         if (song.result == ATLAS_NP_PENDING) {
@@ -813,11 +1001,12 @@ int atlas_np_mpd_family(char *fam, size_t n, char *why, size_t wn)
     free(info);
     atlas_mpd_close(&c);
     if (r != ATLAS_NP_ERROR) {
-        snprintf(song.file, sizeof(song.file), "%s", file);
-        snprintf(song.fam, sizeof(song.fam), "%s", r == ATLAS_NP_FAMILY ? fam : "");
+        snprintf(song.track, sizeof(song.track), "%s", track);
+        song.radio = radio;
+        snprintf(song.fam, sizeof(song.fam), "%s", r == ATLAS_NP_FAMILY || r == ATLAS_NP_PENDING ? fam : "");
         snprintf(song.why, sizeof(song.why), "%s", why);
         song.result = r;
-        song.valid = file[0] != '\0';
+        song.valid = track[0] != '\0';
     }
     return r;
 }
@@ -837,6 +1026,13 @@ int atlas_np_mpd_file_family(const char *file, char *fam, size_t n, char *why, s
     snprintf(cmd, sizeof(cmd), "lsinfo %s", arg);
     if (mpd_open(&c) != 0)
         return ATLAS_NP_ERROR;
+    /* una emisora no está en la biblioteca: se decide con su URL */
+    snprintf(arg, sizeof(arg), "file: %s\n", file);
+    if (atlas_np_is_radio(arg)) {
+        r = resolve_radio(&c, arg, fam, n, why, wn);
+        atlas_mpd_close(&c);
+        return r;
+    }
     if (atlas_mpd_command(&c, cmd, &info, MPD_TIMEOUT_MS) < 0 || atlas_mpd_reply_end(info) < 0) {
         snprintf(why, wn, _("MPD no conoce ese archivo"));
         free(info);
