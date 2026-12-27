@@ -123,14 +123,68 @@ static void child_setup_stdio(int in_fd, int out_fd, int flags)
         close(devnull);
 }
 
+typedef struct {
+    char *data;
+    size_t len, cap;
+} OutBuf;
+
+static int outbuf_add(OutBuf *b, const char *chunk, size_t n)
+{
+    if (!b->data || b->len + n + 1 > b->cap) {
+        size_t cap = b->cap ? b->cap * 2 : 8192;
+        char *data;
+        while (cap < b->len + n + 1)
+            cap *= 2;
+        if (!(data = realloc(b->data, cap)))
+            return -1;
+        b->data = data;
+        b->cap = cap;
+    }
+    memcpy(b->data + b->len, chunk, n);
+    b->len += n;
+    return 0;
+}
+
+/* Lee hasta el final de la salida (out puede ser NULL: se descarta).
+ * 0 = todo leído, 124 = se acabó el plazo, -1 = sin memoria. */
+static int read_output(int fd, OutBuf *out, int timeout_ms)
+{
+    long long deadline = timeout_ms > 0 ? atlas_now_ms() + timeout_ms : 0;
+
+    for (;;) {
+        struct pollfd pfd = { fd, POLLIN, 0 };
+        int wait_ms = -1, r;
+        char chunk[4096];
+        ssize_t got;
+
+        if (deadline) {
+            long long left = deadline - atlas_now_ms();
+            if (left <= 0)
+                return 124;
+            wait_ms = (int)left;
+        }
+        r = poll(&pfd, 1, wait_ms);
+        if (r < 0 && errno == EINTR)
+            continue;
+        if (r == 0)
+            return 124;
+
+        got = read(fd, chunk, sizeof(chunk));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            return 0;
+        if (out && outbuf_add(out, chunk, (size_t)got) != 0)
+            return -1;   /* no devolver una salida cortada como buena */
+    }
+}
+
 int atlas_run(const char *const argv[], char **out, int timeout_ms, int flags)
 {
     int pipefd[2] = { -1, -1 };
     pid_t pid;
-    char *buf = NULL;
-    size_t len = 0, cap = 0;
-    long long deadline;
-    int status = 0, timed_out = 0, out_of_memory = 0;
+    OutBuf buf = { 0 };
+    int status = 0, failed;
 
     if (!argv || !argv[0])
         return -1;
@@ -160,59 +214,10 @@ int atlas_run(const char *const argv[], char **out, int timeout_ms, int flags)
     setpgid(pid, pid);
 
     close(pipefd[1]);
-    deadline = timeout_ms > 0 ? atlas_now_ms() + timeout_ms : 0;
-
-    for (;;) {
-        struct pollfd pfd = { pipefd[0], POLLIN, 0 };
-        int wait_ms = -1, r;
-        char chunk[4096];
-        ssize_t got;
-
-        if (deadline) {
-            long long left = deadline - atlas_now_ms();
-            if (left <= 0) {
-                timed_out = 1;
-                break;
-            }
-            wait_ms = (int)left;
-        }
-
-        r = poll(&pfd, 1, wait_ms);
-        if (r < 0 && errno == EINTR)
-            continue;
-        if (r == 0) {
-            timed_out = 1;
-            break;
-        }
-
-        got = read(pipefd[0], chunk, sizeof(chunk));
-        if (got < 0 && errno == EINTR)
-            continue;
-        if (got <= 0)
-            break;
-
-        if (out) {
-            if (len + (size_t)got + 1 > cap) {
-                size_t ncap = cap ? cap * 2 : 8192;
-                char *nb;
-                while (ncap < len + (size_t)got + 1)
-                    ncap *= 2;
-                nb = realloc(buf, ncap);
-                if (!nb) {
-                    out_of_memory = 1;   /* no devolver una salida cortada como buena */
-                    break;
-                }
-                buf = nb;
-                cap = ncap;
-            }
-            memcpy(buf + len, chunk, (size_t)got);
-            len += (size_t)got;
-        }
-    }
-
+    failed = read_output(pipefd[0], out ? &buf : NULL, timeout_ms);
     close(pipefd[0]);
 
-    if (timed_out || out_of_memory) {
+    if (failed) {
         kill(-pid, SIGTERM);
         atlas_msleep(100);
         kill(-pid, SIGKILL);
@@ -222,22 +227,16 @@ int atlas_run(const char *const argv[], char **out, int timeout_ms, int flags)
         ;
 
     if (out) {
-        if (!buf)
-            buf = calloc(1, 1);
+        if (!buf.data)
+            buf.data = calloc(1, 1);
         else
-            buf[len] = '\0';
-        *out = buf;
-    } else {
-        free(buf);
+            buf.data[buf.len] = '\0';
+        *out = buf.data;
     }
 
-    if (timed_out)
-        return 124;
-    if (out_of_memory)
-        return -1;
-    if (WIFEXITED(status))
-        return WEXITSTATUS(status);
-    return -1;
+    if (failed)
+        return failed;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
 int atlas_runl(char **out, int timeout_ms, const char *arg0, ...)

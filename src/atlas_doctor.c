@@ -656,18 +656,10 @@ static void check_mic_gain(void)
     free(json);
 }
 
-int atlas_cmd_doctor(void)
+static void check_services(const AtlasHealth *h)
 {
-    AtlasHealth *h = malloc(sizeof(*h));
-    AtlasAutoState as;
     Check *c;
-    int i, fails = 0, warns = 0;
-    const char *last = "";
-
-    if (!h)
-        return 2;
-    nchecks = 0;
-    atlas_health_check(h, 1);
+    int i;
 
     for (i = 0; i < h->nunits; i++) {
         c = add(N_("servicios"), strcmp(h->units[i].active, "active") ? ATLAS_FAIL : ATLAS_OK, h->units[i].unit);
@@ -685,7 +677,11 @@ int atlas_cmd_doctor(void)
             snprintf(c->fix, sizeof(c->fix), _("systemctl --user reset-failed %s && systemctl --user restart %s"),
                      h->portals[i].unit, h->portals[i].unit);
     }
-    check_failed_units();
+}
+
+static void check_audio(const AtlasHealth *h)
+{
+    Check *c;
 
     c = add(N_("audio"), h->connection, _("Conexión (pipewire-pulse y sink por defecto)"));
     snprintf(c->detail, sizeof(c->detail), "%s", h->connection_detail);
@@ -696,21 +692,12 @@ int atlas_cmd_doctor(void)
     snprintf(c->detail, sizeof(c->detail), "%s", h->hardware_detail);
     if (h->hardware == ATLAS_FAIL)
         snprintf(c->fix, sizeof(c->fix), _("audio-profile recover"));
+}
 
-    check_real_output(h);
-
-    check_hwlock();
-    check_clock();
-    check_hardware_db();
-    check_kernel();
-    check_watch();
-    check_eq();
-    check_bass();
-    check_history();
-    check_realtime();
-    check_smartvol();
-    check_mic_preset();
-    check_mic_gain();
+static void check_auto_profiles(void)
+{
+    AtlasAutoState as;
+    Check *c;
 
     atlas_auto_state_load(&as);
     c = add(N_("perfiles"), ATLAS_OK, _("Perfiles automáticos"));
@@ -718,38 +705,38 @@ int atlas_cmd_doctor(void)
              as.manual_lock ? _(" (en pausa por selección manual)") : "", as.current[0] ? as.current : "-");
     if (as.manual_lock)
         snprintf(c->fix, sizeof(c->fix), _("audio-profile auto on"));
+}
 
+static void print_json(const AtlasHealth *h, int fails, int warns)
+{
+    JsonBuilder *b = json_builder_new();
+    int i;
+
+    json_builder_begin_object(b);
+    atlas_json_kv_int(b, "fails", fails);
+    atlas_json_kv_int(b, "warnings", warns);
+    json_builder_set_member_name(b, "checks");
+    json_builder_begin_array(b);
     for (i = 0; i < nchecks; i++) {
-        if (checks[i].level == ATLAS_FAIL)
-            fails++;
-        else if (checks[i].level == ATLAS_WARN)
-            warns++;
-    }
-
-    if (atlas_json_mode) {
-        JsonBuilder *b = json_builder_new();
         json_builder_begin_object(b);
-        atlas_json_kv_int(b, "fails", fails);
-        atlas_json_kv_int(b, "warnings", warns);
-        json_builder_set_member_name(b, "checks");
-        json_builder_begin_array(b);
-        for (i = 0; i < nchecks; i++) {
-            json_builder_begin_object(b);
-            atlas_json_kv_str(b, "section", checks[i].section);
-            atlas_json_kv_str(b, "level", atlas_level_name(checks[i].level));
-            atlas_json_kv_str(b, "title", checks[i].title);
-            atlas_json_kv_str(b, "detail", checks[i].detail);
-            atlas_json_kv_str(b, "fix", checks[i].fix);
-            json_builder_end_object(b);
-        }
-        json_builder_end_array(b);
-        json_builder_set_member_name(b, "health");
-        atlas_health_json(b, h);
+        atlas_json_kv_str(b, "section", checks[i].section);
+        atlas_json_kv_str(b, "level", atlas_level_name(checks[i].level));
+        atlas_json_kv_str(b, "title", checks[i].title);
+        atlas_json_kv_str(b, "detail", checks[i].detail);
+        atlas_json_kv_str(b, "fix", checks[i].fix);
         json_builder_end_object(b);
-        atlas_json_print(b);
-        free(h);
-        return fails ? 1 : 0;
     }
+    json_builder_end_array(b);
+    json_builder_set_member_name(b, "health");
+    atlas_health_json(b, h);
+    json_builder_end_object(b);
+    atlas_json_print(b);
+}
+
+static void print_text(int fails, int warns)
+{
+    const char *last = "";
+    int i;
 
     puts(_("Project Atlas · Doctor"));
     puts("======================");
@@ -765,6 +752,47 @@ int atlas_cmd_doctor(void)
             printf("      → %s\n", checks[i].fix);
     }
     printf(_("\nResumen: %d fallo(s), %d advertencia(s)\n"), fails, warns);
+}
+
+int atlas_cmd_doctor(void)
+{
+    AtlasHealth *h = malloc(sizeof(*h));
+    int i, fails = 0, warns = 0;
+
+    if (!h)
+        return 2;
+    nchecks = 0;
+    atlas_health_check(h, 1);
+
+    check_services(h);
+    check_failed_units();
+    check_audio(h);
+    check_real_output(h);
+    check_hwlock();
+    check_clock();
+    check_hardware_db();
+    check_kernel();
+    check_watch();
+    check_eq();
+    check_bass();
+    check_history();
+    check_realtime();
+    check_smartvol();
+    check_mic_preset();
+    check_mic_gain();
+    check_auto_profiles();
+
+    for (i = 0; i < nchecks; i++) {
+        if (checks[i].level == ATLAS_FAIL)
+            fails++;
+        else if (checks[i].level == ATLAS_WARN)
+            warns++;
+    }
+
+    if (atlas_json_mode)
+        print_json(h, fails, warns);
+    else
+        print_text(fails, warns);
     free(h);
     return fails ? 1 : 0;
 }

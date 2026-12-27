@@ -345,182 +345,227 @@ static int do_card_cycle(const AtlasHealth *h, char *detail, size_t n)
     return rc;
 }
 
-int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
-{
-    AtlasHealth *initial = malloc(sizeof(AtlasHealth));
-    AtlasHealth *h = malloc(sizeof(AtlasHealth));
-    AtlasAudio *snap = malloc(sizeof(AtlasAudio));
+typedef struct {
+    const AtlasRecoverOpts *o;
+    const char *report_path;
+    AtlasHealth initial, now;
+    AtlasAudio snap;   /* lo que se restaura tras reiniciar */
     AtlasClock clock;
     Step steps[8];
-    int nsteps = 0, level, max_level, ok = 0, verified = 0, from;
-    char ts[64], msg[768], rdir[1024];
+    int nsteps, ok, verified;
+} RecoverRun;
 
-    if (!initial || !h || !snap) {
-        free(initial);
-        free(h);
-        free(snap);
-        return 2;
-    }
-    max_level = o->max_level > 0 ? o->max_level : atlas_conf_int("recover.max_level");
-    if (max_level < 1 || max_level > 3)
-        max_level = 3;
+static void new_report_path(char *path, size_t n)
+{
+    char ts[64], rdir[1024];
+    int i;
 
-    /* ---- nivel 0: evidencia ---- */
     snprintf(rdir, sizeof(rdir), "%s/reports", atlas_state_dir());
     atlas_mkdirs(rdir);
     atlas_timestamp(ts, sizeof(ts), 1);
-    snprintf(report_path, rpn, "%s/recover-%s.txt", rdir, ts);
-    for (from = 2; atlas_file_exists(report_path) && from < 100; from++)
-        snprintf(report_path, rpn, "%s/recover-%s-%d.txt", rdir, ts, from);
+    snprintf(path, n, "%s/recover-%s.txt", rdir, ts);
+    for (i = 2; atlas_file_exists(path) && i < 100; i++)
+        snprintf(path, n, "%s/recover-%s-%d.txt", rdir, ts, i);
+}
+
+/* Nivel 0: evidencia e instantánea, sin tocar nada. */
+static void capture_evidence(RecoverRun *r)
+{
+    const AtlasHealth *h = &r->initial;
+    char msg[768];
+
     emit("level", 0, _(level_desc[0]));
-    atlas_report_capture(report_path, _("ANTES de cualquier acción"), 0);
-    snprintf(msg, sizeof(msg), "informe: %s", report_path);
+    atlas_report_capture(r->report_path, _("ANTES de cualquier acción"), 0);
+    snprintf(msg, sizeof(msg), "informe: %s", r->report_path);
     emit("info", 0, msg);
 
-    atlas_clock_query(&clock);
-    atlas_health_check(initial, 1);
+    atlas_clock_query(&r->clock);
+    atlas_health_check(&r->initial, 1);
     snprintf(msg, sizeof(msg), _("estado inicial: servicios=%s conexión=%s hardware=%s · %s"),
-             atlas_level_name(initial->services), atlas_level_name(initial->connection),
-             atlas_level_name(initial->hardware), initial->hardware_detail);
-    emit(initial->overall == ATLAS_FAIL ? "fail" : "info", 0, msg);
-    report_note(report_path, "\n>>> Sonda inicial: %s\n", initial->hardware_detail);
+             atlas_level_name(h->services), atlas_level_name(h->connection),
+             atlas_level_name(h->hardware), h->hardware_detail);
+    emit(h->overall == ATLAS_FAIL ? "fail" : "info", 0, msg);
+    report_note(r->report_path, "\n>>> Sonda inicial: %s\n", h->hardware_detail);
 
     /* instantánea a restaurar: la indicada, o la actual si el servidor respondía */
-    if (o->snapshot && atlas_audio_load_snapshot(snap, o->snapshot) == 0)
+    if (r->o->snapshot && atlas_audio_load_snapshot(&r->snap, r->o->snapshot) == 0)
         emit("info", 0, _("usando instantánea previa a la suspensión"));
     else
-        *snap = initial->audio;
+        r->snap = h->audio;
+}
 
-    if (healthy(initial, &verified) && !o->force) {
-        int heard = 1;
-        if (o->confirm)
-            heard = ask_heard();
-        if (heard) {
-            emit("ok", 0, verified ? _("audio sano (hardware verificado): no se hace nada")
-                                   : _("servicios y conexión sanos; hardware no verificable: no se hace nada"));
-            ok = 1;
-            goto done;
-        }
+/* ¿El audio ya está sano (y se oye, con --confirm)? */
+static int nothing_to_do(RecoverRun *r)
+{
+    if (!healthy(&r->initial, &r->verified) || r->o->force)
+        return 0;
+    if (r->o->confirm && !ask_heard()) {
         emit("warn", 0, _("la sonda dice OK pero no se oyó: se intentará la recuperación"));
+        return 0;
+    }
+    emit("ok", 0, r->verified ? _("audio sano (hardware verificado): no se hace nada")
+                              : _("servicios y conexión sanos; hardware no verificable: no se hace nada"));
+    return 1;
+}
+
+static void reopen_card(const AtlasHealth *before, Step *st)
+{
+    char msg[768];
+
+    if (do_card_cycle(before, st->detail, sizeof(st->detail)) != 0) {
+        emit("warn", st->level, st->detail);
+        return;
+    }
+    snprintf(msg, sizeof(msg), "reabierta: %s", st->detail);
+    emit("info", st->level, msg);
+}
+
+static void restart_pulse(const RecoverRun *r, Step *st)
+{
+    atlas_runl(NULL, 15000, "systemctl", "--user", "restart",
+               "pipewire-pulse.socket", "pipewire-pulse.service", NULL);
+    atlas_audio_wait_ready(r->snap.default_sink, 8000);
+    snprintf(st->detail, sizeof(st->detail), "pipewire-pulse reiniciado");
+}
+
+static void restart_stack(const RecoverRun *r, Step *st)
+{
+    atlas_runl(NULL, 20000, "systemctl", "--user", "restart",
+               "pipewire.socket", "pipewire.service",
+               "pipewire-pulse.socket", "pipewire-pulse.service",
+               "wireplumber.service", NULL);
+    atlas_audio_wait_ready(r->snap.default_sink, 10000);
+    /* el reinicio borra la metadata "settings": reaplicar rate/quantum forzados */
+    if (r->clock.ok && (r->clock.force_rate || r->clock.force_quantum)) {
+        char rate[16], quantum[16];
+        snprintf(rate, sizeof(rate), "%d", r->clock.force_rate);
+        snprintf(quantum, sizeof(quantum), "%d", r->clock.force_quantum);
+        atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-rate", rate, NULL);
+        atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-quantum", quantum, NULL);
+        emit("info", st->level, _("rate/quantum del perfil reaplicados"));
+    }
+    snprintf(st->detail, sizeof(st->detail), _("pila de audio reiniciada"));
+}
+
+/* Tras un reinicio: volúmenes y salida como estaban, y los portales de pie. */
+static void restore_session(const RecoverRun *r, int level)
+{
+    char msg[768], rlog[1024], plog[512], *p;
+
+    if (level >= 2 && r->snap.server_ok &&
+        atlas_audio_restore(&r->snap, atlas_conf_bool("recover.restore_volumes"), rlog, sizeof(rlog)) > 0) {
+        snprintf(msg, sizeof(msg), "restaurado: %s", rlog);
+        for (p = msg; *p; p++)
+            if (*p == '\n')
+                *p = ' ';
+        emit("info", level, msg);
+    }
+    if (atlas_repair_portals(plog, sizeof(plog)) > 0 || plog[0]) {
+        snprintf(msg, sizeof(msg), "portales: %s", plog);
+        emit("info", level, msg);
+    }
+}
+
+/* Ejecuta un nivel y comprueba el resultado. Devuelve 1 si el audio volvió. */
+static int run_level(RecoverRun *r, int level, const AtlasHealth *before)
+{
+    Step *st = &r->steps[r->nsteps++];
+    long long t0 = atlas_now_ms();
+    char msg[768];
+
+    memset(st, 0, sizeof(*st));
+    st->level = level;
+    emit("level", level, _(level_desc[level]));
+    if (r->o->dry_run) {
+        snprintf(st->detail, sizeof(st->detail), _("simulación: no se ejecuta"));
+        emit("info", level, st->detail);
+        return 0;
     }
 
-    from = o->force ? 1 : start_level(initial);
-    if (o->start_level > from)
-        from = o->start_level;
+    if (level == 1)
+        reopen_card(before, st);
+    else if (level == 2)
+        restart_pulse(r, st);
+    else
+        restart_stack(r, st);
+    restore_session(r, level);
+
+    atlas_health_check(&r->now, 1);
+    st->ms = atlas_now_ms() - t0;
+    st->ok = healthy(&r->now, &r->verified);
+    snprintf(msg, sizeof(msg), _("verificación: %s"), r->now.hardware_detail);
+    report_note(r->report_path, "\n>>> Nivel %s: %s\n", level_names[level], r->now.hardware_detail);
+
+    if (st->ok && r->o->confirm && !ask_heard()) {
+        st->ok = 0;
+        snprintf(msg, sizeof(msg), _("la sonda dice OK pero no se oyó; se sube de nivel"));
+    }
+    emit(st->ok ? "ok" : "fail", level, msg);
+    return st->ok;
+}
+
+static void run_levels(RecoverRun *r)
+{
+    int max_level = r->o->max_level > 0 ? r->o->max_level : atlas_conf_int("recover.max_level");
+    int from = r->o->force ? 1 : start_level(&r->initial), level;
+
+    if (max_level < 1 || max_level > 3)
+        max_level = 3;
+    if (r->o->start_level > from)
+        from = r->o->start_level;
     if (from > max_level)
         from = max_level;
 
-    for (level = from; level <= max_level; level++) {
-        Step *st = &steps[nsteps++];
-        long long t0 = atlas_now_ms();
-        AtlasHealth *before = (level == from) ? initial : h;
+    for (level = from; level <= max_level && !r->ok; level++)
+        r->ok = run_level(r, level, level == from ? &r->initial : &r->now);
 
-        memset(st, 0, sizeof(*st));
-        st->level = level;
-        emit("level", level, _(level_desc[level]));
-
-        if (o->dry_run) {
-            snprintf(st->detail, sizeof(st->detail), _("simulación: no se ejecuta"));
-            emit("info", level, st->detail);
-            continue;
-        }
-
-        if (level == 1) {
-            if (do_card_cycle(before, st->detail, sizeof(st->detail)) != 0) {
-                emit("warn", level, st->detail);
-            } else {
-                snprintf(msg, sizeof(msg), "reabierta: %s", st->detail);
-                emit("info", level, msg);
-            }
-        } else if (level == 2) {
-            atlas_runl(NULL, 15000, "systemctl", "--user", "restart",
-                       "pipewire-pulse.socket", "pipewire-pulse.service", NULL);
-            atlas_audio_wait_ready(snap->default_sink, 8000);
-            snprintf(st->detail, sizeof(st->detail), "pipewire-pulse reiniciado");
-        } else {
-            atlas_runl(NULL, 20000, "systemctl", "--user", "restart",
-                       "pipewire.socket", "pipewire.service",
-                       "pipewire-pulse.socket", "pipewire-pulse.service",
-                       "wireplumber.service", NULL);
-            atlas_audio_wait_ready(snap->default_sink, 10000);
-            /* el reinicio borra la metadata "settings": reaplicar rate/quantum forzados */
-            if (clock.ok && (clock.force_rate || clock.force_quantum)) {
-                char r[16], q[16];
-                snprintf(r, sizeof(r), "%d", clock.force_rate);
-                snprintf(q, sizeof(q), "%d", clock.force_quantum);
-                atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-rate", r, NULL);
-                atlas_runl(NULL, 4000, "pw-metadata", "-n", "settings", "0", "clock.force-quantum", q, NULL);
-                emit("info", level, _("rate/quantum del perfil reaplicados"));
-            }
-            snprintf(st->detail, sizeof(st->detail), _("pila de audio reiniciada"));
-        }
-
-        if (level >= 2 && snap->server_ok) {
-            char rlog[1024];
-            int n = atlas_audio_restore(snap, atlas_conf_bool("recover.restore_volumes"),
-                                        rlog, sizeof(rlog));
-            if (n > 0) {
-                snprintf(msg, sizeof(msg), "restaurado: %s", rlog);
-                for (char *p = msg; *p; p++)
-                    if (*p == '\n')
-                        *p = ' ';
-                emit("info", level, msg);
-            }
-        }
-
-        {
-            char plog[512];
-            if (atlas_repair_portals(plog, sizeof(plog)) > 0 || plog[0]) {
-                snprintf(msg, sizeof(msg), "portales: %s", plog);
-                emit("info", level, msg);
-            }
-        }
-
-        atlas_health_check(h, 1);
-        st->ms = atlas_now_ms() - t0;
-        st->ok = healthy(h, &verified);
-        snprintf(msg, sizeof(msg), _("verificación: %s"), h->hardware_detail);
-        report_note(report_path, "\n>>> Nivel %s: %s\n", level_names[level], h->hardware_detail);
-
-        if (st->ok && o->confirm && !ask_heard()) {
-            st->ok = 0;
-            snprintf(msg, sizeof(msg), _("la sonda dice OK pero no se oyó; se sube de nivel"));
-        }
-        emit(st->ok ? "ok" : "fail", level, msg);
-        if (st->ok) {
-            ok = 1;
-            break;
-        }
-    }
-
-    if (o->dry_run) {
+    if (r->o->dry_run) {
         emit("info", 0, _("simulación terminada: no se modificó nada"));
-        ok = healthy(initial, &verified);
-    } else if (!ok) {
+        r->ok = healthy(&r->initial, &r->verified);
+    } else if (!r->ok) {
         emit("fail", max_level, _("no se pudo recuperar automáticamente; revisa el informe"));
-        if (initial->probe.result == ATLAS_PROBE_STALLED)
+        if (r->initial.probe.result == ATLAS_PROBE_STALLED)
             emit("info", max_level,
                  _("el hardware sigue sin consumir muestras: puede ser un fallo del driver "
                  "tras S3 (mira IO_PAGE_FAULT en el informe). Último recurso: reiniciar el equipo"));
     }
+}
 
-done:
-    if (!o->dry_run)
-        atlas_report_capture(report_path, ok ? _("DESPUÉS (recuperado)") : _("DESPUÉS (sin recuperar)"), 1);
-    history_write(o, initial, steps, nsteps, ok, verified, report_path);
-
+static void print_result(int ok, int verified, const char *report_path)
+{
     if (atlas_json_mode) {
-        snprintf(msg, sizeof(msg), "%s", ok ? "recovered" : "failed");
-        emit("result", ok ? 0 : 1, msg);
+        emit("result", ok ? 0 : 1, ok ? "recovered" : "failed");
     } else {
         printf(_("\nResultado: %s\n"), ok ? (verified ? _("audio funcionando (verificado en hardware)")
                                                    : _("servicios sanos (hardware no verificable)"))
                                        : _("SIN RECUPERAR"));
         printf(_("Informe:   %s\n"), report_path);
     }
-    free(initial);
-    free(h);
-    free(snap);
+}
+
+int atlas_recover(const AtlasRecoverOpts *o, char *report_path, size_t rpn)
+{
+    RecoverRun *r = calloc(1, sizeof(*r));
+    int ok;
+
+    if (!r)
+        return 2;
+    new_report_path(report_path, rpn);
+    r->o = o;
+    r->report_path = report_path;
+
+    capture_evidence(r);
+    if (nothing_to_do(r))
+        r->ok = 1;
+    else
+        run_levels(r);
+
+    ok = r->ok;
+    if (!o->dry_run)
+        atlas_report_capture(report_path, ok ? _("DESPUÉS (recuperado)") : _("DESPUÉS (sin recuperar)"), 1);
+    history_write(o, &r->initial, r->steps, r->nsteps, ok, r->verified, report_path);
+    print_result(ok, r->verified, report_path);
+    free(r);
     return ok ? 0 : 1;
 }
 

@@ -111,6 +111,89 @@ static void link_base(const char *path, char *out, size_t n)
     cpy(out, n, b ? b + 1 : buf);
 }
 
+/* nombre largo desde /proc/asound/cards: " 0 [Creative ]: HDA-Intel - HDA Creative\n   largo" */
+static void read_longname(AtlasHwDevice *d, const char *cards)
+{
+    const char *p;
+    char needle[16];
+
+    snprintf(needle, sizeof(needle), "%2d [", d->alsa_card);
+    p = strstr(cards, needle);
+    if (p && (p = strchr(p, '\n'))) {
+        const char *e = strchr(p + 1, '\n');
+        snprintf(d->longname, sizeof(d->longname), "%.*s",
+                 (int)(e ? e - p - 1 : (long)strlen(p + 1)), p + 1);
+        trim(d->longname);
+    }
+}
+
+/* IDs del fabricante y del modelo, según el bus. */
+static void read_ids(AtlasHwDevice *d, const char *dev)
+{
+    char path[PATH_MAX];
+
+    if (!strcmp(d->bus, "pci")) {
+        snprintf(path, sizeof(path), "%s/vendor", dev);
+        if (read_line(path, d->vendor, sizeof(d->vendor)) != 0) add_missing(d, "vendor");
+        snprintf(path, sizeof(path), "%s/device", dev);
+        if (read_line(path, d->device, sizeof(d->device)) != 0) add_missing(d, "device");
+        snprintf(path, sizeof(path), "%s/subsystem_vendor", dev);
+        if (read_line(path, d->subsystem_vendor, sizeof(d->subsystem_vendor)) != 0)
+            add_missing(d, "subsystem_vendor");
+        snprintf(path, sizeof(path), "%s/subsystem_device", dev);
+        if (read_line(path, d->subsystem_device, sizeof(d->subsystem_device)) != 0)
+            add_missing(d, "subsystem_device");
+    } else if (!strcmp(d->bus, "usb")) {
+        /* device -> interfaz; los atributos están en el padre */
+        snprintf(path, sizeof(path), "%s/../idVendor", dev);
+        if (read_line(path, d->vendor, sizeof(d->vendor)) != 0) add_missing(d, "idVendor");
+        snprintf(path, sizeof(path), "%s/../idProduct", dev);
+        if (read_line(path, d->device, sizeof(d->device)) != 0) add_missing(d, "idProduct");
+        snprintf(path, sizeof(path), "%s/../serial", dev);
+        read_line(path, d->serial, sizeof(d->serial));
+        snprintf(path, sizeof(path), "%s/../product", dev);
+        read_line(path, d->product, sizeof(d->product));
+        snprintf(path, sizeof(path), "%s/../manufacturer", dev);
+        read_line(path, d->manufacturer, sizeof(d->manufacturer));
+    }
+    norm_id(d->vendor, sizeof(d->vendor));
+    norm_id(d->device, sizeof(d->device));
+    norm_id(d->subsystem_vendor, sizeof(d->subsystem_vendor));
+    norm_id(d->subsystem_device, sizeof(d->subsystem_device));
+}
+
+static void read_codec(AtlasHwDevice *d, const char *proc)
+{
+    char path[PATH_MAX];
+    int k;
+
+    /* "Codec:" es la primera línea; el resto del archivo ocupa varios KB. */
+    for (k = 0; k < 4 && !d->codec[0]; k++) {
+        char line[256];
+        FILE *f;
+        snprintf(path, sizeof(path), "%s/asound/card%d/codec#%d", proc, d->alsa_card, k);
+        if (!(f = fopen(path, "r")))
+            continue;
+        if (fgets(line, sizeof(line), f) && strncmp(line, "Codec:", 6) == 0) {
+            line[strcspn(line, "\n")] = '\0';
+            cpy(d->codec, sizeof(d->codec), line + 6);
+            trim(d->codec);
+        }
+        fclose(f);
+    }
+}
+
+static void make_stable_key(AtlasHwDevice *d)
+{
+    if (d->subsystem_vendor[0])
+        snprintf(d->stable_key, sizeof(d->stable_key), "%s:%s:%s:%s:%s", d->bus,
+                 d->vendor + 2, d->device + 2, d->subsystem_vendor + 2, d->subsystem_device + 2);
+    else
+        snprintf(d->stable_key, sizeof(d->stable_key), "%s:%s:%s%s%s", d->bus[0] ? d->bus : "?",
+                 d->vendor[0] ? d->vendor + 2 : "?", d->device[0] ? d->device + 2 : "?",
+                 d->serial[0] ? ":" : "", d->serial);
+}
+
 int atlas_hw_discover(AtlasHwDevice *out, int max)
 {
     const char *sys = root_or("ATLAS_SYS_ROOT", "/sys");
@@ -124,7 +207,6 @@ int atlas_hw_discover(AtlasHwDevice *out, int max)
     for (card = 0; card < 32 && n < max; card++) {
         AtlasHwDevice *d = &out[n];
         char base[PATH_MAX], dev[PATH_MAX];
-        int k;
 
         snprintf(base, sizeof(base), "%s/class/sound/card%d", sys, card);
         if (!atlas_dir_exists(base))
@@ -137,18 +219,8 @@ int atlas_hw_discover(AtlasHwDevice *out, int max)
         snprintf(path, sizeof(path), "%s/asound/card%d/id", proc, card);
         read_line(path, d->alsa_id, sizeof(d->alsa_id));
 
-        /* nombre largo desde /proc/asound/cards: " 0 [Creative ]: HDA-Intel - HDA Creative\n   largo" */
-        if (cards) {
-            char needle[16], *p;
-            snprintf(needle, sizeof(needle), "%2d [", card);
-            p = strstr(cards, needle);
-            if (p && (p = strchr(p, '\n'))) {
-                char *e = strchr(p + 1, '\n');
-                snprintf(d->longname, sizeof(d->longname), "%.*s",
-                         (int)(e ? e - p - 1 : (long)strlen(p + 1)), p + 1);
-                trim(d->longname);
-            }
-        }
+        if (cards)
+            read_longname(d, cards);
 
         snprintf(path, sizeof(path), "%s/subsystem", dev);
         link_base(path, d->bus, sizeof(d->bus));
@@ -157,57 +229,9 @@ int atlas_hw_discover(AtlasHwDevice *out, int max)
         if (!d->bus[0])
             add_missing(d, "bus");
 
-        if (!strcmp(d->bus, "pci")) {
-            snprintf(path, sizeof(path), "%s/vendor", dev);
-            if (read_line(path, d->vendor, sizeof(d->vendor)) != 0) add_missing(d, "vendor");
-            snprintf(path, sizeof(path), "%s/device", dev);
-            if (read_line(path, d->device, sizeof(d->device)) != 0) add_missing(d, "device");
-            snprintf(path, sizeof(path), "%s/subsystem_vendor", dev);
-            if (read_line(path, d->subsystem_vendor, sizeof(d->subsystem_vendor)) != 0)
-                add_missing(d, "subsystem_vendor");
-            snprintf(path, sizeof(path), "%s/subsystem_device", dev);
-            if (read_line(path, d->subsystem_device, sizeof(d->subsystem_device)) != 0)
-                add_missing(d, "subsystem_device");
-        } else if (!strcmp(d->bus, "usb")) {
-            /* device -> interfaz; los atributos están en el padre */
-            snprintf(path, sizeof(path), "%s/../idVendor", dev);
-            if (read_line(path, d->vendor, sizeof(d->vendor)) != 0) add_missing(d, "idVendor");
-            snprintf(path, sizeof(path), "%s/../idProduct", dev);
-            if (read_line(path, d->device, sizeof(d->device)) != 0) add_missing(d, "idProduct");
-            snprintf(path, sizeof(path), "%s/../serial", dev);
-            read_line(path, d->serial, sizeof(d->serial));
-            snprintf(path, sizeof(path), "%s/../product", dev);
-            read_line(path, d->product, sizeof(d->product));
-            snprintf(path, sizeof(path), "%s/../manufacturer", dev);
-            read_line(path, d->manufacturer, sizeof(d->manufacturer));
-        }
-        norm_id(d->vendor, sizeof(d->vendor));
-        norm_id(d->device, sizeof(d->device));
-        norm_id(d->subsystem_vendor, sizeof(d->subsystem_vendor));
-        norm_id(d->subsystem_device, sizeof(d->subsystem_device));
-
-        /* "Codec:" es la primera línea; el resto del archivo ocupa varios KB. */
-        for (k = 0; k < 4 && !d->codec[0]; k++) {
-            char line[256];
-            FILE *f;
-            snprintf(path, sizeof(path), "%s/asound/card%d/codec#%d", proc, card, k);
-            if (!(f = fopen(path, "r")))
-                continue;
-            if (fgets(line, sizeof(line), f) && strncmp(line, "Codec:", 6) == 0) {
-                line[strcspn(line, "\n")] = '\0';
-                cpy(d->codec, sizeof(d->codec), line + 6);
-                trim(d->codec);
-            }
-            fclose(f);
-        }
-
-        if (d->subsystem_vendor[0])
-            snprintf(d->stable_key, sizeof(d->stable_key), "%s:%s:%s:%s:%s", d->bus,
-                     d->vendor + 2, d->device + 2, d->subsystem_vendor + 2, d->subsystem_device + 2);
-        else
-            snprintf(d->stable_key, sizeof(d->stable_key), "%s:%s:%s%s%s", d->bus[0] ? d->bus : "?",
-                     d->vendor[0] ? d->vendor + 2 : "?", d->device[0] ? d->device + 2 : "?",
-                     d->serial[0] ? ":" : "", d->serial);
+        read_ids(d, dev);
+        read_codec(d, proc);
+        make_stable_key(d);
         n++;
     }
     free(cards);
