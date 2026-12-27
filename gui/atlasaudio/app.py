@@ -23,7 +23,19 @@ from gi.repository import Adw, GLib, Gdk, Gio, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, __version__  # noqa: E402
 from . import backend as be  # noqa: E402
-from .common import LEVELS, LEVEL_ICON, dev_name, hb_chip, icon, lbl, set_card_names, set_hb_chip  # noqa: E402
+from .common import (  # noqa: E402
+    LEVELS,
+    LEVEL_ICON,
+    MEDIUM,
+    NARROW,
+    WIDE,
+    dev_name,
+    hb_chip,
+    icon,
+    lbl,
+    set_card_names,
+    set_hb_chip,
+)
 from .i18n import tr  # noqa: E402
 from .page_diag import DiagPage  # noqa: E402
 from .page_effects import EffectsPage  # noqa: E402
@@ -42,6 +54,21 @@ LOGO_ICON = "org.atlas.AudioControl"   # gui/data/org.atlas.AudioControl.svg
 
 REFRESH_MS = 4000
 
+DEFAULT_SIZE = (1280, 880)
+MIN_SIZE = (640, 400)
+# anchos (en píxeles lógicos: 1080p al 150 % son 1280x720) por debajo de los que la ventana se recoloca
+MEDIUM_BELOW, NARROW_BELOW = 1240, 940
+
+
+def initial_size() -> tuple[int, int]:
+    """El tamaño de siempre, o el 92 % de la pantalla más pequeña si no cabe."""
+    w, h = DEFAULT_SIZE
+    for m in Gdk.Display.get_default().get_monitors():
+        g = m.get_geometry()   # ya descuenta la escala de la pantalla
+        if g.width > 0 and g.height > 0:
+            w, h = min(w, int(g.width * 0.92)), min(h, int(g.height * 0.92))
+    return max(w, MIN_SIZE[0]), max(h, MIN_SIZE[1])
+
 
 class MainWindow(Adw.ApplicationWindow):
     PAGES = (("home", tr("Inicio"), "go-home-symbolic"),
@@ -57,7 +84,9 @@ class MainWindow(Adw.ApplicationWindow):
     GROUPS: ClassVar[dict] = {"home": "AUDIO", "recover": tr("SISTEMA")}
 
     def __init__(self, app):
-        super().__init__(application=app, title="Atlas Audio", default_width=1280, default_height=880)
+        width, height = initial_size()
+        super().__init__(application=app, title="Atlas Audio", default_width=width, default_height=height,
+                         width_request=MIN_SIZE[0], height_request=MIN_SIZE[1])
         self.add_css_class("atlas")
         self.status = {}
         self.auto = {}
@@ -67,6 +96,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.default_sink = None
         self._busy = False
         self._out_busy = False
+        self.level = WIDE
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -78,6 +108,7 @@ class MainWindow(Adw.ApplicationWindow):
         tcol.append(lbl("Atlas Audio", ["brand"]))
         tcol.append(lbl(tr("CENTRO DE CONTROL DE AUDIO"), ["brand-sub"]))
         tbox.append(tcol)
+        self.brand = tcol
         hb.set_title_widget(tbox)
         dev = Gtk.Box(spacing=6, css_classes=["title-chip"], valign=Gtk.Align.CENTER)
         dev.append(icon("audio-speakers-symbolic", 14))
@@ -103,11 +134,14 @@ class MainWindow(Adw.ApplicationWindow):
 
         body = Gtk.Box()
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["sidebar"])
-        side.set_size_request(210, -1)
         self.side = Gtk.ListBox(css_classes=["navigation-sidebar"], vexpand=True)
         self.side.set_header_func(self._side_header)
-        side.append(self.side)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, hexpand=True)
+        # en pantallas bajas la lista se desplaza en vez de obligar a la ventana a ser más alta
+        self.side_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, child=self.side)
+        side.append(self.side_scroll)
+        # sin hhomogeneous: la página más ancha no debe marcar el mínimo de todas
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, hexpand=True,
+                               hhomogeneous=False, vhomogeneous=False)
         self.pages = {
             "home": HomePage(self), "profiles": ProfilesPage(self), "effects": EffectsPage(self),
             "eq": EqPage(self), "speakers": SpeakersPage(self), "mixer": MixerPage(self),
@@ -115,13 +149,16 @@ class MainWindow(Adw.ApplicationWindow):
             "diag": DiagPage(self),
         }
         self.rows = {}
+        self.side_texts = []
         for key, text, ic in self.PAGES:
             self.stack.add_named(self.pages[key], key)
             row = Gtk.ListBoxRow()
             rb = Gtk.Box(spacing=10)
             rb.append(icon(ic, 16))
-            rb.append(lbl(text, hexpand=True))
+            self.side_texts.append(lbl(text, hexpand=True))
+            rb.append(self.side_texts[-1])
             row.set_child(rb)
+            row.text = text
             row.key = key
             self.rows[key] = row
             self.side.append(row)
@@ -129,10 +166,11 @@ class MainWindow(Adw.ApplicationWindow):
         body.append(side)
         body.append(self.stack)
         view.set_content(body)
-        self.statusbar = lbl("", ["statusbar", "mono"])
+        self.statusbar = lbl("", ["statusbar", "mono"], ellipsize=Pango.EllipsizeMode.END)
         view.add_bottom_bar(self.statusbar)
         self.toasts.set_child(view)
         self.set_content(self.toasts)
+        self._setup_breakpoints()
 
         self.side.select_row(self.rows.get(self.get_application().start_page, self.rows["home"]))
         self.load_profiles()
@@ -146,9 +184,39 @@ class MainWindow(Adw.ApplicationWindow):
         self.connect("close-request", self._close)
         self.connect("notify::is-active", lambda w, _p: w.refresh() if w.is_active() else None)
 
+    # --- ancho de la ventana ---
+    def _setup_breakpoints(self):
+        self._levels = {}
+        for level, below in ((MEDIUM, MEDIUM_BELOW), (NARROW, NARROW_BELOW)):   # manda el último que se cumple
+            bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {below - 1}sp"))
+            self.add_breakpoint(bp)
+            self._levels[bp] = level
+        self.set_level(WIDE)
+        self.connect("notify::current-breakpoint",
+                     lambda *_: self.set_level(self._levels.get(self.get_current_breakpoint(), WIDE)))
+
+    def set_level(self, level):
+        """Recoloca la ventana para su ancho: WIDE, MEDIUM (cabecera con iconos) o NARROW (también el menú)."""
+        self.level = level
+        for sw in (self.mode_sw, self.out_sw):
+            sw.set_compact(level >= MEDIUM)
+        self.dev_chip.set_visible(level == WIDE and self.default_sink is not None)
+        self.brand.set_visible(level < NARROW)
+        for chip in (self.health_pill, self.prof_pill):
+            chip.txt.set_visible(level < NARROW)
+        self.side_scroll.set_size_request(210 if level < NARROW else -1, -1)
+        for text in self.side_texts:
+            text.set_visible(level < NARROW)
+        for row in self.rows.values():
+            row.set_tooltip_text(row.text if level == NARROW else None)
+        self.side.invalidate_headers()
+        for page in self.pages.values():
+            for apply in getattr(page, "responsive", ()):
+                apply(level)
+
     def _side_header(self, row, before):
         g = self.GROUPS.get(row.key)
-        row.set_header(lbl(g, ["side-title"]) if g else None)
+        row.set_header(lbl(g, ["side-title"]) if g and self.level < NARROW else None)
 
     def _selected(self, lb, row):
         if not row:
@@ -215,14 +283,16 @@ class MainWindow(Adw.ApplicationWindow):
                            "unknown": tr("Sin verificar")}
             set_hb_chip(self.health_pill, LEVEL_ICON.get(overall, LEVEL_ICON["unknown"]),
                         health_text.get(overall, overall), overall if overall in LEVELS else "unknown")
-            self.health_pill.set_tooltip_text(h.get("levels", {}).get("hardware", {}).get("detail") or None)
+            self.health_pill.set_tooltip_text(h.get("levels", {}).get("hardware", {}).get("detail")
+                                              or health_text.get(overall, overall))
             set_hb_chip(self.prof_pill, text=self.profile_name(r.get("profile")))
+            self.prof_pill.set_tooltip_text(tr("Perfil activo") + ": " + self.profile_name(r.get("profile")))
             cur = next((p for p in self.profiles if p["id"] == r.get("profile")), None)
             set_hb_chip(self.prof_pill, (cur or {}).get("icon") or "atlas-profiles-symbolic")
             sink = next((s for s in h.get("audio", {}).get("sinks", []) if s.get("default")), None)
             self.default_sink = sink["name"] if sink else None
             self.dev_lbl.set_label(dev_name(sink["description"]) if sink else "")
-            self.dev_chip.set_visible(sink is not None)
+            self.dev_chip.set_visible(sink is not None and self.level == WIDE)
             # el nombre técnico completo sigue a mano, al pasar el ratón
             self.dev_chip.set_tooltip_text(sink["description"] if sink else None)
             detail = h.get("levels", {}).get("hardware", {}).get("detail", "")[:120]

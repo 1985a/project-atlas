@@ -9,7 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk, Pango  # noqa: E402
 
 from . import backend as be  # noqa: E402
-from .common import clear, icon, lbl, page_box, page_header, panel, pill, scrolled  # noqa: E402
+from .common import clear, icon, lbl, page_box, page_header, panel, pill, scrolled, wrap_row  # noqa: E402
 from .i18n import tr  # noqa: E402
 
 
@@ -24,7 +24,7 @@ class RecoverPage(Gtk.Box):
                                                "perdido tras suspender)."),
                                                "atlas-recover-symbolic"))
         act = panel()
-        row = Gtk.Box(spacing=8)
+        row = wrap_row()
         self.btn_check = Gtk.Button(css_classes=["big-button"])
         self.btn_check.set_child(Adw.ButtonContent(icon_name="atlas-diag-symbolic", label=tr("Comprobar")))
         self.btn_check.connect("clicked", lambda *_: self.run(["check"]))
@@ -42,7 +42,6 @@ class RecoverPage(Gtk.Box):
         tone.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label=tr("Tono de prueba")))
         tone.connect("clicked", lambda *_: self.win.test_tone())
         row.append(tone)
-        row.append(Gtk.Box(hexpand=True))
         rep = Gtk.Button()
         rep.set_child(Adw.ButtonContent(icon_name="document-save-symbolic", label=tr("Crear informe")))
         rep.connect("clicked", self._report)
@@ -187,7 +186,7 @@ class RecoverPage(Gtk.Box):
             else:
                 desc = " → ".join(f"{s['action']}{'✓' if s['ok'] else '✗'}" for s in steps)
             r.append(lbl(desc, ["mono", "small"], hexpand=True, ellipsize=Pango.EllipsizeMode.END))
-            r.append(lbl(it.get("initial_probe", ""), ["dim", "small"]))
+            r.append(lbl(it.get("initial_probe", ""), ["dim", "small"], ellipsize=Pango.EllipsizeMode.END))
             self.hist.append(r)
         if not items:
             self.hist.append(lbl(tr("Sin historial todavía. Cada reanudación quedará registrada aquí."), ["dim"]))

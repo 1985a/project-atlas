@@ -120,7 +120,7 @@ class MixerPage(Gtk.Box):
         r = Gtk.Box(spacing=10, css_classes=["check-row"])
         if lead:
             r.append(lead)
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=False, width_request=260,
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=False, width_request=170,
                       valign=Gtk.Align.CENTER)
         col.append(lbl(title, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34))
         if sub:

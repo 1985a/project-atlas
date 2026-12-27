@@ -8,7 +8,8 @@ import sys
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk, Pango  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk, Pango  # noqa: E402
 
 from . import backend as be  # noqa: E402
 from .i18n import tr  # noqa: E402
@@ -57,6 +58,48 @@ def panel(title: str | None = None, spacing=12, subtitle: str | None = None, ico
     if subtitle:
         b.append(lbl(subtitle, ["dim", "small"], wrap=True))
     return b
+
+
+# --- anchos de ventana ---------------------------------------------------------
+# La ventana avisa a cada página de su nivel de ancho (MainWindow.set_level) y la
+# página recoloca sus piezas con las funciones de `self.responsive`.
+WIDE, MEDIUM, NARROW = 0, 1, 2
+
+
+def stack_at(box: Gtk.Box, level: int):
+    """La fila `box` pasa a columna cuando la ventana baja a ese nivel de ancho."""
+    homogeneous = box.get_homogeneous()
+
+    def apply(now):
+        vertical = now >= level
+        box.set_orientation(Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL)
+        box.set_homogeneous(homogeneous and not vertical)
+    return apply
+
+
+class Tiles(Gtk.Grid):
+    """Tarjetas iguales en 4 columnas, o en 2 si la ventana no es ancha."""
+
+    def __init__(self, children, spacing=12):
+        super().__init__(column_spacing=spacing, row_spacing=spacing, column_homogeneous=True)
+        self.children = list(children)
+        self.set_level(WIDE)
+
+    def set_level(self, level):
+        columns = 4 if level == WIDE else 2
+        for c in self.children:
+            if c.get_parent() is self:
+                self.remove(c)
+        for i, c in enumerate(self.children):
+            self.attach(c, i % columns, i // columns, 1, 1)
+
+
+def wrap_row(*children, spacing=8) -> Adw.WrapBox:
+    """Fila de botones que sigue en otra línea cuando no cabe."""
+    w = Adw.WrapBox(child_spacing=spacing, line_spacing=spacing)
+    for c in children:
+        w.append(c)
+    return w
 
 
 def page_box() -> Gtk.Box:
@@ -144,7 +187,7 @@ def info_tile(title, icon_name, kind="accent"):
     bd = badge(icon_name, kind, 20)
     t.append(bd)
     col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-    col.append(lbl(title, ["tile-title"]))
+    col.append(lbl(title, ["tile-title"], ellipsize=Pango.EllipsizeMode.END))
     v = lbl("—", ["tile-value"], ellipsize=Pango.EllipsizeMode.END)
     col.append(v)
     s = lbl("", ["tile-sub"], ellipsize=Pango.EllipsizeMode.END)

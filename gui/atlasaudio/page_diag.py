@@ -13,6 +13,7 @@ from gi.repository import Adw, Gtk, Pango  # noqa: E402
 from . import backend as be  # noqa: E402
 from .common import (  # noqa: E402
     LEVEL_ICON,
+    NARROW,
     clear,
     icon,
     lbl,
@@ -21,6 +22,7 @@ from .common import (  # noqa: E402
     panel,
     pill,
     scrolled,
+    stack_at,
     with_card_names,
 )
 from .i18n import tr  # noqa: E402
@@ -45,12 +47,14 @@ class DiagPage(Gtk.Box):
         hdr.get_first_child().set_hexpand(True)
         self.summary = pill("…")
         self.summary.set_valign(Gtk.Align.CENTER)
+        self.summary.set_halign(Gtk.Align.START)
         hdr.append(self.summary)
-        again = Gtk.Button(valign=Gtk.Align.CENTER)
+        again = Gtk.Button(valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
         again.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label=tr("Ejecutar de nuevo")))
         again.connect("clicked", lambda *_: self.load())
         hdr.append(again)
         box.append(hdr)
+        self.responsive = [stack_at(hdr, NARROW)]
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(self.body)
         self.append(scrolled(box))
@@ -78,7 +82,7 @@ class DiagPage(Gtk.Box):
                 row = Gtk.Box(spacing=12, css_classes=["check-row"])
                 row.append(icon(LEVEL_ICON.get(c["level"], LEVEL_ICON["unknown"]), 18, [f"icon-{c['level']}"]))
                 col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
-                col.append(lbl(c["title"]))
+                col.append(lbl(c["title"], wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR))
                 if c["detail"]:
                     col.append(lbl(with_card_names(c["detail"]), ["dim", "small"], wrap=True,
                                    wrap_mode=Pango.WrapMode.WORD_CHAR))

@@ -9,7 +9,20 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk, Pango  # noqa: E402
 
 from . import backend as be  # noqa: E402
-from .common import CATEGORIES, badge, clear, icon, lbl, page_box, page_header, panel, pill, scrolled  # noqa: E402
+from .common import (  # noqa: E402
+    CATEGORIES,
+    NARROW,
+    badge,
+    clear,
+    icon,
+    lbl,
+    page_box,
+    page_header,
+    panel,
+    pill,
+    scrolled,
+    stack_at,
+)
 from .i18n import tr  # noqa: E402
 from .page_mixer import app_gicon, app_icon_widget  # noqa: E402
 from .switches import ModeSwitch  # noqa: E402
@@ -54,7 +67,9 @@ class ProfilesPage(Gtk.Box):
         self.resume_btn.connect("clicked", lambda *_: self.win.set_mode("auto"))
         top.append(self.resume_btn)
         self.mode_sw = ModeSwitch(self.win.set_mode)
+        self.mode_sw.set_halign(Gtk.Align.START)
         top.append(self.mode_sw)
+        self.responsive = [stack_at(top, NARROW)]
         auto.append(top)
         auto.append(lbl(tr("Aplicaciones sonando ahora (asigna un perfil para recordarlo):"), ["dim", "small"]))
         self.streams = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -92,7 +107,7 @@ class ProfilesPage(Gtk.Box):
                 continue
             g = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             g.append(lbl(title, ["section-title"]))
-            fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=2,
+            fb = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4, min_children_per_line=1,
                              column_spacing=12, row_spacing=12, homogeneous=True)
             for p in items:
                 fb.append(self._card(p, p["id"] == current))

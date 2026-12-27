@@ -13,6 +13,8 @@ from .common import (  # noqa: E402
     Debounce,
     LEVELS,
     LEVEL_ICON,
+    NARROW,
+    Tiles,
     badge,
     clear,
     dev_name,
@@ -23,6 +25,7 @@ from .common import (  # noqa: E402
     panel,
     scrolled,
     set_badge,
+    stack_at,
     with_card_names,
 )
 from .i18n import tr  # noqa: E402
@@ -39,7 +42,7 @@ class LevelTile(Gtk.Box):
         self.badge = badge(icon_name, "unknown", 20)
         top.append(self.badge)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True, valign=Gtk.Align.CENTER)
-        col.append(lbl(title, ["tile-title"]))
+        col.append(lbl(title, ["tile-title"], ellipsize=Pango.EllipsizeMode.END))
         self.state_txt = lbl("…", ["tile-state", "unknown"])
         col.append(self.state_txt)
         top.append(col)
@@ -142,7 +145,7 @@ class HomePage(Gtk.Box):
         self.hero_badge = badge("atlas-acoustic-symbolic", "unknown", 34, ["big"])
         hero.append(self.hero_badge)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
-        self.hero_title = lbl(tr("Comprobando el audio…"), ["hero-title"])
+        self.hero_title = lbl(tr("Comprobando el audio…"), ["hero-title"], wrap=True)
         col.append(self.hero_title)
         self.hero_sub = lbl("", ["dim"], wrap=True)
         col.append(self.hero_sub)
@@ -162,13 +165,11 @@ class HomePage(Gtk.Box):
         hero.append(btns)
         box.append(hero)
 
-        grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
         self.tiles = [LevelTile(t, f"atlas-{i}-symbolic") for t, i in (
             (tr("Servicios"), "services"), (tr("Conexión"), "connection"), (tr("Hardware"), "hardware"),
             (tr("Acústica"), "acoustic"))]
-        for i, t in enumerate(self.tiles):
-            grid.attach(t, i, 0, 1, 1)
-        box.append(grid)
+        levels = Tiles(self.tiles)
+        box.append(levels)
 
         devs = Gtk.Box(spacing=12, homogeneous=True)
         self.sink = DeviceCard(win, "sink")
@@ -177,17 +178,14 @@ class HomePage(Gtk.Box):
         devs.append(self.source)
         box.append(devs)
 
-        info = Gtk.Box(spacing=12, homogeneous=True)
         self.clock, self.clock_v, self.clock_s, _ = info_tile(tr("Reloj de PipeWire"), "atlas-latency-symbolic", "cyan")
-        info.append(self.clock)
         self.prof, self.prof_v, self.prof_s, self.prof_badge = info_tile(tr("Perfil"), "atlas-profiles-symbolic", "ok")
-        info.append(self.prof)
         self.prot, self.prot_v, self.prot_s, self.prot_badge = info_tile(tr("Protección al suspender"),
                                                                          "atlas-shield-symbolic", "unknown")
-        info.append(self.prot)
         self.eqt, self.eqt_v, self.eqt_s, self.eqt_badge = info_tile(tr("Ecualizador"), "atlas-eq-symbolic", "accent")
-        info.append(self.eqt)
+        info = Tiles((self.clock, self.prof, self.prot, self.eqt))
         box.append(info)
+        self.responsive = [levels.set_level, info.set_level, stack_at(devs, NARROW)]
 
         quick = panel(tr("Perfiles rápidos"), icon_name="atlas-profiles-symbolic")
         self.quick = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=7,

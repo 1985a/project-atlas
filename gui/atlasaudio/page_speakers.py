@@ -12,6 +12,8 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import backend as be  # noqa: E402
 from .common import (  # noqa: E402
+    MEDIUM,
+    NARROW,
     Debounce,
     ctl_enum,
     ctl_int,
@@ -22,6 +24,8 @@ from .common import (  # noqa: E402
     page_header,
     panel,
     scrolled,
+    stack_at,
+    wrap_row,
     xover_hz,
 )
 from .i18n import tr  # noqa: E402
@@ -47,6 +51,7 @@ class SpeakersPage(Gtk.Box):
         ocol.append(self.out_lbl)
         orow.append(ocol)
         self.out_sw = OutputSwitch(win.set_output)
+        self.out_sw.set_halign(Gtk.Align.START)
         orow.append(self.out_sw)
         jcol = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
         jcol.append(lbl(tr("Cambiar al enchufar"), ["dim", "small"]))
@@ -59,6 +64,7 @@ class SpeakersPage(Gtk.Box):
         box.append(outp)
 
         row = Gtk.Box(spacing=12, homogeneous=True)
+        self.responsive = [stack_at(orow, NARROW), stack_at(row, NARROW)]
         left = panel(tr("Prueba de altavoces"), icon_name="audio-speakers-symbolic",
                      subtitle=tr("Haz clic en un altavoz para enviarle un tono suave."))
         self.map = SpeakerMap(self._test)
@@ -147,7 +153,7 @@ class SpeakersPage(Gtk.Box):
             grid.attach(val, 2, r, 1, 1)
             self.vol[ctl] = sc
         vb.append(grid)
-        vrow = Gtk.Box(spacing=8)
+        vrow = wrap_row()
         sv = Gtk.Button(label=tr("Guardar como base"), css_classes=["suggested-action"])
         sv.set_tooltip_text(tr("Guarda los volúmenes y la configuración de altavoces actuales como tu base"))
         sv.connect("clicked", lambda *_: be.run_async(be.base_save, lambda r, e: self.win.toast(
@@ -157,7 +163,6 @@ class SpeakersPage(Gtk.Box):
         rv.connect("clicked", lambda *_: be.run_async(be.base_apply, lambda *_: (
             self.win.toast(tr("Base de volumen y altavoces restaurada")), self.win.load_dsp())))
         vrow.append(rv)
-        vrow.append(Gtk.Box(hexpand=True))
         im = Gtk.Button(label=tr("Importar ~/.config/asound.state"))
         im.set_tooltip_text(tr("Vuelve a leer tu archivo de alsactl y reemplaza la base"))
         im.connect("clicked", lambda *_: be.run_async(be.base_import, lambda r, e: (
@@ -278,7 +283,8 @@ class SpeakersPage(Gtk.Box):
                   subtitle=tr("Desde tu sitio de escucha: pon ruido en los frontales y luego en cada grupo, y mueve "
                            "su nivel hasta que suene igual de fuerte. Con un medidor de sonido en el móvil "
                            "(ponderación C) es más exacto: busca la misma cifra en todos."))
-        tests = Gtk.Box(spacing=6, homogeneous=True)
+        tests = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=2, max_children_per_line=6,
+                            column_spacing=6, row_spacing=6, homogeneous=True)
         for ch, text in (("fl", tr("Frontal izq.")), ("fr", tr("Frontal der.")), ("fc", tr("Central")),
                          ("rl", tr("Trasero izq.")), ("rr", tr("Trasero der.")), ("lfe", tr("Subwoofer"))):
             b = Gtk.Button(label=text, tooltip_text=tr("Ruido rosa 3 s (el subwoofer, solo graves)"))
@@ -346,6 +352,7 @@ class SpeakersPage(Gtk.Box):
         self.room_note = lbl("", ["dim", "small"], wrap=True)
         p.append(self.room_note)
         row = Gtk.Box(spacing=12, homogeneous=True)
+        self.responsive.append(stack_at(row, MEDIUM))
 
         # graves que retumban
         bass = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -353,9 +360,10 @@ class SpeakersPage(Gtk.Box):
         bass.append(lbl(tr("Pausa la música y toca cada nota al volumen de siempre. Si alguna suena mucho más fuerte "
                         "o retumba en la habitación, márcala: Atlas le baja el volumen solo a esa nota."),
                         ["dim", "small"], wrap=True))
-        grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+        tones = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=3, max_children_per_line=7,
+                            column_spacing=6, row_spacing=6, homogeneous=True)
         self.room_checks = {}
-        for i, hz in enumerate(be.ROOM_TONES):
+        for hz in be.ROOM_TONES:
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             play = Gtk.Button(css_classes=["flat"], tooltip_text=tr("Tocar {0} Hz").format(hz))
             play.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label=f"{hz} Hz"))
@@ -364,8 +372,8 @@ class SpeakersPage(Gtk.Box):
             chk = Gtk.CheckButton(label=tr("retumba"), halign=Gtk.Align.CENTER)
             col.append(chk)
             self.room_checks[hz] = chk
-            grid.attach(col, i, 0, 1, 1)
-        bass.append(grid)
+            tones.append(col)
+        bass.append(tones)
         brow = Gtk.Box(spacing=8)
         allb = Gtk.Button(label=tr("Tocar todas"))
         allb.connect("clicked", self._room_all)

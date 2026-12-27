@@ -4,7 +4,7 @@ CSS = """
 window.atlas { background-color: #0e1014; color: #e8ecf1; }
 .atlas headerbar { background-color: #12151a; box-shadow: inset 0 -1px #252b34; }
 .sidebar { background-color: #101318; border-right: 1px solid #252b34; }
-.sidebar row { border-radius: 8px; padding: 10px 12px; margin: 2px 6px; color: #b4bdc9; }
+.sidebar row { border-radius: 8px; padding: 4px 12px; margin: 2px 6px; color: #b4bdc9; }
 .sidebar row:selected { background-color: #1e1a20; color: #e8ecf1; font-weight: 600; }
 .sidebar row:selected image { color: #ff4d6d; }
 .side-title { color: #6b7482; font-size: 11px; font-weight: 600; letter-spacing: 1px; margin: 14px 18px 4px 18px; }

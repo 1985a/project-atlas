@@ -11,7 +11,18 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, Gtk, Pango  # noqa: E402
 
 from . import backend as be  # noqa: E402
-from .common import clear, lbl, page_box, page_header, panel, pill, scrolled, set_card_names, short_dev  # noqa: E402
+from .common import (  # noqa: E402
+    clear,
+    lbl,
+    page_box,
+    page_header,
+    panel,
+    pill,
+    scrolled,
+    set_card_names,
+    short_dev,
+    wrap_row,
+)
 from .i18n import tr  # noqa: E402
 from .page_mixer import app_icon_widget  # noqa: E402
 
@@ -62,12 +73,13 @@ class HardwarePage(Gtk.Box):
             col.append(lbl(d.get("display_name") or short_dev(d.get("description") or hw["longname"]),
                            ["section-title"],
                            ellipsize=Pango.EllipsizeMode.END))
-            col.append(lbl(f"{hw['stable_key']}  ·  {hw['codec'] or hw['longname']}", ["mono", "small", "dim"]))
+            col.append(lbl(f"{hw['stable_key']}  ·  {hw['codec'] or hw['longname']}", ["mono", "small", "dim"],
+                           ellipsize=Pango.EllipsizeMode.END, tooltip_text=hw["stable_key"]))
             top.append(col)
             txt, kind = self.MATCH.get(d["match"], (d["match"], ""))
             top.append(pill(f"{d['db_id']} · {txt}" if d["db_id"] else txt, kind))
             p.append(top)
-            info = Gtk.Box(spacing=8)
+            info = wrap_row()
             info.append(pill(f"ALSA {hw['alsa_card']}"))
             info.append(pill(hw["driver"] or "?"))
             if d.get("active_profile"):
@@ -81,7 +93,6 @@ class HardwarePage(Gtk.Box):
                 info.append(pill("S/PDIF"))
             if caps.get("hdmi"):
                 info.append(pill("HDMI"))
-            info.append(Gtk.Box(hexpand=True))
             card = hw["alsa_card"]
             if d["match"] == "unique":
                 b = Gtk.Button(label=tr("Ver ficha"))

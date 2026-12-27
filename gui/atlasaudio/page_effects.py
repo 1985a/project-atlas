@@ -21,6 +21,7 @@ from .common import (  # noqa: E402
     page_header,
     panel,
     scrolled,
+    wrap_row,
     xover_hz,
 )
 from .i18n import tr  # noqa: E402
@@ -114,14 +115,13 @@ class EffectsPage(Gtk.Box):
         self.master.connect("notify::active", self._master)
         row.append(self.master)
         bar.append(row)
-        prow = Gtk.Box(spacing=8)
+        prow = wrap_row()
         prow.append(lbl(tr("Preset del DSP:"), ["dim"]))
         self.presets = Gtk.DropDown.new_from_strings(["—"])
         prow.append(self.presets)
         ap = Gtk.Button(label=tr("Aplicar preset"))
         ap.connect("clicked", self._apply_preset)
         prow.append(ap)
-        prow.append(Gtk.Box(hexpand=True))
         self.save_name = Gtk.Entry(placeholder_text=tr("nombre (p. ej. fps)"), width_chars=16)
         prow.append(self.save_name)
         sv = Gtk.Button(label=tr("Guardar actuales"))
