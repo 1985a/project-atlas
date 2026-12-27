@@ -62,8 +62,19 @@ SRC = \
 OBJ = $(SRC:.c=.o)
 DEP = $(OBJ:.o=.d)
 
+# Todo lo que hace falta en Arch Linux para compilar y usar Atlas (la misma lista está en el
+# README; tests/test_arch_deps.py comprueba que coinciden).
+ARCH_DEPS = base-devel git pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber rtkit \
+	alsa-lib alsa-utils libpulse json-glib glib2 gtk4 libadwaita python-gobject python-cairo \
+	libdbusmenu-glib adwaita-icon-theme ttf-jetbrains-mono libnotify polkit curl easyeffects \
+	lsp-plugins-lv2 mda.lv2
+
 .DEFAULT_GOAL := all
-.PHONY: all clean test test-asan lint install install-gui install-root uninstall uninstall-root run-gui print-src
+# --needed: no reinstala lo que ya está. pacman enseña la lista y pide confirmación.
+deps-arch:
+	sudo pacman -S --needed $(ARCH_DEPS)
+
+.PHONY: all deps-arch clean test test-asan lint install install-gui install-root uninstall uninstall-root run-gui print-src
 
 print-src:
 	@echo $(SRC)

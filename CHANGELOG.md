@@ -2,6 +2,12 @@
 
 ## Sin publicar
 
+### Portátiles, emisoras y dependencias (2026-12-27)
+- La ventana cabe en pantallas pequeñas. Antes exigía 1584x752 como mínimo y en un portátil de 1080p con escala del 125 % o el 150 % quedaba cortada. Ahora se adapta hasta 640x400: las tarjetas y los botones se recolocan, la barra de título y el menú pasan a iconos cuando falta sitio, y al abrirse nunca es mayor que la pantalla.
+- Ecualizador con emisoras de internet en MPD: antes decía «sin género, artista ni carpeta conocidos» y no reaccionaba al cambiar la canción. Ahora usa el género de la emisora, luego el artista de cada canción y, si no hay pistas, el preset nuevo `Atlas_Radio`. Si la búsqueda en internet está activada, se pregunta el género al servidor de la propia emisora y se busca el nombre del artista.
+- `eq why` acepta también la URL de una emisora.
+- `make deps-arch` y una línea de `pacman` en el README instalan todas las dependencias en Arch Linux.
+
 ### Volumen casi a cero (2026-12-27)
 - `doctor` y `card-check` avisan si la salida está en mute o por debajo del 10 % (-60 dB, no se oye). Antes daban «sale señal» con la salida al 1 %.
 

@@ -209,6 +209,15 @@ Limpieza: fuera el código sin uso de la v0.1 (`core/ppm_*`, `ppm_vector`, `ppm_
 partidas y `app.py` repartido en `page_*.py`, `common.py`, `switches.py` y `style.py`.
 Pendiente de calidad: documentar las clases y funciones de la GUI y comprobar tipos con mypy.
 
+## 2026-12-27 (tarde): portátil de 13,3", emisoras y dependencias de Arch
+- **Ventana**: exigía 1584x752 (la página Altavoces marcaba el mínimo de todas). Ahora hay tres anchos
+  (`WIDE`/`MEDIUM`/`NARROW` en `common.py`, `MainWindow.set_level`); cada página recoloca lo suyo en
+  `self.responsive`. Al añadir una fila de botones, usar `wrap_row()`; dos columnas, `stack_at()`; cuatro
+  tarjetas, `Tiles`. Medido con un sway sin pantalla (`WLR_BACKENDS=headless`) a escalas 1 a 3, es y en.
+- **MPD con emisora**: `resolve_radio()` en `atlas_nowplaying.c`; la canción recordada ya no es solo la URL.
+- **Arch**: `ARCH_DEPS` en el Makefile = línea del README (`tests/test_arch_deps.py`).
+- Falta: que el usuario lo pruebe en la laptop.
+
 ## Para retomar
 ```bash
 cd ~/GIT/audio-profile && git log --oneline -3

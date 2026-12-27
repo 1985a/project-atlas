@@ -29,6 +29,17 @@ Hardware de referencia: Sound Blaster Z (CA0132) + Logitech X-530 5.1.
 
 ## Instalar
 
+En Arch Linux (y derivadas), todas las dependencias con una sola línea:
+
+```bash
+sudo pacman -S --needed base-devel git pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber rtkit alsa-lib alsa-utils libpulse json-glib glib2 gtk4 libadwaita python-gobject python-cairo libdbusmenu-glib adwaita-icon-theme ttf-jetbrains-mono libnotify polkit curl easyeffects lsp-plugins-lv2 mda.lv2
+```
+
+Con el repositorio ya descargado, `make deps-arch` hace lo mismo. Si en vez de PipeWire usas
+PulseAudio o JACK2, pacman te preguntará antes de sustituirlos.
+
+Después, en cualquier distribución:
+
 ```bash
 git clone https://github.com/1985a/project-atlas.git
 cd project-atlas
@@ -38,8 +49,11 @@ systemctl --user enable --now audio-profile-watch.service
 ```
 
 Instalación de sistema: `sudo make install PREFIX=/usr`.
-Dependencias: `pipewire`, `wireplumber`, `json-glib`, `glib2`, `alsa-lib`, `alsa-utils`,
-`python-gobject`, `gtk4`, `libadwaita`.
+Si `audio-profile` no se encuentra, añade `~/.local/bin` a tu `PATH`.
+
+En otras distribuciones hacen falta los equivalentes de esa lista: PipeWire con WirePlumber
+0.5, `json-glib`, `glib2`, `alsa-lib`, `alsa-utils`, `libpulse`, GTK 4, libadwaita 1.7 o
+posterior, PyGObject, pycairo y Dbusmenu (la bandeja).
 
 Para el ecualizador según lo que suena hace falta además **EasyEffects** (`easyeffects`,
 abierto o en modo servicio: `easyeffects --service-mode -w`). Opcionales: `mpd` (la música
@@ -164,6 +178,12 @@ audio-profile eq online on|off     # buscar artistas desconocidos en internet
 - **Canciones de MPD**: carpeta (`Salsa/`, `Reggaeton/`...) o extensión de consola, luego
   la etiqueta de género, luego el resto de canciones del artista o de la carpeta y, si no,
   internet (MusicBrainz o iTunes; solo se envía el nombre del artista, con caché).
+- **Emisoras de internet en MPD**: el género que anuncia la emisora (etiqueta, nombre o la
+  cabecera `icy-genre` de su servidor); si no lo dice, el artista de cada canción
+  («Artista - Título»), que se busca igual que en las canciones. Si tampoco, el preset
+  `Atlas_Radio` (voz clara, sin subir los agudos ya comprimidos de la radio). Para fijar una
+  emisora a mano, pon una palabra de su nombre en `~/.config/audio-profile/genres.map`
+  (p. ej. `electronica *cadena_dance*`). `eq why <URL>` explica qué elegiría.
 - **Juegos**: núcleo de RetroArch cargado o emulador (`rules/retro.map`); para
   emuladores de varias consolas, la extensión del juego.
 - Los presets tienen los mismos efectos que tu base y solo cambian el ecualizador: el
