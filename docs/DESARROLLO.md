@@ -51,6 +51,10 @@ Valen para todo lo nuevo y para lo que se toque.
   `.c` cuentan el **porqué**, no el qué.
 - Constantes con nombre (`#define BACKGROUND_RETRY_MS ...`) en vez de números
   sueltos.
+- Archivos por tema: si uno crece demasiado, se reparte en módulos. Lo que deja de
+  usarse se borra (tras confirmarlo con `grep`), no se comenta.
+- Se mantiene el estilo actual de comentarios: cortos y técnicos. Nada de explicar en
+  lenguaje llano cada función.
 - Código y mensajes en español, como el resto del proyecto. Todo texto que vea el
   usuario se marca para traducir: `_("…")` en C (`N_()` en tablas estáticas y
   `_()` al usarlas) y `tr("…")` en Python (`tr("… {0}").format(x)`, nunca una
@@ -71,6 +75,12 @@ Valen para todo lo nuevo y para lo que se toque.
   `sprintf`.
 - JSON siempre con json-glib (`atlas_json_kv_str`...), nunca a mano con `printf`.
 
+- Todo lo que llega de fuera (internet, etiquetas, archivos importados, sockets) se
+  trata como malicioso: tamaño máximo, sin saltos de línea ni secuencias de terminal,
+  sin enlaces simbólicos ni `../`, y solo direcciones `http(s)`.
+- Cada fallo se reproduce antes con datos inofensivos, y su arreglo lleva una prueba
+  que falla sin él.
+
 **Recursos**
 - Todo lo que se abre se cierra en el mismo nivel: `fopen`/`fclose`,
   `json_parser_new`/`g_object_unref`, `malloc`/`free`. Una sola salida al final
@@ -89,8 +99,20 @@ Valen para todo lo nuevo y para lo que se toque.
   `backend.run_async()`.
 - `subprocess.run(..., check=False)` explícito cuando el código revisa
   `returncode` él mismo.
+- Toda ventana cabe a 1280x720 y 1536x864 (portátil de 13,3" con escala), en español y
+  en inglés.
 - Si un valor se usa en una lambda diferida (`GLib.idle_add`), se copia antes:
   Python borra la variable de un `except` al salir del bloque.
+
+## Pasos de cada cambio
+
+1. Prueba que falla, cambio, prueba que pasa. Las pruebas no tocan el audio real: datos
+   simulados, y configuración, estado y `XDG_RUNTIME_DIR` temporales.
+2. Las comprobaciones de arriba, limpias, y probar el programa de verdad.
+3. Reordenar código no cambia lo que hace: se compara la salida o las capturas de antes
+   y después, y va en un commit aparte.
+4. `CHANGELOG.md` y `README.md` al día. Un commit por tema, sin datos personales.
+5. Al terminar, decir también lo que quedó sin probar.
 
 ## Avisos que se aceptan
 
