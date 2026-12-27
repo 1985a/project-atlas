@@ -161,11 +161,242 @@ static int cmd_reset(void)
     return 0;
 }
 
+static int cmd_version(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    if (atlas_json_mode) {
+        JsonBuilder *b = json_builder_new();
+        json_builder_begin_object(b);
+        atlas_json_kv_str(b, "version", ATLAS_VERSION);
+        atlas_json_kv_str(b, "data_dir", atlas_data_dir());
+        json_builder_end_object(b);
+        atlas_json_print(b);
+    } else {
+        printf(_("audio-profile %s (datos: %s)\n"), ATLAS_VERSION, atlas_data_dir());
+    }
+    return 0;
+}
+
+static int cmd_status(int argc, char **argv)
+{
+    return atlas_cmd_status(argc > 0 && !strcmp(argv[0], "--probe"));
+}
+
+static int cmd_apply(int argc, char **argv)
+{
+    int by_auto = argc > 1 && !strcmp(argv[1], "--auto");
+    if (argc < 1) {
+        fprintf(stderr, _("Falta perfil.\n"));
+        return 1;
+    }
+    return atlas_apply_profile_id(argv[0], by_auto) == 0 ? 0 : 1;
+}
+
+static int cmd_show_profile(int argc, char **argv)
+{
+    return cmd_show(argc > 0 ? argv[0] : NULL);
+}
+
+static int cmd_alsa_save(int argc, char **argv)
+{
+    const char *card = "Creative";
+    int force = 0, i;
+    if (argc < 1) {
+        fprintf(stderr, _("Uso: audio-profile alsa-save <nombre> [--card ID] [--force]\n"));
+        return 1;
+    }
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--card") && i + 1 < argc)
+            card = argv[++i];
+        else if (!strcmp(argv[i], "--force"))
+            force = 1;
+    }
+    return ppm_alsa_save_preset(argv[0], card, force) == 0 ? 0 : 1;
+}
+
+static int cmd_hardware_info(int argc, char **argv)
+{
+    if (argc < 1) {
+        fprintf(stderr, _("Uso: audio-profile hardware-info <id|tarjeta>\n"));
+        return 1;
+    }
+    return atlas_cmd_hardware_info(argv[0]);
+}
+
+/* Comandos «<nombre>»: guardar o cargar un estado, o elegir la salida o entrada. */
+static int with_name(const char *cmd, int argc, char **argv, int (*fn)(const char *), int needs_registry)
+{
+    PpmContext ctx;
+    int r;
+    if (argc < 1) {
+        fprintf(stderr, _("Uso: audio-profile %s <nombre>\n"), cmd);
+        return 1;
+    }
+    if (needs_registry && open_registry(&ctx) != 0)
+        return 1;
+    r = fn(argv[0]);
+    if (needs_registry)
+        ppm_context_close(&ctx);
+    return r == 0 ? 0 : 1;
+}
+
+static int cmd_save(int argc, char **argv) { return with_name("save", argc, argv, ppm_profile_save, 0); }
+static int cmd_load(int argc, char **argv) { return with_name("load", argc, argv, ppm_profile_load, 0); }
+
+static int cmd_default_sink(int argc, char **argv)
+{
+    return with_name("default-sink", argc, argv, ppm_set_default_sink, 1);
+}
+
+static int cmd_default_source(int argc, char **argv)
+{
+    return with_name("default-source", argc, argv, ppm_set_default_source, 1);
+}
+
+/* Comandos «<objetivo> <valor>» del grafo. */
+static int with_target(const char *cmd, int argc, char **argv, int (*fn)(const char *, const char *))
+{
+    PpmContext ctx;
+    int r;
+    if (argc < 2) {
+        fprintf(stderr, _("Uso: audio-profile %s <objetivo> <valor>\n"), cmd);
+        return 1;
+    }
+    if (open_registry(&ctx) != 0)
+        return 1;
+    r = fn(argv[0], argv[1]);
+    ppm_context_close(&ctx);
+    return r == 0 ? 0 : 1;
+}
+
+static int move_stream(const char *stream, const char *sink)
+{
+    ppm_move_prepare(stream, sink);
+    return 0;
+}
+
+static int cmd_move(int argc, char **argv) { return with_target("move", argc, argv, move_stream); }
+static int cmd_volume(int argc, char **argv) { return with_target("volume", argc, argv, ppm_set_volume); }
+static int cmd_mute(int argc, char **argv) { return with_target("mute", argc, argv, ppm_set_mute); }
+
+/* Comandos con sus propias opciones: reciben lo que sigue al nombre. */
+static const struct {
+    const char *name;
+    int (*run)(int argc, char **argv);
+} commands[] = {
+    { "version", cmd_version },
+    { "--version", cmd_version },
+    /* diagnóstico y recuperación */
+    { "status", cmd_status },
+    { "recover", atlas_cmd_recover },
+    { "card-check", atlas_cmd_card_check },
+    { "card-reset", atlas_cmd_card_reset },
+    { "test-tone", atlas_cmd_test_tone },
+    { "history", atlas_cmd_history },
+    { "watch", atlas_cmd_watch },
+    /* perfiles */
+    { "show", cmd_show_profile },
+    { "apply", cmd_apply },
+    { "auto", atlas_cmd_auto },
+    { "save", cmd_save },
+    { "load", cmd_load },
+    /* sonido */
+    { "dsp", atlas_cmd_dsp },
+    { "base", atlas_cmd_base },
+    { "output", atlas_cmd_output },
+    { "speakers", atlas_cmd_speakers },
+    { "upmix", atlas_cmd_upmix },
+    { "surround", atlas_cmd_surround },
+    { "ee", atlas_cmd_ee },
+    { "duck", atlas_cmd_duck },
+    { "lang", atlas_cmd_lang },
+    { "smartvol", atlas_cmd_smartvol },
+    { "night", atlas_cmd_night },
+    { "tray", atlas_cmd_tray },
+    { "remote", atlas_cmd_remote },
+    { "settings", atlas_cmd_settings },
+    { "steam-genre", atlas_cmd_steam_genre },
+    { "eq", atlas_cmd_eq },
+    { "genre-lookup", atlas_cmd_genre_lookup },
+    { "alsa-save", cmd_alsa_save },
+    /* hardware */
+    { "hardware-info", cmd_hardware_info },
+    { "hardware-register", atlas_cmd_hardware_register },
+    /* grafo (v0.1) */
+    { "move", cmd_move },
+    { "volume", cmd_volume },
+    { "mute", cmd_mute },
+    { "default-sink", cmd_default_sink },
+    { "default-source", cmd_default_source },
+};
+
+/* Comandos sin opciones que devuelven su código de salida. */
+static const struct {
+    const char *name;
+    int (*run)(void);
+} simple_commands[] = {
+    { "check", atlas_cmd_check },
+    { "doctor", atlas_cmd_doctor },
+    { "report", atlas_cmd_report },
+    { "reset", cmd_reset },
+    { "devices", atlas_cmd_devices },
+    { "hardware-validate", atlas_cmd_hardware_validate },
+};
+
+/* Comandos que solo muestran algo; algunos necesitan el registro de PipeWire. */
+static const struct {
+    const char *name;
+    DumpFn run;
+    int needs_registry;
+} dump_commands[] = {
+    { "list", profile_list, 0 },
+    { "profiles", profile_list, 0 },
+    { "pw-devices", ppm_device_dump, 1 },
+    { "sinks", ppm_node_dump_sinks, 1 },
+    { "sources", ppm_node_dump_sources, 1 },
+    { "streams", ppm_node_dump_streams, 1 },
+    { "ports", ppm_port_dump, 1 },
+    { "links", ppm_link_dump, 1 },
+    { "graph", ppm_graph_dump, 1 },
+    { "wp-info", ppm_wp_core_print_info, 0 },
+    { "wp-objects", ppm_wp_dump_objects, 0 },
+    { "latency", latency_show, 0 },
+    { "monitor", monitor_run, 0 },
+};
+
+static int run_command(const char *cmd, int argc, char **argv)
+{
+    size_t i;
+
+    for (i = 0; i < G_N_ELEMENTS(commands); i++)
+        if (!strcmp(cmd, commands[i].name))
+            return commands[i].run(argc, argv);
+    for (i = 0; i < G_N_ELEMENTS(simple_commands); i++)
+        if (!strcmp(cmd, simple_commands[i].name))
+            return simple_commands[i].run();
+    for (i = 0; i < G_N_ELEMENTS(dump_commands); i++) {
+        if (strcmp(cmd, dump_commands[i].name))
+            continue;
+        if (dump_commands[i].needs_registry)
+            return with_registry(dump_commands[i].run);
+        dump_commands[i].run();
+        return 0;
+    }
+    if (!strcmp(cmd, "ca0132-optimal"))
+        return ppm_alsa_apply_ca0132_optimal() == 0 ? 0 : 1;
+    if (!strcmp(cmd, "backup"))
+        return backup_create() == 0 ? 0 : 1;
+
+    fprintf(stderr, _("Comando desconocido: %s\n\n"), cmd);
+    usage();
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
     char *args[128];
     int n = 0, i;
-    const char *cmd;
 
     /* opciones globales en cualquier posición */
     for (i = 0; i < argc && n < 127; i++) {
@@ -177,216 +408,10 @@ int main(int argc, char **argv)
             args[n++] = argv[i];
     }
     args[n] = NULL;
-    argc = n;
-    argv = args;
 
-    if (argc < 2 || !strcmp(argv[1], "help") || !strcmp(argv[1], "--help") || !strcmp(argv[1], "-h")) {
+    if (n < 2 || !strcmp(args[1], "help") || !strcmp(args[1], "--help") || !strcmp(args[1], "-h")) {
         usage();
         return 0;
     }
-    cmd = argv[1];
-
-    if (!strcmp(cmd, "version") || !strcmp(cmd, "--version")) {
-        if (atlas_json_mode) {
-            JsonBuilder *b = json_builder_new();
-            json_builder_begin_object(b);
-            atlas_json_kv_str(b, "version", ATLAS_VERSION);
-            atlas_json_kv_str(b, "data_dir", atlas_data_dir());
-            json_builder_end_object(b);
-            atlas_json_print(b);
-        } else {
-            printf(_("audio-profile %s (datos: %s)\n"), ATLAS_VERSION, atlas_data_dir());
-        }
-        return 0;
-    }
-
-    /* --- diagnóstico / recuperación --- */
-    if (!strcmp(cmd, "status"))
-        return atlas_cmd_status(argc > 2 && !strcmp(argv[2], "--probe"));
-    if (!strcmp(cmd, "check"))
-        return atlas_cmd_check();
-    if (!strcmp(cmd, "doctor"))
-        return atlas_cmd_doctor();
-    if (!strcmp(cmd, "recover"))
-        return atlas_cmd_recover(argc - 2, argv + 2);
-    if (!strcmp(cmd, "card-check"))
-        return atlas_cmd_card_check(argc - 2, argv + 2);
-    if (!strcmp(cmd, "card-reset"))
-        return atlas_cmd_card_reset(argc - 2, argv + 2);
-    if (!strcmp(cmd, "test-tone"))
-        return atlas_cmd_test_tone(argc - 2, argv + 2);
-    if (!strcmp(cmd, "report"))
-        return atlas_cmd_report();
-    if (!strcmp(cmd, "history"))
-        return atlas_cmd_history(argc - 2, argv + 2);
-    if (!strcmp(cmd, "watch"))
-        return atlas_cmd_watch(argc - 2, argv + 2);
-
-    /* --- perfiles --- */
-    if (!strcmp(cmd, "list") || !strcmp(cmd, "profiles")) {
-        profile_list();
-        return 0;
-    }
-    if (!strcmp(cmd, "show"))
-        return cmd_show(argc > 2 ? argv[2] : NULL);
-    if (!strcmp(cmd, "apply")) {
-        int by_auto = argc > 3 && !strcmp(argv[3], "--auto");
-        if (argc < 3) {
-            fprintf(stderr, _("Falta perfil.\n"));
-            return 1;
-        }
-        return atlas_apply_profile_id(argv[2], by_auto) == 0 ? 0 : 1;
-    }
-    if (!strcmp(cmd, "reset"))
-        return cmd_reset();
-    if (!strcmp(cmd, "auto"))
-        return atlas_cmd_auto(argc - 2, argv + 2);
-    if (!strcmp(cmd, "save") || !strcmp(cmd, "load")) {
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile %s <nombre>\n"), cmd);
-            return 1;
-        }
-        return (!strcmp(cmd, "save") ? ppm_profile_save(argv[2]) : ppm_profile_load(argv[2])) == 0 ? 0 : 1;
-    }
-
-    /* --- DSP / ALSA --- */
-    if (!strcmp(cmd, "dsp"))
-        return atlas_cmd_dsp(argc - 2, argv + 2);
-    if (!strcmp(cmd, "base"))
-        return atlas_cmd_base(argc - 2, argv + 2);
-    if (!strcmp(cmd, "output"))
-        return atlas_cmd_output(argc - 2, argv + 2);
-    if (!strcmp(cmd, "speakers"))
-        return atlas_cmd_speakers(argc - 2, argv + 2);
-    if (!strcmp(cmd, "upmix"))
-        return atlas_cmd_upmix(argc - 2, argv + 2);
-    if (!strcmp(cmd, "surround"))
-        return atlas_cmd_surround(argc - 2, argv + 2);
-    if (!strcmp(cmd, "ee"))
-        return atlas_cmd_ee(argc - 2, argv + 2);
-    if (!strcmp(cmd, "duck"))
-        return atlas_cmd_duck(argc - 2, argv + 2);
-    if (!strcmp(cmd, "lang"))
-        return atlas_cmd_lang(argc - 2, argv + 2);
-    if (!strcmp(cmd, "smartvol"))
-        return atlas_cmd_smartvol(argc - 2, argv + 2);
-    if (!strcmp(cmd, "night"))
-        return atlas_cmd_night(argc - 2, argv + 2);
-    if (!strcmp(cmd, "tray"))
-        return atlas_cmd_tray(argc - 2, argv + 2);
-    if (!strcmp(cmd, "remote"))
-        return atlas_cmd_remote(argc - 2, argv + 2);
-    if (!strcmp(cmd, "settings"))
-        return atlas_cmd_settings(argc - 2, argv + 2);
-    if (!strcmp(cmd, "steam-genre"))
-        return atlas_cmd_steam_genre(argc - 2, argv + 2);
-    if (!strcmp(cmd, "eq"))
-        return atlas_cmd_eq(argc - 2, argv + 2);
-    if (!strcmp(cmd, "genre-lookup"))
-        return atlas_cmd_genre_lookup(argc - 2, argv + 2);
-    if (!strcmp(cmd, "alsa-save")) {
-        const char *card = "Creative";
-        int force = 0;
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile alsa-save <nombre> [--card ID] [--force]\n"));
-            return 1;
-        }
-        for (i = 3; i < argc; i++) {
-            if (!strcmp(argv[i], "--card") && i + 1 < argc)
-                card = argv[++i];
-            else if (!strcmp(argv[i], "--force"))
-                force = 1;
-        }
-        return ppm_alsa_save_preset(argv[2], card, force) == 0 ? 0 : 1;
-    }
-    if (!strcmp(cmd, "ca0132-optimal"))
-        return ppm_alsa_apply_ca0132_optimal() == 0 ? 0 : 1;
-
-    /* --- hardware --- */
-    if (!strcmp(cmd, "devices"))
-        return atlas_cmd_devices();
-    if (!strcmp(cmd, "hardware-info")) {
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile hardware-info <id|tarjeta>\n"));
-            return 1;
-        }
-        return atlas_cmd_hardware_info(argv[2]);
-    }
-    if (!strcmp(cmd, "hardware-register"))
-        return atlas_cmd_hardware_register(argc - 2, argv + 2);
-    if (!strcmp(cmd, "hardware-validate"))
-        return atlas_cmd_hardware_validate();
-    if (!strcmp(cmd, "pw-devices"))
-        return with_registry(ppm_device_dump);
-
-    /* --- grafo / bajo nivel (v0.1) --- */
-    if (!strcmp(cmd, "sinks"))
-        return with_registry(ppm_node_dump_sinks);
-    if (!strcmp(cmd, "sources"))
-        return with_registry(ppm_node_dump_sources);
-    if (!strcmp(cmd, "streams"))
-        return with_registry(ppm_node_dump_streams);
-    if (!strcmp(cmd, "ports"))
-        return with_registry(ppm_port_dump);
-    if (!strcmp(cmd, "links"))
-        return with_registry(ppm_link_dump);
-    if (!strcmp(cmd, "graph"))
-        return with_registry(ppm_graph_dump);
-
-    if (!strcmp(cmd, "move") || !strcmp(cmd, "volume") || !strcmp(cmd, "mute")) {
-        PpmContext ctx;
-        int r;
-        if (argc < 4) {
-            fprintf(stderr, _("Uso: audio-profile %s <objetivo> <valor>\n"), cmd);
-            return 1;
-        }
-        if (open_registry(&ctx) != 0)
-            return 1;
-        if (!strcmp(cmd, "move")) {
-            ppm_move_prepare(argv[2], argv[3]);
-            r = 0;
-        } else if (!strcmp(cmd, "volume")) {
-            r = ppm_set_volume(argv[2], argv[3]);
-        } else {
-            r = ppm_set_mute(argv[2], argv[3]);
-        }
-        ppm_context_close(&ctx);
-        return r == 0 ? 0 : 1;
-    }
-    if (!strcmp(cmd, "default-sink") || !strcmp(cmd, "default-source")) {
-        PpmContext ctx;
-        int r;
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile %s <nombre>\n"), cmd);
-            return 1;
-        }
-        if (open_registry(&ctx) != 0)
-            return 1;
-        r = !strcmp(cmd, "default-sink") ? ppm_set_default_sink(argv[2]) : ppm_set_default_source(argv[2]);
-        ppm_context_close(&ctx);
-        return r == 0 ? 0 : 1;
-    }
-
-    if (!strcmp(cmd, "wp-info")) {
-        ppm_wp_core_print_info();
-        return 0;
-    }
-    if (!strcmp(cmd, "wp-objects")) {
-        ppm_wp_dump_objects();
-        return 0;
-    }
-    if (!strcmp(cmd, "latency")) {
-        latency_show();
-        return 0;
-    }
-    if (!strcmp(cmd, "monitor")) {
-        monitor_run();
-        return 0;
-    }
-    if (!strcmp(cmd, "backup"))
-        return backup_create() == 0 ? 0 : 1;
-
-    fprintf(stderr, _("Comando desconocido: %s\n\n"), cmd);
-    usage();
-    return 2;
+    return run_command(args[1], n - 2, args + 2);
 }

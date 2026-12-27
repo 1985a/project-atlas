@@ -397,12 +397,215 @@ static void list_presets(JsonBuilder *b, const char *hw_id, const char *hw_dir)
     }
 }
 
+static AtlasDspState dsp_state;
+
+/* ¿Es un efecto que se recuerda al cambiarlo? El cruce del X-Bass no: va con
+ * los altavoces (base.conf) y se guarda con «base save». */
+static int is_remembered_effect(const char *control)
+{
+    return (!strncmp(control, "FX: ", 4) || !strncmp(control, "EQ Band", 7) ||
+            !strcmp(control, "Enable OutFX Playback Switch")) && !strstr(control, "Capture") &&
+           strcmp(control, "FX: X-Bass Crossover Playback Volume");
+}
+
+/* Lo que ajustas (GUI o CLI) se guarda: en «Mi sonido» (personal.conf) o, con
+ * los efectos de cada perfil, en tu capa de cambios encima del perfil. Si no,
+ * el daemon lo devolvería al valor guardado. */
+static void remember_value(const char *hw_id, const char *control, const char *value)
+{
+    const char *tweaks = atlas_dsp_tweaks_layer(hw_id);
+    char dir[PATH_MAX], path[PATH_MAX];
+
+    snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw_id);
+    /* Smart Volume va con tu volumen (todos los perfiles, los dos modos) */
+    snprintf(path, sizeof(path), "%s/%s.conf", dir,
+             !strncmp(control, "FX: Smart Volume", 16) ? "volumes" : tweaks ? tweaks : "personal");
+    if (atlas_mkdirs(dir) != 0 || atlas_dsp_store_value(path, control, value) != 0)
+        fprintf(stderr, _("Aviso: no pude guardar %s en %s\n"), control, path);
+}
+
+static int dsp_set(int argc, char **argv)
+{
+    char hw_id[64], hw_dir[PATH_MAX], cards[16], namearg[160];
+    int card;
+
+    if (argc < 3) {
+        fprintf(stderr, _("Uso: audio-profile dsp set \"<control>\" <valor>\n"));
+        return 2;
+    }
+    if (strpbrk(argv[1], "`$;") || strpbrk(argv[2], "`$;")) {
+        fprintf(stderr, _("Valor no válido.\n"));
+        return 2;
+    }
+    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0)
+        return 1;
+    snprintf(cards, sizeof(cards), "%d", card);
+    snprintf(namearg, sizeof(namearg), "name=%s", argv[1]);
+    if (atlas_runl(NULL, 3000, "amixer", "-c", cards, "-q", "cset", namearg, argv[2], NULL) != 0)
+        return 1;
+    if (hw_id[0] && is_remembered_effect(argv[1]))
+        remember_value(hw_id, argv[1], argv[2]);
+    return 0;
+}
+
+/* Vuelve a los ajustes de fábrica del perfil: borra tus cambios. */
+static int dsp_reset(void)
+{
+    char hw[64], hw_dir[PATH_MAX], dir[PATH_MAX], path[PATH_MAX], cur[64];
+    const char *names[] = { "tweaks", "tweaks.hp" };
+    int card, i, removed = 0;
+
+    if (atlas_dsp_target(&card, hw, sizeof(hw), hw_dir, sizeof(hw_dir)) != 0 || !hw[0]) {
+        fprintf(stderr, _("La tarjeta no está en la Hardware DB.\n"));
+        return 1;
+    }
+    snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw);
+    for (i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%s/%s.conf", dir, names[i]);
+        if (atlas_file_exists(path) && unlink(path) == 0)
+            removed++;
+    }
+    atlas_current_profile(cur, sizeof(cur));
+    if (strcmp(cur, "ninguno"))
+        atlas_apply_profile_id(cur, 1);
+    else
+        ppm_dsp_apply("volumes");
+    if (!atlas_dsp_tweaks_layer(hw))
+        puts(_("Usas «Mi sonido» (personal.conf): los perfiles no cambian tus efectos, así que no hay "
+             "ajustes de fábrica que restaurar. Se volvió a aplicar tu sonido."));
+    else
+        printf("%s\n", removed ? _("Ajustes de fábrica restaurados (tus cambios se borraron; tu volumen "
+                                 "y Smart Volume se mantienen).")
+                               : _("No había cambios tuyos: ya suenan los ajustes de fábrica."));
+    return 0;
+}
+
+/* Guarda los controles de efectos actuales como preset del usuario. */
+static int dsp_save(int argc, char **argv)
+{
+    char dir[PATH_MAX], path[PATH_MAX], *buf;
+    size_t len = 0, cap = 65536;
+    int i, failed;
+
+    if (argc < 2 || !atlas_safe_name(argv[1])) {
+        fprintf(stderr, _("Uso: audio-profile dsp save <nombre>\n"));
+        return 2;
+    }
+    if (load_state(&dsp_state) != 0 || !dsp_state.hw_id[0]) {
+        fprintf(stderr, _("La tarjeta no está en la Hardware DB; registra primero con hardware-register.\n"));
+        return 1;
+    }
+    if (!(buf = malloc(cap)))
+        return 1;
+    len += snprintf(buf + len, cap - len, "# Preset DSP guardado por audio-profile (%s)\n", dsp_state.hw_id);
+    for (i = 0; i < dsp_state.n; i++) {
+        const AtlasDspControl *c = &dsp_state.c[i];
+        /* solo efectos de reproducción: volumen y altavoces pertenecen a la base */
+        if ((strncmp(c->name, "FX:", 3) && strncmp(c->name, "EQ Band", 7)) ||
+            strstr(c->name, "Capture"))
+            continue;
+        if (!strstr(c->access, "w"))
+            continue;
+        if (!strcmp(c->type, "ENUMERATED") && c->nitems) {
+            int idx = atoi(c->values);
+            len += snprintf(buf + len, cap - len, "%s=%s\n", c->name,
+                            idx >= 0 && idx < c->nitems ? c->items[idx] : c->values);
+        } else {
+            len += snprintf(buf + len, cap - len, "%s=%s\n", c->name, c->values);
+        }
+    }
+    snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), dsp_state.hw_id);
+    snprintf(path, sizeof(path), "%s/%s.conf", dir, argv[1]);
+    failed = atlas_mkdirs(dir) != 0 || atlas_write_file_atomic(path, buf) != 0;
+    free(buf);
+    printf(failed ? _("No se pudo guardar %s\n") : "Preset guardado: %s\n", path);
+    return failed;
+}
+
+static int dsp_presets(void)
+{
+    char hw_id[64], hw_dir[PATH_MAX];
+    int card;
+
+    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0 || !hw_id[0]) {
+        fprintf(stderr, _("La tarjeta por defecto no está en la Hardware DB.\n"));
+        return 1;
+    }
+    if (atlas_json_mode) {
+        JsonBuilder *b = json_builder_new();
+        json_builder_begin_array(b);
+        list_presets(b, hw_id, hw_dir);
+        json_builder_end_array(b);
+        atlas_json_print(b);
+    } else {
+        printf(_("Presets DSP de %s:\n"), hw_id);
+        list_presets(NULL, hw_id, hw_dir);
+    }
+    return 0;
+}
+
+static void print_controls_json(const AtlasDspState *s)
+{
+    JsonBuilder *b = json_builder_new();
+    int i, k;
+
+    json_builder_begin_object(b);
+    atlas_json_kv_int(b, "card", s->card);
+    atlas_json_kv_str(b, "hw_id", s->hw_id);
+    if (s->hw_id[0]) {
+        /* de dónde salen los efectos: «Mi sonido» o los del perfil (+ tus cambios) */
+        const char *tw = atlas_dsp_tweaks_layer(s->hw_id);
+        char tp[PATH_MAX];
+        snprintf(tp, sizeof(tp), "%s/hardware/%s/dsp/%s.conf", atlas_config_dir(), s->hw_id, tw ? tw : "-");
+        atlas_json_kv_str(b, "effects", tw ? "profile" : "personal");
+        atlas_json_kv_bool(b, "tweaks", tw && atlas_file_exists(tp));
+    }
+    json_builder_set_member_name(b, "controls");
+    json_builder_begin_array(b);
+    for (i = 0; i < s->n; i++) {
+        const AtlasDspControl *c = &s->c[i];
+        json_builder_begin_object(b);
+        atlas_json_kv_str(b, "name", c->name);
+        atlas_json_kv_str(b, "type", c->type);
+        atlas_json_kv_bool(b, "writable", strchr(c->access, 'w') != NULL);
+        atlas_json_kv_int(b, "count", c->count);
+        atlas_json_kv_int(b, "min", c->min);
+        atlas_json_kv_int(b, "max", c->max);
+        atlas_json_kv_str(b, "values", c->values);
+        json_builder_set_member_name(b, "items");
+        json_builder_begin_array(b);
+        for (k = 0; k < c->nitems; k++)
+            json_builder_add_string_value(b, c->items[k]);
+        json_builder_end_array(b);
+        json_builder_end_object(b);
+    }
+    json_builder_end_array(b);
+    json_builder_end_object(b);
+    atlas_json_print(b);
+}
+
+static int dsp_get(void)
+{
+    const AtlasDspState *s = &dsp_state;
+    int i;
+
+    if (load_state(&dsp_state) != 0) {
+        fprintf(stderr, _("No pude leer los controles ALSA.\n"));
+        return 1;
+    }
+    if (atlas_json_mode) {
+        print_controls_json(s);
+        return 0;
+    }
+    printf(_("Controles de la tarjeta %d (%s)\n"), s->card, s->hw_id[0] ? s->hw_id : _("sin DB"));
+    for (i = 0; i < s->n; i++)
+        printf("  %-42s %-10s %s\n", s->c[i].name, s->c[i].type, s->c[i].values);
+    return 0;
+}
+
 int atlas_cmd_dsp(int argc, char **argv)
 {
-    static AtlasDspState s;
     const char *sub = argc > 0 ? argv[0] : "get";
-    char hw_id[64], hw_dir[PATH_MAX], cards[16], namearg[160];
-    int i, card;
 
     if (!strcmp(sub, "apply")) {
         if (argc < 2) {
@@ -411,173 +614,13 @@ int atlas_cmd_dsp(int argc, char **argv)
         }
         return atlas_dsp_apply_exact(argv[1]) == 0 ? 0 : 1;
     }
-
-    if (!strcmp(sub, "set")) {
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile dsp set \"<control>\" <valor>\n"));
-            return 2;
-        }
-        if (strpbrk(argv[1], "`$;") || strpbrk(argv[2], "`$;")) {
-            fprintf(stderr, _("Valor no válido.\n"));
-            return 2;
-        }
-        if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0)
-            return 1;
-        snprintf(cards, sizeof(cards), "%d", card);
-        snprintf(namearg, sizeof(namearg), "name=%s", argv[1]);
-        if (atlas_runl(NULL, 3000, "amixer", "-c", cards, "-q", "cset", namearg, argv[2], NULL) != 0)
-            return 1;
-        /* Lo que ajustas (GUI o CLI) se guarda: en «Mi sonido» (personal.conf)
-         * o, con los efectos de cada perfil, en tu capa de cambios encima del
-         * perfil. Si no, el daemon lo devolvería al valor guardado. */
-        if (hw_id[0] && (!strncmp(argv[1], "FX: ", 4) || !strncmp(argv[1], "EQ Band", 7) ||
-                         !strcmp(argv[1], "Enable OutFX Playback Switch")) && !strstr(argv[1], "Capture") &&
-            /* va con los altavoces (base.conf): se guarda con «base save» */
-            strcmp(argv[1], "FX: X-Bass Crossover Playback Volume")) {
-            const char *tweaks = atlas_dsp_tweaks_layer(hw_id);
-            char dir[PATH_MAX], path[PATH_MAX];
-            snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw_id);
-            /* Smart Volume va con tu volumen (todos los perfiles, los dos modos) */
-            snprintf(path, sizeof(path), "%s/%s.conf", dir,
-                     !strncmp(argv[1], "FX: Smart Volume", 16) ? "volumes" : tweaks ? tweaks : "personal");
-            if (atlas_mkdirs(dir) != 0 || atlas_dsp_store_value(path, argv[1], argv[2]) != 0)
-                fprintf(stderr, _("Aviso: no pude guardar %s en %s\n"), argv[1], path);
-        }
-        return 0;
-    }
-
-    if (!strcmp(sub, "reset")) {
-        /* vuelve a los ajustes de fábrica del perfil: borra tus cambios */
-        char hw[64], dir[PATH_MAX], path[PATH_MAX], cur[64];
-        const char *names[] = { "tweaks", "tweaks.hp" };
-        int removed = 0;
-        if (atlas_dsp_target(&card, hw, sizeof(hw), hw_dir, sizeof(hw_dir)) != 0 || !hw[0]) {
-            fprintf(stderr, _("La tarjeta no está en la Hardware DB.\n"));
-            return 1;
-        }
-        snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), hw);
-        for (i = 0; i < 2; i++) {
-            snprintf(path, sizeof(path), "%s/%s.conf", dir, names[i]);
-            if (atlas_file_exists(path) && unlink(path) == 0)
-                removed++;
-        }
-        atlas_current_profile(cur, sizeof(cur));
-        if (strcmp(cur, "ninguno"))
-            atlas_apply_profile_id(cur, 1);
-        else
-            ppm_dsp_apply("volumes");
-        if (!atlas_dsp_tweaks_layer(hw))
-            puts(_("Usas «Mi sonido» (personal.conf): los perfiles no cambian tus efectos, así que no hay "
-                 "ajustes de fábrica que restaurar. Se volvió a aplicar tu sonido."));
-        else
-            printf("%s\n", removed ? _("Ajustes de fábrica restaurados (tus cambios se borraron; tu volumen "
-                                     "y Smart Volume se mantienen).")
-                                   : _("No había cambios tuyos: ya suenan los ajustes de fábrica."));
-        return 0;
-    }
-
-    if (!strcmp(sub, "save")) {
-        /* guarda los controles de efectos actuales como preset del usuario */
-        char dir[PATH_MAX], path[PATH_MAX], *buf;
-        size_t len = 0, cap = 65536;
-        if (argc < 2 || !atlas_safe_name(argv[1])) {
-            fprintf(stderr, _("Uso: audio-profile dsp save <nombre>\n"));
-            return 2;
-        }
-        if (load_state(&s) != 0 || !s.hw_id[0]) {
-            fprintf(stderr, _("La tarjeta no está en la Hardware DB; registra primero con hardware-register.\n"));
-            return 1;
-        }
-        if (!(buf = malloc(cap)))
-            return 1;
-        len += snprintf(buf + len, cap - len, "# Preset DSP guardado por audio-profile (%s)\n", s.hw_id);
-        for (i = 0; i < s.n; i++) {
-            const AtlasDspControl *c = &s.c[i];
-            /* solo efectos de reproducción: volumen y altavoces pertenecen a la base */
-            if ((strncmp(c->name, "FX:", 3) && strncmp(c->name, "EQ Band", 7)) ||
-                strstr(c->name, "Capture"))
-                continue;
-            if (!strstr(c->access, "w"))
-                continue;
-            if (!strcmp(c->type, "ENUMERATED") && c->nitems) {
-                int idx = atoi(c->values);
-                len += snprintf(buf + len, cap - len, "%s=%s\n", c->name,
-                                idx >= 0 && idx < c->nitems ? c->items[idx] : c->values);
-            } else {
-                len += snprintf(buf + len, cap - len, "%s=%s\n", c->name, c->values);
-            }
-        }
-        snprintf(dir, sizeof(dir), "%s/hardware/%s/dsp", atlas_config_dir(), s.hw_id);
-        snprintf(path, sizeof(path), "%s/%s.conf", dir, argv[1]);
-        i = (atlas_mkdirs(dir) == 0 && atlas_write_file_atomic(path, buf) == 0) ? 0 : 1;
-        free(buf);
-        printf(i == 0 ? "Preset guardado: %s\n" : _("No se pudo guardar %s\n"), path);
-        return i;
-    }
-
-    if (!strcmp(sub, "presets")) {
-        if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0 || !hw_id[0]) {
-            fprintf(stderr, _("La tarjeta por defecto no está en la Hardware DB.\n"));
-            return 1;
-        }
-        if (atlas_json_mode) {
-            JsonBuilder *b = json_builder_new();
-            json_builder_begin_array(b);
-            list_presets(b, hw_id, hw_dir);
-            json_builder_end_array(b);
-            atlas_json_print(b);
-        } else {
-            printf(_("Presets DSP de %s:\n"), hw_id);
-            list_presets(NULL, hw_id, hw_dir);
-        }
-        return 0;
-    }
-
-    /* get */
-    if (load_state(&s) != 0) {
-        fprintf(stderr, _("No pude leer los controles ALSA.\n"));
-        return 1;
-    }
-    if (atlas_json_mode) {
-        JsonBuilder *b = json_builder_new();
-        int k;
-        json_builder_begin_object(b);
-        atlas_json_kv_int(b, "card", s.card);
-        atlas_json_kv_str(b, "hw_id", s.hw_id);
-        if (s.hw_id[0]) {
-            /* de dónde salen los efectos: «Mi sonido» o los del perfil (+ tus cambios) */
-            const char *tw = atlas_dsp_tweaks_layer(s.hw_id);
-            char tp[PATH_MAX];
-            snprintf(tp, sizeof(tp), "%s/hardware/%s/dsp/%s.conf", atlas_config_dir(), s.hw_id, tw ? tw : "-");
-            atlas_json_kv_str(b, "effects", tw ? "profile" : "personal");
-            atlas_json_kv_bool(b, "tweaks", tw && atlas_file_exists(tp));
-        }
-        json_builder_set_member_name(b, "controls");
-        json_builder_begin_array(b);
-        for (i = 0; i < s.n; i++) {
-            const AtlasDspControl *c = &s.c[i];
-            json_builder_begin_object(b);
-            atlas_json_kv_str(b, "name", c->name);
-            atlas_json_kv_str(b, "type", c->type);
-            atlas_json_kv_bool(b, "writable", strchr(c->access, 'w') != NULL);
-            atlas_json_kv_int(b, "count", c->count);
-            atlas_json_kv_int(b, "min", c->min);
-            atlas_json_kv_int(b, "max", c->max);
-            atlas_json_kv_str(b, "values", c->values);
-            json_builder_set_member_name(b, "items");
-            json_builder_begin_array(b);
-            for (k = 0; k < c->nitems; k++)
-                json_builder_add_string_value(b, c->items[k]);
-            json_builder_end_array(b);
-            json_builder_end_object(b);
-        }
-        json_builder_end_array(b);
-        json_builder_end_object(b);
-        atlas_json_print(b);
-    } else {
-        printf(_("Controles de la tarjeta %d (%s)\n"), s.card, s.hw_id[0] ? s.hw_id : _("sin DB"));
-        for (i = 0; i < s.n; i++)
-            printf("  %-42s %-10s %s\n", s.c[i].name, s.c[i].type, s.c[i].values);
-    }
-    return 0;
+    if (!strcmp(sub, "set"))
+        return dsp_set(argc, argv);
+    if (!strcmp(sub, "reset"))
+        return dsp_reset();
+    if (!strcmp(sub, "save"))
+        return dsp_save(argc, argv);
+    if (!strcmp(sub, "presets"))
+        return dsp_presets();
+    return dsp_get();
 }
