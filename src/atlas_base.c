@@ -597,136 +597,196 @@ static void usage(void)
         "        impide que PipeWire reescriba el mezclador de hardware\n"));
 }
 
-int atlas_cmd_base(int argc, char **argv)
-{
-    static AtlasStateCard s;
-    const char *sub = argc > 0 ? argv[0] : "show";
-    const char *file = NULL, *card_id = "Creative";
-    int speakers = 1, personal = 1, dry = 0, i, card;
-    char hw_id[64], dir[PATH_MAX], path[PATH_MAX], def[PATH_MAX];
+typedef struct {
+    const char *card_id, *file;
+    int speakers, personal, dry_run;
+    char dir[PATH_MAX];
+} BaseOpts;
 
+static void parse_opts(BaseOpts *o, int argc, char **argv)
+{
+    int i;
+
+    memset(o, 0, sizeof(*o));
+    o->card_id = "Creative";
+    o->speakers = o->personal = 1;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--card") && i + 1 < argc)
-            card_id = argv[++i];
+            o->card_id = argv[++i];
         else if (!strcmp(argv[i], "--no-speakers"))
-            speakers = 0;
+            o->speakers = 0;
         else if (!strcmp(argv[i], "--no-personal"))
-            personal = 0;
+            o->personal = 0;
         else if (!strcmp(argv[i], "--dry-run"))
-            dry = 1;
+            o->dry_run = 1;
         else
-            file = argv[i];
+            o->file = argv[i];
     }
+}
+
+static int show_layers(const char *dir)
+{
+    const char *layers[] = { "base", "volumes", "personal" };
+    char path[PATH_MAX];
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        char *t;
+        snprintf(path, sizeof(path), "%s/%s.conf", dir, layers[i]);
+        t = atlas_read_file(path, 1 << 16);
+        printf("== %s %s\n", path, t ? "" : _("(no existe: se usa el de fábrica o nada)"));
+        if (t) {
+            fputs(t, stdout);
+            free(t);
+        }
+    }
+    return 0;
+}
+
+static int read_state_file(const char *file, const char *card_id, AtlasStateCard *s)
+{
+    char *text;
+
+    text = atlas_read_file(file, 4 << 20);
+    if (!text) {
+        fprintf(stderr, _("No puedo leer %s\n"), file);
+        return 1;
+    }
+    if (atlas_state_parse(text, card_id, s) != 0) {
+        fprintf(stderr, _("%s no contiene el bloque state.%s\n"), file, card_id);
+        free(text);
+        return 1;
+    }
+    free(text);
+    return 0;
+}
+
+static void print_classified(const AtlasStateCard *s)
+{
+    const char *k[] = { N_("volumen"), N_("altavoces"), N_("efecto"), N_("ignorado") };
+    int i;
+
+    for (i = 0; i < s->n; i++)
+        printf("%-10s %s=%s\n", _(k[atlas_ctl_classify(&s->c[i])]), s->c[i].name, s->c[i].value);
+}
+
+/* Reparte el estado en las capas volumes, base y personal. */
+static int write_layers(const BaseOpts *o, const AtlasStateCard *s)
+{
+    char ts[64], header[512], path[PATH_MAX];
+    int nv, ns, ne;
+
+    atlas_timestamp(ts, sizeof(ts), 0);
+    if (atlas_mkdirs(o->dir) != 0) {
+        fprintf(stderr, _("No pude crear %s\n"), o->dir);
+        return 1;
+    }
+
+    snprintf(header, sizeof(header),
+             "# Base de volumen del usuario (se aplica con TODOS los perfiles)\n"
+             "# Origen: %s · %s\n", o->file, ts);
+    snprintf(path, sizeof(path), "%s/volumes.conf", o->dir);
+    if (write_layer(path, header, s, ATLAS_CTL_VOLUME, &nv) != 0) {
+        fprintf(stderr, _("No pude escribir %s\n"), path);
+        return 1;
+    }
+    printf(_("✓ Volúmenes base: %d controles → %s\n"), nv, path);
+
+    if (o->speakers) {
+        snprintf(header, sizeof(header),
+                 "# Configuración de altavoces del usuario (sustituye al base.conf de fábrica)\n"
+                 "# Origen: %s · %s\n", o->file, ts);
+        snprintf(path, sizeof(path), "%s/base.conf", o->dir);
+        write_layer(path, header, s, ATLAS_CTL_SPEAKER, &ns);
+        printf(_("✓ Altavoces: %d controles → %s\n"), ns, path);
+    }
+    if (o->personal) {
+        snprintf(header, sizeof(header),
+                 "# Tus efectos y ecualizador (perfil \"Mi sonido\")\n# Origen: %s · %s\n", o->file, ts);
+        snprintf(path, sizeof(path), "%s/personal.conf", o->dir);
+        write_layer(path, header, s, ATLAS_CTL_EFFECT, &ne);
+        write_personal_profile();
+        printf(_("✓ Efectos: %d controles → %s (perfil 'personal')\n"), ne, path);
+    }
+    return 0;
+}
+
+/* copia íntegra como preset ALSA del usuario, por si se quiere restaurar entero */
+static void copy_as_preset(const char *file)
+{
+    char pdir[PATH_MAX], dst[PATH_MAX], *t = atlas_read_file(file, 4 << 20);
+
+    snprintf(pdir, sizeof(pdir), "%s/presets/alsa", atlas_config_dir());
+    snprintf(dst, sizeof(dst), "%s/base-usuario.state", pdir);
+    if (t && atlas_mkdirs(pdir) == 0 && atlas_write_file_atomic(dst, t) == 0)
+        printf(_("✓ Copia íntegra: %s\n"), dst);
+    free(t);
+}
+
+static int base_import(BaseOpts *o)
+{
+    static AtlasStateCard s;
+    char def[PATH_MAX];
+
+    if (!o->file) {
+        const char *h = getenv("HOME");
+        snprintf(def, sizeof(def), "%s/.config/asound.state", h ? h : "");
+        o->file = def;
+    }
+    if (read_state_file(o->file, o->card_id, &s) != 0)
+        return 1;
+    if (o->dry_run) {
+        print_classified(&s);
+        return 0;
+    }
+    if (write_layers(o, &s) != 0)
+        return 1;
+    copy_as_preset(o->file);
+    return 0;
+}
+
+static int base_save(BaseOpts *o, int card)
+{
+    static AtlasStateCard s;
+
+    if (live_state(card, &s) != 0) {
+        fprintf(stderr, _("No pude leer los controles de la tarjeta %d.\n"), card);
+        return 1;
+    }
+    o->personal = 0;   /* save captura volúmenes y altavoces, no efectos */
+    o->file = _("estado actual de la tarjeta");
+    if (o->dry_run) {
+        print_classified(&s);
+        return 0;
+    }
+    return write_layers(o, &s);
+}
+
+int atlas_cmd_base(int argc, char **argv)
+{
+    const char *sub = argc > 0 ? argv[0] : "show";
+    BaseOpts o;
+    char hw_id[64];
+    int card;
 
     if (!strcmp(sub, "apply"))
         return atlas_base_apply() == 0 ? 0 : 1;
     if (!strcmp(sub, "hw-lock"))
         return hwlock(argc, argv);
 
-    if (card_target(card_id, &card, hw_id, sizeof(hw_id)) != 0) {
-        fprintf(stderr, _("La tarjeta '%s' no está en la Hardware DB (audio-profile devices).\n"), card_id);
+    parse_opts(&o, argc, argv);
+    if (card_target(o.card_id, &card, hw_id, sizeof(hw_id)) != 0) {
+        fprintf(stderr, _("La tarjeta '%s' no está en la Hardware DB (audio-profile devices).\n"), o.card_id);
         return 1;
     }
-    layer_dir(hw_id, dir, sizeof(dir));
+    layer_dir(hw_id, o.dir, sizeof(o.dir));
 
-    if (!strcmp(sub, "show")) {
-        const char *layers[] = { "base", "volumes", "personal" };
-        for (i = 0; i < 3; i++) {
-            char *t;
-            snprintf(path, sizeof(path), "%s/%s.conf", dir, layers[i]);
-            t = atlas_read_file(path, 1 << 16);
-            printf("== %s %s\n", path, t ? "" : _("(no existe: se usa el de fábrica o nada)"));
-            if (t) {
-                fputs(t, stdout);
-                free(t);
-            }
-        }
-        return 0;
-    }
-
-    if (!strcmp(sub, "import") || !strcmp(sub, "save")) {
-        int nv, ns, ne;
-        char ts[64], header[512];
-
-        if (!strcmp(sub, "import")) {
-            char *text;
-            if (!file) {
-                const char *h = getenv("HOME");
-                snprintf(def, sizeof(def), "%s/.config/asound.state", h ? h : "");
-                file = def;
-            }
-            text = atlas_read_file(file, 4 << 20);
-            if (!text) {
-                fprintf(stderr, _("No puedo leer %s\n"), file);
-                return 1;
-            }
-            if (atlas_state_parse(text, card_id, &s) != 0) {
-                fprintf(stderr, _("%s no contiene el bloque state.%s\n"), file, card_id);
-                free(text);
-                return 1;
-            }
-            free(text);
-        } else {
-            if (live_state(card, &s) != 0) {
-                fprintf(stderr, _("No pude leer los controles de la tarjeta %d.\n"), card);
-                return 1;
-            }
-            personal = 0;   /* save captura volúmenes y altavoces, no efectos */
-            file = _("estado actual de la tarjeta");
-        }
-
-        atlas_timestamp(ts, sizeof(ts), 0);
-        if (dry) {
-            for (i = 0; i < s.n; i++) {
-                const char *k[] = { N_("volumen"), N_("altavoces"), N_("efecto"), N_("ignorado") };
-                printf("%-10s %s=%s\n", _(k[atlas_ctl_classify(&s.c[i])]), s.c[i].name, s.c[i].value);
-            }
-            return 0;
-        }
-        if (atlas_mkdirs(dir) != 0) {
-            fprintf(stderr, _("No pude crear %s\n"), dir);
-            return 1;
-        }
-
-        snprintf(header, sizeof(header),
-                 "# Base de volumen del usuario (se aplica con TODOS los perfiles)\n"
-                 "# Origen: %s · %s\n", file, ts);
-        snprintf(path, sizeof(path), "%s/volumes.conf", dir);
-        if (write_layer(path, header, &s, ATLAS_CTL_VOLUME, &nv) != 0) {
-            fprintf(stderr, _("No pude escribir %s\n"), path);
-            return 1;
-        }
-        printf(_("✓ Volúmenes base: %d controles → %s\n"), nv, path);
-
-        if (speakers) {
-            snprintf(header, sizeof(header),
-                     "# Configuración de altavoces del usuario (sustituye al base.conf de fábrica)\n"
-                     "# Origen: %s · %s\n", file, ts);
-            snprintf(path, sizeof(path), "%s/base.conf", dir);
-            write_layer(path, header, &s, ATLAS_CTL_SPEAKER, &ns);
-            printf(_("✓ Altavoces: %d controles → %s\n"), ns, path);
-        }
-        if (personal) {
-            snprintf(header, sizeof(header),
-                     "# Tus efectos y ecualizador (perfil \"Mi sonido\")\n# Origen: %s · %s\n", file, ts);
-            snprintf(path, sizeof(path), "%s/personal.conf", dir);
-            write_layer(path, header, &s, ATLAS_CTL_EFFECT, &ne);
-            write_personal_profile();
-            printf(_("✓ Efectos: %d controles → %s (perfil 'personal')\n"), ne, path);
-        }
-
-        /* copia íntegra como preset ALSA del usuario, por si se quiere restaurar entero */
-        if (!strcmp(sub, "import")) {
-            char pdir[PATH_MAX], dst[PATH_MAX], *t = atlas_read_file(file, 4 << 20);
-            snprintf(pdir, sizeof(pdir), "%s/presets/alsa", atlas_config_dir());
-            snprintf(dst, sizeof(dst), "%s/base-usuario.state", pdir);
-            if (t && atlas_mkdirs(pdir) == 0 && atlas_write_file_atomic(dst, t) == 0)
-                printf(_("✓ Copia íntegra: %s\n"), dst);
-            free(t);
-        }
-        return 0;
-    }
-
+    if (!strcmp(sub, "show"))
+        return show_layers(o.dir);
+    if (!strcmp(sub, "import"))
+        return base_import(&o);
+    if (!strcmp(sub, "save"))
+        return base_save(&o, card);
     usage();
     return 2;
 }

@@ -277,13 +277,91 @@ static void measure(AtlasProbe *p)
     }
 }
 
+/* Lanza pw-cat enviando silencio al sink. Devuelve su PID o -1. */
+static int start_silence(const char *sink_name)
+{
+    const char *argv[24];
+    int n = 0, pid = -1, zero_fd = open("/dev/zero", O_RDONLY | O_CLOEXEC);
+
+    if (zero_fd < 0)
+        return -1;
+    argv[n++] = "pw-cat";
+    argv[n++] = "--playback";
+    argv[n++] = "--target";
+    argv[n++] = sink_name;
+    argv[n++] = "--raw";
+    argv[n++] = "--rate";
+    argv[n++] = "48000";
+    argv[n++] = "--channels";
+    argv[n++] = "2";
+    argv[n++] = "--format";
+    argv[n++] = "s16";
+    argv[n++] = "--media-role";
+    argv[n++] = "Notification";
+    argv[n++] = "-P";
+    argv[n++] = "{ node.description=\"Atlas probe\" node.dont-reconnect=true media.name=\"Atlas silent probe\" }";
+    argv[n++] = "-";
+    argv[n] = NULL;
+
+    if (atlas_spawn(argv, zero_fd, &pid) != 0)
+        pid = -1;
+    close(zero_fd);
+    return pid;
+}
+
+/* Medición activa: envía silencio al sink y mide mientras suena. */
+static void probe_active(const AtlasNode *sink, AtlasProbe *p)
+{
+    long long deadline;
+    int pid;
+
+    p->active = 1;
+    if (!atlas_have_cmd("pw-cat")) {
+        p->result = ATLAS_PROBE_START_FAILED;
+        snprintf(p->detail, sizeof(p->detail), "falta pw-cat (paquete pipewire)");
+        return;
+    }
+
+    pid = start_silence(sink->name);
+    if (pid < 0) {
+        p->result = ATLAS_PROBE_START_FAILED;
+        snprintf(p->detail, sizeof(p->detail), _("no se pudo lanzar pw-cat"));
+        return;
+    }
+
+    deadline = atlas_now_ms() + 3000;
+    while (atlas_now_ms() < deadline) {
+        atlas_msleep(100);
+        if (atlas_spawn_wait(pid, 1) != 124) {
+            p->result = ATLAS_PROBE_START_FAILED;
+            snprintf(p->detail, sizeof(p->detail),
+                     _("pw-cat terminó antes de tiempo (¿PipeWire no acepta clientes?)"));
+            return;
+        }
+        if (atlas_pcm_read_any(p->card, p->device, &p->sub, &p->before) == 0 &&
+            p->before.state == ATLAS_PCM_RUNNING)
+            break;
+    }
+
+    if (p->before.state != ATLAS_PCM_RUNNING) {
+        atlas_spawn_kill(pid);
+        p->result = ATLAS_PROBE_NOT_OPENED;
+        snprintf(p->detail, sizeof(p->detail),
+                 _("se envió silencio a '%s' durante 3 s pero hw:%d,%d nunca pasó a RUNNING (%s). "
+                 "El grafo no está llevando audio al hardware"),
+                 sink->description, p->card, p->device, atlas_pcm_state_name(p->before.state));
+        return;
+    }
+
+    /* dejar que arranque el DMA antes de medir */
+    atlas_msleep(150);
+    atlas_pcm_read(p->card, p->device, p->sub, &p->before);
+    measure(p);
+    atlas_spawn_kill(pid);
+}
+
 int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
 {
-    int pid = -1, zero_fd;
-    long long deadline;
-    const char *argv[24];
-    int n = 0;
-
     memset(p, 0, sizeof(*p));
     p->window_ms = atlas_conf_int("probe.window_ms");
     if (p->window_ms < 100 || p->window_ms > 3000)
@@ -328,71 +406,7 @@ int atlas_probe_sink(const AtlasNode *sink, int allow_active, AtlasProbe *p)
     }
 
     /* Caso 2: flujo de silencio hacia el sink */
-    p->active = 1;
-    if (!atlas_have_cmd("pw-cat")) {
-        p->result = ATLAS_PROBE_START_FAILED;
-        snprintf(p->detail, sizeof(p->detail), "falta pw-cat (paquete pipewire)");
-        return 0;
-    }
-
-    zero_fd = open("/dev/zero", O_RDONLY | O_CLOEXEC);
-    argv[n++] = "pw-cat";
-    argv[n++] = "--playback";
-    argv[n++] = "--target";
-    argv[n++] = sink->name;
-    argv[n++] = "--raw";
-    argv[n++] = "--rate";
-    argv[n++] = "48000";
-    argv[n++] = "--channels";
-    argv[n++] = "2";
-    argv[n++] = "--format";
-    argv[n++] = "s16";
-    argv[n++] = "--media-role";
-    argv[n++] = "Notification";
-    argv[n++] = "-P";
-    argv[n++] = "{ node.description=\"Atlas probe\" node.dont-reconnect=true media.name=\"Atlas silent probe\" }";
-    argv[n++] = "-";
-    argv[n] = NULL;
-
-    if (zero_fd < 0 || atlas_spawn(argv, zero_fd, &pid) != 0) {
-        if (zero_fd >= 0)
-            close(zero_fd);
-        p->result = ATLAS_PROBE_START_FAILED;
-        snprintf(p->detail, sizeof(p->detail), _("no se pudo lanzar pw-cat"));
-        return 0;
-    }
-    close(zero_fd);
-
-    deadline = atlas_now_ms() + 3000;
-    while (atlas_now_ms() < deadline) {
-        atlas_msleep(100);
-        if (atlas_spawn_wait(pid, 1) != 124) {
-            pid = -1;
-            p->result = ATLAS_PROBE_START_FAILED;
-            snprintf(p->detail, sizeof(p->detail),
-                     _("pw-cat terminó antes de tiempo (¿PipeWire no acepta clientes?)"));
-            return 0;
-        }
-        if (atlas_pcm_read_any(p->card, p->device, &p->sub, &p->before) == 0 &&
-            p->before.state == ATLAS_PCM_RUNNING)
-            break;
-    }
-
-    if (p->before.state != ATLAS_PCM_RUNNING) {
-        atlas_spawn_kill(pid);
-        p->result = ATLAS_PROBE_NOT_OPENED;
-        snprintf(p->detail, sizeof(p->detail),
-                 _("se envió silencio a '%s' durante 3 s pero hw:%d,%d nunca pasó a RUNNING (%s). "
-                 "El grafo no está llevando audio al hardware"),
-                 sink->description, p->card, p->device, atlas_pcm_state_name(p->before.state));
-        return 0;
-    }
-
-    /* dejar que arranque el DMA antes de medir */
-    atlas_msleep(150);
-    atlas_pcm_read(p->card, p->device, p->sub, &p->before);
-    measure(p);
-    atlas_spawn_kill(pid);
+    probe_active(sink, p);
     return 0;
 }
 

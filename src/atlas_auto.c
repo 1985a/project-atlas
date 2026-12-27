@@ -1110,44 +1110,59 @@ static int is_overridden(int index)
     return 0;
 }
 
-/* Baja la música (con vídeos y cuando alguien habla en una llamada) y los
- * juegos (cuando alguien habla en una llamada) y los devuelve después. */
-static void duck_pass(const AtlasAutoStream *st, int n)
+typedef struct {
+    const char *music, *calls;
+    int enabled, games;
+    int voice;       /* suena un vídeo */
+    int call_open;   /* hay una llamada abierta */
+    int call;        /* alguien habla en ella */
+} DuckContext;
+
+static int duck_should_lower(const DuckContext *d, const AtlasAutoStream *st)
+{
+    return d->enabled && atlas_duck_should_lower(st, d->music, d->voice, d->call, d->games);
+}
+
+/* Mira si suena un vídeo o hay una llamada, y anota los streams de la llamada. */
+static void duck_detect(DuckContext *d, const AtlasAutoStream *st, int n)
 {
     static int have_vad = -1;
-    const char *music = atlas_conf_get("duck.music_apps"), *calls = atlas_conf_get("duck.call_apps");
-    int enabled = atlas_conf_bool("duck.enabled"), games = atlas_conf_bool("duck.games");
-    int i, j, voice = 0, call = 0, call_open = 0, candidates = 0, lowered = 0, restored = 0;
+    int i, candidates = 0;
     char bins[256] = "";
 
     if (have_vad < 0)
         have_vad = atlas_have_cmd("pw-record");
     ncall_streams = 0;
-    if (enabled) {
-        for (i = 0; i < n; i++) {
-            call_open |= atlas_duck_is_call(&st[i], music, calls);
-            candidates |= atlas_duck_is_music(&st[i], music) || (games && atlas_duck_is_game(&st[i]));
-        }
-        /* el micrófono solo se mira si hay algo que bajar */
-        if (candidates && mic_call_binaries(bins, sizeof(bins)))
-            call_open = 1;
-        for (i = 0; i < n; i++) {
-            const AtlasAutoStream *x = &st[i];
-            int of_call = call_open && !x->corked && x->index >= 0 && !atlas_duck_is_music(x, music) &&
-                          !atlas_duck_is_game(x) && (atlas_duck_is_call(x, music, calls) || in_list(bins, x->binary));
-            if (of_call && ncall_streams < DUCK_MAX)
-                call_streams[ncall_streams++] = x->index;
-            /* la pestaña de la llamada no cuenta como vídeo: decide el detector de voz */
-            if (!of_call)
-                voice |= atlas_duck_is_voice(x, music, calls);
-        }
-        /* con la llamada abierta pero nadie hablando, la música suena normal */
-        if (call_open)
-            call = have_vad ? (ncall_streams > 0 && vad_voice == 1) : 1;
+    if (!d->enabled)
+        return;
+    for (i = 0; i < n; i++) {
+        d->call_open |= atlas_duck_is_call(&st[i], d->music, d->calls);
+        candidates |= atlas_duck_is_music(&st[i], d->music) || (d->games && atlas_duck_is_game(&st[i]));
     }
-    if (!call_open && !voice)
-        noverridden = 0;   /* terminó: la próxima llamada vuelve a bajar todo */
-    /* devolver lo que ya no hay que bajar (o el stream ya no existe) */
+    /* el micrófono solo se mira si hay algo que bajar */
+    if (candidates && mic_call_binaries(bins, sizeof(bins)))
+        d->call_open = 1;
+    for (i = 0; i < n; i++) {
+        const AtlasAutoStream *x = &st[i];
+        int of_call = d->call_open && !x->corked && x->index >= 0 && !atlas_duck_is_music(x, d->music) &&
+                      !atlas_duck_is_game(x) &&
+                      (atlas_duck_is_call(x, d->music, d->calls) || in_list(bins, x->binary));
+        if (of_call && ncall_streams < DUCK_MAX)
+            call_streams[ncall_streams++] = x->index;
+        /* la pestaña de la llamada no cuenta como vídeo: decide el detector de voz */
+        if (!of_call)
+            d->voice |= atlas_duck_is_voice(x, d->music, d->calls);
+    }
+    /* con la llamada abierta pero nadie hablando, la música suena normal */
+    if (d->call_open)
+        d->call = have_vad ? (ncall_streams > 0 && vad_voice == 1) : 1;
+}
+
+/* Devuelve lo que ya no hay que bajar (o el stream ya no existe). */
+static int duck_release(const DuckContext *d, const AtlasAutoStream *st, int n)
+{
+    int i, j, restored = 0;
+
     for (j = 0; j < nducked;) {
         int alive = -1, f;
         for (i = 0; i < n; i++)
@@ -1159,12 +1174,12 @@ static void duck_pass(const AtlasAutoStream *st, int n)
             (f >= 0 ? !fade_passed(f, st[alive].volume) : st[alive].volume != ducked[j].lowered)) {
             if (f >= 0)
                 fade_drop(f);
-            if (noverridden < DUCK_MAX && (call_open || voice))
+            if (noverridden < DUCK_MAX && (d->call_open || d->voice))
                 overridden[noverridden++] = ducked[j].index;
             ducked[j] = ducked[--nducked];
             continue;
         }
-        if (alive >= 0 && enabled && atlas_duck_should_lower(&st[alive], music, voice, call, games)) {
+        if (alive >= 0 && duck_should_lower(d, &st[alive])) {
             j++;
             continue;
         }
@@ -1184,7 +1199,14 @@ static void duck_pass(const AtlasAutoStream *st, int n)
         }
         ducked[j] = ducked[--nducked];
     }
-    /* lo movieron a mano mientras volvía: se queda donde lo dejaron */
+    return restored;
+}
+
+/* Lo movieron a mano mientras volvía: se queda donde lo dejaron. */
+static void duck_drop_moved_fades(const AtlasAutoStream *st, int n)
+{
+    int i, j;
+
     for (j = 0; j < nfades;) {
         int k, moved = 0;
         for (i = 0; i < n; i++)
@@ -1197,11 +1219,18 @@ static void duck_pass(const AtlasAutoStream *st, int n)
         else
             j++;
     }
+}
+
+/* Corrige los streams que se cerraron bajados y han vuelto a aparecer. */
+static int duck_fix_orphans(const DuckContext *d, const AtlasAutoStream *st, int n)
+{
+    int i, j, restored = 0;
+
     for (j = 0; j < norphan;) {
         int fixed = 0;
         for (i = 0; i < n && !fixed; i++)
             if (!strcmp(st[i].app, orphan[j].app) && st[i].volume == orphan[j].lowered &&
-                !(enabled && atlas_duck_should_lower(&st[i], music, voice, call, games))) {
+                !duck_should_lower(d, &st[i])) {
                 set_stream_volume(st[i].index, orphan[j].saved);
                 fixed = restored = 1;
             }
@@ -1210,11 +1239,18 @@ static void duck_pass(const AtlasAutoStream *st, int n)
         else
             j++;
     }
-    /* bajar lo nuevo */
-    for (i = 0; enabled && i < n && nducked < DUCK_MAX; i++) {
+    return restored;
+}
+
+/* Baja lo nuevo. */
+static int duck_lower_new(const DuckContext *d, const AtlasAutoStream *st, int n)
+{
+    int i, j, lowered = 0;
+
+    for (i = 0; d->enabled && i < n && nducked < DUCK_MAX; i++) {
         int pct = atlas_conf_int("duck.level"), already = 0, f;
         if (st[i].volume <= 0 || is_overridden(st[i].index) ||
-            !atlas_duck_should_lower(&st[i], music, voice, call, games))
+            !duck_should_lower(d, &st[i]))
             continue;
         for (j = 0; j < nducked; j++)
             already |= ducked[j].index == st[i].index;
@@ -1230,8 +1266,30 @@ static void duck_pass(const AtlasAutoStream *st, int n)
         nducked++;
         lowered++;
     }
+    return lowered;
+}
+
+/* Baja la música (con vídeos y cuando alguien habla en una llamada) y los
+ * juegos (cuando alguien habla en una llamada) y los devuelve después. */
+static void duck_pass(const AtlasAutoStream *st, int n)
+{
+    DuckContext d = {
+        .music = atlas_conf_get("duck.music_apps"),
+        .calls = atlas_conf_get("duck.call_apps"),
+        .enabled = atlas_conf_bool("duck.enabled"),
+        .games = atlas_conf_bool("duck.games"),
+    };
+    int lowered, restored;
+
+    duck_detect(&d, st, n);
+    if (!d.call_open && !d.voice)
+        noverridden = 0;   /* terminó: la próxima llamada vuelve a bajar todo */
+    restored = duck_release(&d, st, n);
+    duck_drop_moved_fades(st, n);
+    restored |= duck_fix_orphans(&d, st, n);
+    lowered = duck_lower_new(&d, st, n);
     if (lowered) {
-        printf(_("volumen bajado: %s\n"), call ? _("alguien habla en la llamada") : _("suena un vídeo"));
+        printf(_("volumen bajado: %s\n"), d.call ? _("alguien habla en la llamada") : _("suena un vídeo"));
         fflush(stdout);
     }
     if (restored) {
@@ -1328,13 +1386,137 @@ int atlas_auto_tick(void)
 
 /* ============================================================= comando */
 
+static int auto_assign(int argc, char **argv)
+{
+    char conds[384] = "";
+    int i;
+
+    if (argc < 3) {
+        fprintf(stderr, _("Uso: audio-profile auto assign <perfil> <condición...>\n"
+                        "  p. ej.  audio-profile auto assign racing steam=244210\n"
+                        "          audio-profile auto assign fps binary=cs2\n"));
+        return 2;
+    }
+    for (i = 2; i < argc; i++) {
+        size_t l = strlen(conds);
+        snprintf(conds + l, sizeof(conds) - l, "%s%s", l ? " " : "", argv[i]);
+    }
+    if (atlas_auto_assign(argv[1], conds) != 0)
+        return 1;
+    printf(_("Regla añadida: %s %s\n"), argv[1], conds);
+    return 0;
+}
+
+static int auto_rules(void)
+{
+    static Rule rules[256];
+    int nr = load_rules(rules, 256), i;
+
+    if (atlas_json_mode) {
+        JsonBuilder *b = json_builder_new();
+        json_builder_begin_array(b);
+        for (i = 0; i < nr; i++) {
+            json_builder_begin_object(b);
+            atlas_json_kv_str(b, "profile", rules[i].profile);
+            atlas_json_kv_str(b, "conditions", rules[i].conds);
+            json_builder_end_object(b);
+        }
+        json_builder_end_array(b);
+        atlas_json_print(b);
+    } else {
+        for (i = 0; i < nr; i++)
+            printf("%-12s %s\n", rules[i].profile, rules[i].conds);
+    }
+    return 0;
+}
+
+static int auto_once(AtlasAutoState *s, const char *winner, const char *reason)
+{
+    if (!winner[0]) {
+        puts(_("Nada sonando: se mantiene el perfil actual."));
+        return 0;
+    }
+    printf("%s\n", reason);
+    if (atlas_apply_profile_id(winner, 1) != 0)
+        return 1;
+    snprintf(s->current, sizeof(s->current), "%s", winner);
+    snprintf(s->reason, sizeof(s->reason), "%s", reason);
+    s->manual_lock = 0;
+    atlas_timestamp(s->updated, sizeof(s->updated), 0);
+    atlas_auto_state_save(s);
+    return 0;
+}
+
+static void auto_status_json(const AtlasAutoState *s, const AtlasAutoStream *st, int n, const char *winner)
+{
+    JsonBuilder *b = json_builder_new();
+    int i;
+
+    json_builder_begin_object(b);
+    atlas_json_kv_bool(b, "enabled", s->enabled);
+    atlas_json_kv_bool(b, "manual_lock", s->manual_lock);
+    atlas_json_kv_str(b, "mode", atlas_auto_mode(s));
+    atlas_json_kv_str(b, "lock_winner", s->lock_winner);
+    atlas_json_kv_str(b, "current", s->current);
+    atlas_json_kv_str(b, "reason", s->reason);
+    atlas_json_kv_str(b, "updated", s->updated);
+    atlas_json_kv_str(b, "candidate", winner);
+    json_builder_set_member_name(b, "streams");
+    json_builder_begin_array(b);
+    for (i = 0; i < n; i++) {
+        json_builder_begin_object(b);
+        atlas_json_kv_str(b, "binary", st[i].binary);
+        atlas_json_kv_str(b, "app", st[i].app);
+        atlas_json_kv_str(b, "media", st[i].media);
+        atlas_json_kv_str(b, "title", st[i].title);
+        atlas_json_kv_str(b, "steam_appid", st[i].steam_appid);
+        atlas_json_kv_str(b, "genre", st[i].genre);
+        atlas_json_kv_str(b, "mpris", st[i].mpris);
+        atlas_json_kv_str(b, "url", st[i].url);
+        atlas_json_kv_int(b, "pid", st[i].pid);
+        atlas_json_kv_bool(b, "corked", st[i].corked);
+        atlas_json_kv_str(b, "profile", st[i].profile);
+        atlas_json_kv_str(b, "rule", st[i].rule);
+        json_builder_end_object(b);
+    }
+    json_builder_end_array(b);
+    json_builder_end_object(b);
+    atlas_json_print(b);
+}
+
+static void auto_status_text(const AtlasAutoState *s, const AtlasAutoStream *st, int n, const char *winner,
+                             const char *reason)
+{
+    int i;
+
+    printf(_("Modo                : %s\n"),
+           !s->enabled ? _("manual (los perfiles solo cambian cuando los eliges; audio-profile auto on)")
+           : s->manual_lock ? _("automático en pausa: elegiste un perfil a mano; vuelve solo cuando cambie lo que suena")
+                           : _("automático"));
+    printf(_("Perfil actual       : %s%s%s\n"), s->current[0] ? s->current : "-",
+           s->reason[0] ? " · " : "", s->reason);
+    printf(_("Ganador ahora       : %s\n"), winner[0] ? reason : _("nada sonando"));
+    puts(_("\nStreams:"));
+    for (i = 0; i < n; i++) {
+        printf("  %-16s %-24s %s%s%s%s%s → %s\n", st[i].binary[0] ? st[i].binary : "?",
+               st[i].app, st[i].corked ? _("[pausa] ") : "",
+               st[i].steam_appid[0] ? "steam=" : "", st[i].steam_appid,
+               st[i].genre[0] ? _(" género=") : "", st[i].genre,
+               st[i].profile[0] ? st[i].profile : _("(sin regla)"));
+        if (st[i].mpris[0])
+            printf("      ▶ %s%s%s\n", st[i].mpris, st[i].url[0] ? "  " : "", st[i].url);
+    }
+    if (!n)
+        puts(_("  (ninguno)"));
+}
+
 int atlas_cmd_auto(int argc, char **argv)
 {
     const char *sub = argc > 0 ? argv[0] : "status";
     AtlasAutoState s;
     AtlasAutoStream st[ATLAS_AUTO_MAX_STREAMS];
     char winner[64], reason[256];
-    int n, i;
+    int n;
 
     atlas_auto_state_load(&s);
 
@@ -1353,43 +1535,10 @@ int atlas_cmd_auto(int argc, char **argv)
         puts(_("Modo manual: los perfiles solo cambian cuando los eliges tú."));
         return 0;
     }
-    if (!strcmp(sub, "assign")) {
-        char conds[384] = "";
-        if (argc < 3) {
-            fprintf(stderr, _("Uso: audio-profile auto assign <perfil> <condición...>\n"
-                            "  p. ej.  audio-profile auto assign racing steam=244210\n"
-                            "          audio-profile auto assign fps binary=cs2\n"));
-            return 2;
-        }
-        for (i = 2; i < argc; i++) {
-            size_t l = strlen(conds);
-            snprintf(conds + l, sizeof(conds) - l, "%s%s", l ? " " : "", argv[i]);
-        }
-        if (atlas_auto_assign(argv[1], conds) != 0)
-            return 1;
-        printf(_("Regla añadida: %s %s\n"), argv[1], conds);
-        return 0;
-    }
-    if (!strcmp(sub, "rules")) {
-        static Rule rules[256];
-        int nr = load_rules(rules, 256);
-        if (atlas_json_mode) {
-            JsonBuilder *b = json_builder_new();
-            json_builder_begin_array(b);
-            for (i = 0; i < nr; i++) {
-                json_builder_begin_object(b);
-                atlas_json_kv_str(b, "profile", rules[i].profile);
-                atlas_json_kv_str(b, "conditions", rules[i].conds);
-                json_builder_end_object(b);
-            }
-            json_builder_end_array(b);
-            atlas_json_print(b);
-        } else {
-            for (i = 0; i < nr; i++)
-                printf("%-12s %s\n", rules[i].profile, rules[i].conds);
-        }
-        return 0;
-    }
+    if (!strcmp(sub, "assign"))
+        return auto_assign(argc, argv);
+    if (!strcmp(sub, "rules"))
+        return auto_rules();
 
     /* status / once */
     n = atlas_auto_streams(st, ATLAS_AUTO_MAX_STREAMS);
@@ -1397,76 +1546,12 @@ int atlas_cmd_auto(int argc, char **argv)
         n = 0;
     atlas_auto_evaluate(st, n, winner, sizeof(winner), reason, sizeof(reason));
 
-    if (!strcmp(sub, "once")) {
-        if (!winner[0]) {
-            puts(_("Nada sonando: se mantiene el perfil actual."));
-            return 0;
-        }
-        printf("%s\n", reason);
-        if (atlas_apply_profile_id(winner, 1) != 0)
-            return 1;
-        snprintf(s.current, sizeof(s.current), "%s", winner);
-        snprintf(s.reason, sizeof(s.reason), "%s", reason);
-        s.manual_lock = 0;
-        atlas_timestamp(s.updated, sizeof(s.updated), 0);
-        atlas_auto_state_save(&s);
-        return 0;
-    }
-
-    if (atlas_json_mode) {
-        JsonBuilder *b = json_builder_new();
-        json_builder_begin_object(b);
-        atlas_json_kv_bool(b, "enabled", s.enabled);
-        atlas_json_kv_bool(b, "manual_lock", s.manual_lock);
-        atlas_json_kv_str(b, "mode", atlas_auto_mode(&s));
-        atlas_json_kv_str(b, "lock_winner", s.lock_winner);
-        atlas_json_kv_str(b, "current", s.current);
-        atlas_json_kv_str(b, "reason", s.reason);
-        atlas_json_kv_str(b, "updated", s.updated);
-        atlas_json_kv_str(b, "candidate", winner);
-        json_builder_set_member_name(b, "streams");
-        json_builder_begin_array(b);
-        for (i = 0; i < n; i++) {
-            json_builder_begin_object(b);
-            atlas_json_kv_str(b, "binary", st[i].binary);
-            atlas_json_kv_str(b, "app", st[i].app);
-            atlas_json_kv_str(b, "media", st[i].media);
-            atlas_json_kv_str(b, "title", st[i].title);
-            atlas_json_kv_str(b, "steam_appid", st[i].steam_appid);
-            atlas_json_kv_str(b, "genre", st[i].genre);
-            atlas_json_kv_str(b, "mpris", st[i].mpris);
-            atlas_json_kv_str(b, "url", st[i].url);
-            atlas_json_kv_int(b, "pid", st[i].pid);
-            atlas_json_kv_bool(b, "corked", st[i].corked);
-            atlas_json_kv_str(b, "profile", st[i].profile);
-            atlas_json_kv_str(b, "rule", st[i].rule);
-            json_builder_end_object(b);
-        }
-        json_builder_end_array(b);
-        json_builder_end_object(b);
-        atlas_json_print(b);
-        return 0;
-    }
-
-    printf(_("Modo                : %s\n"),
-           !s.enabled ? _("manual (los perfiles solo cambian cuando los eliges; audio-profile auto on)")
-           : s.manual_lock ? _("automático en pausa: elegiste un perfil a mano; vuelve solo cuando cambie lo que suena")
-                           : _("automático"));
-    printf(_("Perfil actual       : %s%s%s\n"), s.current[0] ? s.current : "-",
-           s.reason[0] ? " · " : "", s.reason);
-    printf(_("Ganador ahora       : %s\n"), winner[0] ? reason : _("nada sonando"));
-    puts(_("\nStreams:"));
-    for (i = 0; i < n; i++) {
-        printf("  %-16s %-24s %s%s%s%s%s → %s\n", st[i].binary[0] ? st[i].binary : "?",
-               st[i].app, st[i].corked ? _("[pausa] ") : "",
-               st[i].steam_appid[0] ? "steam=" : "", st[i].steam_appid,
-               st[i].genre[0] ? _(" género=") : "", st[i].genre,
-               st[i].profile[0] ? st[i].profile : _("(sin regla)"));
-        if (st[i].mpris[0])
-            printf("      ▶ %s%s%s\n", st[i].mpris, st[i].url[0] ? "  " : "", st[i].url);
-    }
-    if (!n)
-        puts(_("  (ninguno)"));
+    if (!strcmp(sub, "once"))
+        return auto_once(&s, winner, reason);
+    if (atlas_json_mode)
+        auto_status_json(&s, st, n, winner);
+    else
+        auto_status_text(&s, st, n, winner, reason);
     return 0;
 }
 
