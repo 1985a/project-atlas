@@ -81,7 +81,6 @@ AtlasFlow atlas_pcm_classify(const AtlasPcmStatus *a, const AtlasPcmStatus *b,
                              int rate, int window_ms, double *ratio);
 const char *atlas_pcm_state_name(AtlasPcmState s);
 const char *atlas_probe_result_name(AtlasProbeResult r);
-const char *atlas_flow_name(AtlasFlow f);
 
 /* --- lectura de /proc (respeta ATLAS_PROC_ROOT) --- */
 int atlas_pcm_read(int card, int device, int sub, AtlasPcmStatus *st);

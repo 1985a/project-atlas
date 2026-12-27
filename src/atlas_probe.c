@@ -28,17 +28,6 @@ const char *atlas_pcm_state_name(AtlasPcmState s)
     }
 }
 
-const char *atlas_flow_name(AtlasFlow f)
-{
-    switch (f) {
-    case ATLAS_FLOW_ADVANCING: return "advancing";
-    case ATLAS_FLOW_STALLED: return "stalled";
-    case ATLAS_FLOW_SLOW: return "slow";
-    case ATLAS_FLOW_NOT_RUNNING: return "not-running";
-    default: return "unknown";
-    }
-}
-
 const char *atlas_probe_result_name(AtlasProbeResult r)
 {
     switch (r) {

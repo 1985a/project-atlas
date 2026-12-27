@@ -238,14 +238,6 @@ static int read_jack(int card, const char *jack)
     return r;
 }
 
-int atlas_output_jack(void)
-{
-    HpConfig cfg;
-    if (load_config(&cfg) != 0)
-        return -1;
-    return read_jack(cfg.card, cfg.jack);
-}
-
 void atlas_output_tick(void)
 {
     static HpConfig cfg;

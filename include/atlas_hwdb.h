@@ -111,7 +111,6 @@ int atlas_cmd_devices(void);
 int atlas_cmd_hardware_info(const char *id);
 int atlas_cmd_hardware_register(int argc, char **argv);
 int atlas_cmd_hardware_validate(void);
-int atlas_cmd_hardware_scan(void);
 
 void atlas_hw_device_json(JsonBuilder *b, const AtlasHwDevice *d);
 

@@ -22,8 +22,6 @@ const char *atlas_output_mode_name(AtlasOutputMode m);
 /* Cambia el modo y reaplica el perfil actual. 0 si OK. */
 int atlas_output_set(AtlasOutputMode m, const char *reason);
 
-/* Estado del jack de auriculares: 1 on, 0 off, -1 desconocido. */
-int atlas_output_jack(void);
 
 /* Tick del daemon: sigue los cambios del jack si output.follow_jack=yes. */
 void atlas_output_tick(void);

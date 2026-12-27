@@ -42,23 +42,6 @@ void ppm_node_add(
 #undef COPY
 }
 
-void ppm_node_dump(void)
-{
-    puts("");
-    puts("Nodes");
-    puts("==============================================================");
-
-    for(int i=0;i<ppm_node_count;i++){
-
-        PpmNode *n=&ppm_nodes[i];
-
-        printf("%3u %-22s %s\n",
-            n->id,
-            n->media_class,
-            n->description[0] ? n->description : n->name);
-    }
-}
-
 void ppm_node_dump_sinks(void)
 {
     puts("");

@@ -41,10 +41,7 @@ SRC = \
 	src/monitor.c \
 	src/backup.c \
 	src/ppm_pipewire.c \
-	src/recover.c \
-	src/ppm.c \
 	src/ppm_context.c \
-	src/ppm_object.c \
 	src/ppm_node.c \
 	src/ppm_port.c \
 	src/ppm_link.c \
@@ -56,11 +53,9 @@ SRC = \
 	src/ppm_volume.c \
 	src/ppm_profile_state.c \
 	src/ppm_alsa_preset.c \
-	src/ppm_hardware_db.c \
-	src/core/ppm_models.c src/core/ppm_runtime.c src/core/ppm_backend.c src/core/ppm_pipewire_backend.c \
 	src/ppm_wp_core.c \
 	src/ppm_wp_objects.c \
-	src/common/ppm_exec.c src/common/ppm_memory.c src/common/ppm_vector.c src/common/ppm_string.c \
+	src/common/ppm_exec.c \
 	src/ppm_registry.c \
 	src/ppm_device.c
 

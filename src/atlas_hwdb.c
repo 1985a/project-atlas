@@ -1293,7 +1293,3 @@ int atlas_cmd_hardware_validate(void)
     return v.errors ? 1 : 0;
 }
 
-int atlas_cmd_hardware_scan(void)
-{
-    return atlas_cmd_devices();
-}

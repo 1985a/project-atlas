@@ -31,10 +31,6 @@ run_test() {
     rm -rf "$tmp"
 }
 
-run_test test_vector
-run_test test_string
-run_test test_runtime
-run_test test_backend
 run_test test_profile
 run_test test_profile_apply
 run_test test_probe

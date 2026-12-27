@@ -7,11 +7,6 @@
 #include "ppm_wp_core.h"
 #include "atlas_i18n.h"
 
-int ppm_wp_core_available(void)
-{
-    return 1;
-}
-
 int ppm_wp_core_open(PpmWpCore *ctx)
 {
     memset(ctx,0,sizeof(*ctx));

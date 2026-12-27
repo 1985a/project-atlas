@@ -12,42 +12,31 @@ CFLAGS=\
 -I../include/common \
 $(PKG_CFLAGS)
 
-MEMORY=../src/common/ppm_memory.c
-VECTOR=../src/common/ppm_vector.c
-STRING=../src/common/ppm_string.c
-RUNTIME=../src/core/ppm_runtime.c
-BACKEND=../src/core/ppm_backend.c
-PROFILE=../src/profile.c ../src/atlas_util.c ../src/atlas_i18n.c
-PROFILE_APPLY=../src/profile_apply.c ../src/atlas_util.c ../src/atlas_i18n.c
+TESTS = test_profile test_profile_apply test_probe test_hwdb test_auto test_base test_steam test_conf \
+        test_genre test_mpd test_eq test_nowplaying test_tune test_extras test_silence test_rt test_smartvol test_i18n
 
-# Núcleo completo (todo salvo main.c) para las pruebas de Atlas v0.2
-CORE=$(filter-out ../src/main.c,$(addprefix ../,$(shell $(MAKE) -s -C .. print-src)))
+# El núcleo (todo salvo main.c) se compila una sola vez y lo comparten las pruebas
+CORE_SRC = $(filter-out src/main.c,$(shell $(MAKE) -s -C .. print-src))
+CORE_OBJ = $(addprefix build/,$(CORE_SRC:.c=.o))
 
-TESTS = test_vector test_string test_runtime test_backend test_profile test_profile_apply \
-        test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying test_tune test_extras test_silence test_rt test_smartvol test_i18n
+# Sustituyen funciones del núcleo por las suyas: solo enlazan lo que prueban
+PROFILE_OBJ       = $(addprefix build/src/,profile.o atlas_util.o atlas_i18n.o)
+PROFILE_APPLY_OBJ = $(addprefix build/src/,profile_apply.o atlas_util.o atlas_i18n.o)
 
+.PHONY: all clean
 all: $(TESTS)
 
-test_vector:
-	$(CC) $(CFLAGS) test_vector.c $(MEMORY) $(VECTOR) -o test_vector
+build/%.o: ../%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-test_string:
-	$(CC) $(CFLAGS) test_string.c $(MEMORY) $(STRING) -o test_string
+test_profile: test_profile.c $(PROFILE_OBJ)
+test_profile_apply: test_profile_apply.c $(PROFILE_APPLY_OBJ)
+$(filter-out test_profile test_profile_apply,$(TESTS)): %: %.c $(CORE_OBJ)
 
-test_runtime:
-	$(CC) $(CFLAGS) test_runtime.c $(MEMORY) $(RUNTIME) $(BACKEND) -o test_runtime
-
-test_backend:
-	$(CC) $(CFLAGS) test_backend.c $(BACKEND) -o test_backend
-
-test_profile:
-	$(CC) $(CFLAGS) test_profile.c $(PROFILE) -o test_profile $(PKG_LIBS)
-
-test_profile_apply:
-	$(CC) $(CFLAGS) test_profile_apply.c $(PROFILE_APPLY) -o test_profile_apply $(PKG_LIBS)
-
-test_probe test_hwdb test_auto test_base test_steam test_conf test_genre test_mpd test_eq test_nowplaying test_tune test_extras test_silence test_rt test_smartvol test_i18n:
-	$(CC) $(CFLAGS) $@.c $(CORE) -o $@ $(PKG_LIBS)
+$(TESTS):
+	$(CC) $(CFLAGS) $^ -o $@ $(PKG_LIBS)
 
 clean:
+	rm -rf build
 	rm -f $(TESTS)

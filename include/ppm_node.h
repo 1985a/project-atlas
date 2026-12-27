@@ -43,7 +43,6 @@ void ppm_node_add(
     const char *factory_name,
     const char *object_path);
 
-void ppm_node_dump(void);
 void ppm_node_dump_sinks(void);
 void ppm_node_dump_sources(void);
 void ppm_node_dump_streams(void);
