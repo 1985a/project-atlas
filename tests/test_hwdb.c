@@ -281,6 +281,8 @@ static void test_display_name(void)
 
 int main(void)
 {
+    char *real_path = strdup(getenv("PATH"));
+
     /* sin pactl real durante las pruebas */
     setenv("PATH", "/nonexistent", 1);
     fx_setup();
@@ -289,6 +291,8 @@ int main(void)
     test_match_cases();
     test_register_no_duplicates();
     test_matcher_score();
+    setenv("PATH", real_path, 1);   /* fx_teardown usa rm */
+    free(real_path);
     fx_teardown();
     test_display_name();
     return test_summary();
