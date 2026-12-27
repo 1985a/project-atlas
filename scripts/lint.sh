@@ -16,9 +16,10 @@ read -r -a sources <<< "$(make -s print-src)"
 
 echo "== C: gcc -fanalyzer (${#sources[@]} archivos)"
 report=$(mktemp)
-for f in "${sources[@]}"; do
-    gcc "${cflags[@]}" -fanalyzer -c "$f" -o /dev/null 2>>"$report"
-done
+# varios a la vez; cada uno escribe su informe de una pieza para no mezclarlos
+printf '%s\0' "${sources[@]}" | xargs -0 -P "$(nproc)" -I{} \
+    sh -c 'out=$(gcc "$@" -o /dev/null 2>&1); [ -z "$out" ] || printf "%s\n" "$out"' _ \
+    "${cflags[@]}" -fanalyzer -c {} >"$report"
 # Falsos positivos conocidos y revisados: devnull en child_setup_stdio se deja
 # abierto a propósito cuando ocupa 0-2, y buf nunca es NULL tras el realloc.
 grep -E 'warning:' "$report" | grep -v -E 'atlas_util\.c:.*(devnull|.buf.)' > "$report.real" || true

@@ -419,6 +419,9 @@ static void check_real_output(const AtlasHealth *h)
     snprintf(c->detail, sizeof(c->detail), "%s", r.detail);
     if (r.verdict == ATLAS_OUT_MUTE_CHIP)
         snprintf(c->fix, sizeof(c->fix), _("audio-profile card-reset"));
+    else if (r.verdict == ATLAS_OUT_VOLUME_ZERO)
+        snprintf(c->fix, sizeof(c->fix), "pactl set-sink-mute @DEFAULT_SINK@ 0 && "
+                 "pactl set-sink-volume @DEFAULT_SINK@ 80%%");
     else if (r.verdict != ATLAS_OUT_SOUND)
         snprintf(c->fix, sizeof(c->fix), _("audio-profile card-check   (o test-tone para oírlo tú)"));
 }

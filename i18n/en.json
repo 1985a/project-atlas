@@ -1094,6 +1094,8 @@
  "la del sistema": "the system one",
  "la puerta de ruido corta por debajo de %.0f dB (reducción %.0f dB)": "the noise gate cuts below %.0f dB (reduction %.0f dB)",
  "la redirección de graves está apagada": "bass redirection is off",
+ "la salida está al %.0f %%: casi no se oye": "the output is at %.0f %%: barely audible",
+ "la salida está silenciada (mute)": "the output is muted",
  "la salida por defecto no es una tarjeta ALSA": "the default output is not an ALSA card",
  "la sonda dice OK pero no se oyó: se intentará la recuperación": "the probe says OK but nothing was heard: recovery will be attempted",
  "la sonda dice OK pero no se oyó; se sube de nivel": "the probe says OK but nothing was heard; moving up a level",

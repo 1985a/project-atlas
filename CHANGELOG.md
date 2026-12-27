@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+### Volumen casi a cero (2026-12-27)
+- `doctor` y `card-check` avisan si la salida está en mute o por debajo del 10 % (-60 dB, no se oye). Antes daban «sale señal» con la salida al 1 %.
+
 ### Seguridad (2026-12-27)
 - `settings import` ya no acepta enlaces ni archivos especiales. Con dos archivos preparados a mala idea, el primero podía dejar un enlace en tu configuración y el segundo escribir a través de él fuera de ella (por ejemplo en `~/.bashrc`). Al exportar, los enlaces se guardan como el archivo al que apuntan.
 - `settings import` nunca cambia la clave del control desde el móvil, y se admiten nombres de archivo con «:».

@@ -33,7 +33,7 @@ typedef enum {
     ATLAS_OUT_SOUND = 0,        /* sale señal por la tarjeta */
     ATLAS_OUT_MUTE_CHIP,        /* el tono de prueba no sale: chip mudo */
     ATLAS_OUT_QUIET,            /* silencio, pero nada que lo confirme (sin tono) */
-    ATLAS_OUT_VOLUME_ZERO,      /* silencio explicado por mute/volumen 0 */
+    ATLAS_OUT_VOLUME_ZERO,      /* en mute o con el volumen casi a 0 */
     ATLAS_OUT_UNMEASURABLE      /* sin What U Hear, ocupada o sin sink ALSA */
 } AtlasOutputVerdict;
 
@@ -59,7 +59,9 @@ int atlas_loopback_info_matches(const char *info_text);
 /* 1 si s es una dirección PCI dddd:bb:dd.f en minúsculas */
 int atlas_pci_address_valid(const char *s);
 AtlasOutputVerdict atlas_output_verdict(const AtlasLevelStats *passive, int tone_played,
-                                        const AtlasLevelStats *with_tone, int volume_zero);
+                                        const AtlasLevelStats *with_tone);
+/* 1 si el nodo está en mute o con todos los canales por debajo del 10 % (-60 dB) */
+int atlas_volume_inaudible(const AtlasNode *n);
 const char *atlas_output_verdict_name(AtlasOutputVerdict v);
 
 /* --- sistema (respeta ATLAS_PROC_ROOT / ATLAS_SYS_ROOT) --- */

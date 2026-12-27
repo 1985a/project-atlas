@@ -72,17 +72,31 @@ static void test_verdict(void)
     AtlasLevelStats zero = { 1000, 0, 0 }, sound = { 1000, 900, 5000 };
 
     /* lo que suena ya demuestra que hay salida */
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_SOUND, atlas_output_verdict(&sound, 0, NULL, 0));
+    TEST_ASSERT_EQ_INT(ATLAS_OUT_SOUND, atlas_output_verdict(&sound, 0, NULL));
     /* el caso del 13-12: silencio y ni el tono sale → chip mudo */
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_MUTE_CHIP, atlas_output_verdict(&zero, 1, &zero, 0));
+    TEST_ASSERT_EQ_INT(ATLAS_OUT_MUTE_CHIP, atlas_output_verdict(&zero, 1, &zero));
     /* silencio pero el tono sí sale → todo bien (no sonaba nada) */
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_SOUND, atlas_output_verdict(&zero, 1, &sound, 0));
+    TEST_ASSERT_EQ_INT(ATLAS_OUT_SOUND, atlas_output_verdict(&zero, 1, &sound));
     /* silencio sin tono: no se puede concluir */
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_QUIET, atlas_output_verdict(&zero, 0, NULL, 0));
-    /* mute/volumen 0 explica el silencio: nunca «chip mudo» */
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_VOLUME_ZERO, atlas_output_verdict(&zero, 1, &zero, 1));
-    TEST_ASSERT_EQ_INT(ATLAS_OUT_VOLUME_ZERO, atlas_output_verdict(&zero, 0, NULL, 1));
+    TEST_ASSERT_EQ_INT(ATLAS_OUT_QUIET, atlas_output_verdict(&zero, 0, NULL));
     TEST_ASSERT_EQ_STR("mute_chip", atlas_output_verdict_name(ATLAS_OUT_MUTE_CHIP));
+}
+
+static void test_inaudible(void)
+{
+    AtlasNode n = { .volume = { .channels = 6 } };
+    int i;
+
+    for (i = 0; i < 6; i++)
+        n.volume.value[i] = 655;          /* 1 %: el caso del 27-12 */
+    TEST_ASSERT_EQ_INT(1, atlas_volume_inaudible(&n));
+    n.volume.value[2] = 65536;            /* un canal que se oye basta */
+    TEST_ASSERT_EQ_INT(0, atlas_volume_inaudible(&n));
+    n.mute = 1;
+    TEST_ASSERT_EQ_INT(1, atlas_volume_inaudible(&n));
+    n.mute = 0;
+    n.volume.channels = 0;                /* sin datos de volumen no se avisa */
+    TEST_ASSERT_EQ_INT(0, atlas_volume_inaudible(&n));
 }
 
 /* El número de tarjeta cambia (hoy la NVIDIA quedó como 0): todo se busca. */
@@ -119,6 +133,7 @@ int main(void)
     test_loopback_info();
     test_pci_address();
     test_verdict();
+    test_inaudible();
     test_sysfs_lookup();
     return test_summary();
 }

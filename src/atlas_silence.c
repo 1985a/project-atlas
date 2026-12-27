@@ -20,6 +20,7 @@
 #include "atlas_probe.h"
 #include "atlas_silence.h"
 
+#define INAUDIBLE_PERCENT 10   /* escala cúbica: 10 % son -60 dB */
 #define CAPTURE_RATE          48000
 #define CAPTURE_CHANNELS      2
 #define CAPTURE_CHUNK_FRAMES  1024
@@ -108,14 +109,12 @@ int atlas_pci_address_valid(const char *s)
 }
 
 AtlasOutputVerdict atlas_output_verdict(const AtlasLevelStats *passive, int tone_played,
-                                        const AtlasLevelStats *with_tone, int volume_zero)
+                                        const AtlasLevelStats *with_tone)
 {
     int heard = (passive && passive->nonzero) || (tone_played && with_tone && with_tone->nonzero);
     if (heard)
         return ATLAS_OUT_SOUND;
     /* con la salida en mute o a 0 el silencio es lo esperado */
-    if (volume_zero)
-        return ATLAS_OUT_VOLUME_ZERO;
     return tone_played ? ATLAS_OUT_MUTE_CHIP : ATLAS_OUT_QUIET;
 }
 
@@ -253,14 +252,17 @@ static int capture_with_tone(const char *sink, int card, int device, AtlasLevelS
     return rc;
 }
 
-static int volume_is_zero(const AtlasNode *n)
+int atlas_volume_inaudible(const AtlasNode *n)
 {
-    int i, any = 0;
+    unsigned loudest = 0;
+    int i;
+
     if (n->mute)
         return 1;
     for (i = 0; i < n->volume.channels; i++)
-        any |= n->volume.value[i] > 0;
-    return n->volume.channels > 0 && !any;
+        if (n->volume.value[i] > loudest)
+            loudest = n->volume.value[i];
+    return n->volume.channels > 0 && loudest < INAUDIBLE_PERCENT * 65536u / 100;
 }
 
 static void set_detail(AtlasOutputCheck *r)
@@ -279,8 +281,7 @@ static void set_detail(AtlasOutputCheck *r)
         snprintf(r->detail, sizeof(r->detail), _("silencio en la tarjeta %d sin nada sonando (no concluyente)"), r->card);
         break;
     case ATLAS_OUT_VOLUME_ZERO:
-        snprintf(r->detail, sizeof(r->detail), _("silencio: la salida está en mute o con volumen 0"));
-        break;
+        break;   /* el detalle, con el volumen, lo pone atlas_output_check */
     default:
         break;
     }
@@ -291,7 +292,7 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
     AtlasAudio *a = calloc(1, sizeof(*a));
     const AtlasNode *sink;
     AtlasLevelStats passive, tone;
-    int volume_zero, rc;
+    int rc;
 
     memset(r, 0, sizeof(*r));
     memset(&tone, 0, sizeof(tone));
@@ -308,6 +309,16 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
     snprintf(r->sink, sizeof(r->sink), "%s", sink->name);
     atlas_card_pci_address(r->card, r->pci, sizeof(r->pci));
     r->device = atlas_loopback_device(r->card);
+    /* antes de medir: con este volumen lo que llega a la tarjeta no se oye */
+    if (atlas_volume_inaudible(sink)) {
+        r->verdict = ATLAS_OUT_VOLUME_ZERO;
+        if (sink->mute)
+            snprintf(r->detail, sizeof(r->detail), _("la salida está silenciada (mute)"));
+        else
+            snprintf(r->detail, sizeof(r->detail), _("la salida está al %.0f %%: casi no se oye"),
+                     atlas_volume_percent(&sink->volume));
+        goto out;
+    }
     if (r->device < 0) {
         snprintf(r->detail, sizeof(r->detail), _("la tarjeta %d no tiene captura What U Hear: no medible"), r->card);
         goto out;
@@ -316,9 +327,8 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
         snprintf(r->detail, sizeof(r->detail), _("What U Hear (hw:%d,%d) ocupado o sin respuesta"), r->card, r->device);
         goto out;
     }
-    volume_zero = volume_is_zero(sink);
     r->peak_dbfs = atlas_level_dbfs(passive.peak);
-    if (!passive.nonzero && allow_tone && !volume_zero) {
+    if (!passive.nonzero && allow_tone) {
         rc = capture_with_tone(sink->name, r->card, r->device, &tone);
         if (rc == 0) {
             r->tone_used = 1;
@@ -328,7 +338,7 @@ int atlas_output_check(int allow_tone, AtlasOutputCheck *r)
             goto out;
         }
     }
-    r->verdict = atlas_output_verdict(&passive, r->tone_used, &tone, volume_zero);
+    r->verdict = atlas_output_verdict(&passive, r->tone_used, &tone);
     set_detail(r);
 out:
     free(a);
