@@ -183,6 +183,8 @@ int atlas_dsp_apply_file(int card, const char *path, int *applied, int *failed)
     free(text);
     snprintf(cards, sizeof(cards), "%d", card);
     for (i = 0; i < n; i++) {
+        if (atlas_output_port_control(card, names[i]))
+            continue;
         snprintf(namearg, sizeof(namearg), "name=%s", names[i]);
         if (atlas_runl(NULL, 3000, "amixer", "-c", cards, "-q", "cset", namearg, values[i], NULL) == 0)
             (*applied)++;

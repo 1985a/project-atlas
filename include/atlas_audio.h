@@ -14,6 +14,7 @@
 #define ATLAS_MAX_CARDS 16
 #define ATLAS_MAX_NODES 48
 #define ATLAS_MAX_PROFILES 48
+#define ATLAS_MAX_PORTS 24
 #define ATLAS_NAME 256
 
 typedef struct {
@@ -31,6 +32,7 @@ typedef struct {
     int alsa_device;                /* -1 si no aplica */
     int mute;
     int is_monitor;
+    char active_port[128];
     AtlasVolume volume;
 } AtlasNode;
 
@@ -41,6 +43,13 @@ typedef struct {
     int sources;
     int available;
 } AtlasCardProfile;
+
+typedef struct {
+    char name[128];
+    char type[16];                  /* Speaker / Headphones / Line / Mic... */
+    int available;                  /* 1 enchufado · 0 no · -1 no se sabe */
+    unsigned long long profiles;    /* bit i = está en profiles[i] de la tarjeta */
+} AtlasPort;
 
 typedef struct {
     char name[ATLAS_NAME];
@@ -54,6 +63,8 @@ typedef struct {
     int alsa_card;
     int nprofiles;
     AtlasCardProfile profiles[ATLAS_MAX_PROFILES];
+    int nports;
+    AtlasPort ports[ATLAS_MAX_PORTS];
 } AtlasCard;
 
 typedef struct {
@@ -77,6 +88,8 @@ typedef struct {
 
 /* Devuelve 0 si pipewire-pulse respondió. Rellena lo que pueda. */
 int atlas_audio_query(AtlasAudio *a);
+/* Solo servidor, tarjetas y salidas: para consultas frecuentes. */
+int atlas_audio_query_outputs(AtlasAudio *a);
 
 /* Parsers expuestos para pruebas. */
 int atlas_audio_parse_info(AtlasAudio *a, const char *json);

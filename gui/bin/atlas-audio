@@ -18,10 +18,13 @@ from atlasaudio import i18n  # noqa: E402
 i18n.setup()
 
 # --tray: icono en la bandeja (GTK 3) · --remote: control desde el móvil (sin GTK)
+# --ask-output: auriculares recién enchufados, ¿por dónde suena?
 if len(sys.argv) > 1 and sys.argv[1] == "--tray":
     from atlasaudio.tray import main
 elif len(sys.argv) > 1 and sys.argv[1] == "--remote":
     from atlasaudio.remote import main
+elif len(sys.argv) > 1 and sys.argv[1] == "--ask-output":
+    from atlasaudio.ask import main
 else:
     from atlasaudio.app import main
 

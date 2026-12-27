@@ -6,6 +6,7 @@
 - La ventana cabe en pantallas pequeñas. Antes exigía 1584x752 como mínimo y en un portátil de 1080p con escala del 125 % o el 150 % quedaba cortada. Ahora se adapta hasta 640x400: las tarjetas y los botones se recolocan, la barra de título y el menú pasan a iconos cuando falta sitio, y al abrirse nunca es mayor que la pantalla.
 - Ecualizador con emisoras de internet en MPD: antes decía «sin género, artista ni carpeta conocidos» y no reaccionaba al cambiar la canción. Ahora usa el género que anuncia la emisora, luego el artista de cada canción, después un género claro en su nombre (una emisora llamada «From the house» no es música house) y, si no hay pistas, el preset nuevo `Atlas_Radio`. Si la búsqueda en internet está activada, se pregunta el género al servidor de la propia emisora y se busca el nombre del artista.
 - Nombre de la tarjeta: en lugar de «Built-in Audio» se ve el chip real (p. ej. «Realtek ALC3246») en toda la ventana y en `audio-profile devices`, también cuando hay dos tarjetas con el mismo nombre genérico.
+- Portátiles: al enchufar unos auriculares, Atlas pregunta si usarlos o seguir por los altavoces integrados. Antes el selector de salida solo funcionaba con tarjetas que declaran auriculares en la Hardware DB; ahora vale cualquier tarjeta con altavoces y auriculares en PipeWire. La base de volumen no toca los controles que PipeWire mueve al cambiar entre ellos.
 - `eq why` acepta también la URL de una emisora.
 - `make deps-arch` y una línea de `pacman` en el README instalan todas las dependencias en Arch Linux.
 

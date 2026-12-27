@@ -612,6 +612,7 @@ static const char *conf_defaults[][2] = {
     { "eq.mpd", "" },                          /* vacío = $MPD_HOST, socket de usuario o 127.0.0.1:6600 */
     /* salida */
     { "output.follow_jack", "yes" },           /* cambiar al enchufar/desenchufar auriculares */
+    { "output.ask", "yes" },                   /* portátil: preguntar al enchufar por dónde suena */
     { "upmix.enabled", "no" },                 /* música en los 5 altavoces */
     { "upmix.mode", "suave" },                 /* suave | fiesta */
     { "surround.enabled", "no" },              /* reproductores de vídeo directos a la tarjeta (5.1) */

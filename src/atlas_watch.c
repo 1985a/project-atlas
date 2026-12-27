@@ -351,8 +351,10 @@ static void on_prepare_for_sleep(GDBusConnection *c, const gchar *sender, const 
  * (alguien mueve un volumen, el jack de auriculares...) y solo entonces mira.
  * Si la suscripción falla, se vuelve al sondeo periódico.
  */
+#define JACK_SETTLE_MS 700
+
 static snd_ctl_t *ctl;
-static guint ctl_src, enforce_src;
+static guint ctl_src, enforce_src, jack_src;
 /* La tarjeta desapareció (passthrough a la VM, recarga del driver): cuando
  * vuelva hay que comprobar que suena, porque puede volver muda. */
 static int card_lost;
@@ -381,6 +383,15 @@ static void schedule_enforce(guint ms)
     if (enforce_src)
         g_source_remove(enforce_src);
     enforce_src = g_timeout_add(ms, enforce_cb, NULL);
+}
+
+static gboolean jack_cb(gpointer data)
+{
+    (void)data;
+    jack_src = 0;
+    if (!sleeping)
+        atlas_output_tick(self_exe);
+    return G_SOURCE_REMOVE;
 }
 
 static void ctl_close(void)
@@ -418,8 +429,13 @@ static gboolean on_ctl(gint fd, GIOCondition cond, gpointer data)
     }
     if (sleeping)
         return G_SOURCE_CONTINUE;
-    if (jack)
-        atlas_output_tick();
+    if (jack) {
+        atlas_output_tick(self_exe);
+        /* PipeWire se entera del jack a la vez que Atlas: mirar otra vez sus puertos */
+        if (jack_src)
+            g_source_remove(jack_src);
+        jack_src = g_timeout_add(JACK_SETTLE_MS, jack_cb, NULL);
+    }
     if (any)
         schedule_enforce(2000);
     return G_SOURCE_CONTINUE;
@@ -432,7 +448,9 @@ static void ctl_open(void)
     int card;
 
     ctl_close();
-    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0 || card < 0) {
+    if (atlas_dsp_target(&card, hw_id, sizeof(hw_id), hw_dir, sizeof(hw_dir)) != 0)
+        card = atlas_output_ports_card();
+    if (card < 0) {
         card_lost = 1;
         return;
     }
@@ -838,7 +856,7 @@ static gboolean auto_tick(gpointer data)
     /* con eventos ALSA el jack y la base solo se revisan como red de
      * seguridad (30 s / 5 min); sin ellos, como antes (2 s / 10 s) */
     if (!ctl || elapsed % 30 == 0)
-        atlas_output_tick();
+        atlas_output_tick(self_exe);
     if (elapsed % auto_every == 0 && !auto_src)
         auto_cb(NULL);
     base_every = ctl ? 300 : (atlas_conf_int("base.enforce_seconds") > 1 ? atlas_conf_int("base.enforce_seconds") : 10);
@@ -925,6 +943,7 @@ int atlas_cmd_watch(int argc, char **argv)
     }
 
     ctl_open();
+    atlas_output_tick(self_exe);   /* referencia del jack */
     pulse_events_start();
     g_timeout_add_seconds(2, auto_tick, NULL);
     g_timeout_add_seconds(3, sv_start, NULL);

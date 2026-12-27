@@ -59,6 +59,13 @@ class SpeakersPage(Gtk.Box):
         self.sw_jack.connect("notify::active", lambda s, _p: None if self._upd else
                              be.conf_set("output.follow_jack", "yes" if s.get_active() else "no"))
         jcol.append(self.sw_jack)
+        self.ask_lbl = lbl(tr("Preguntar"), ["dim", "small"], visible=False)
+        jcol.append(self.ask_lbl)
+        self.sw_ask = Gtk.Switch(valign=Gtk.Align.CENTER, visible=False,
+                                 tooltip_text=tr("Al enchufar los auriculares, preguntar por dónde suena"))
+        self.sw_ask.connect("notify::active", lambda s, _p: None if self._upd else
+                            be.conf_set("output.ask", "yes" if s.get_active() else "no"))
+        jcol.append(self.sw_ask)
         orow.append(jcol)
         outp.append(orow)
         box.append(outp)
@@ -180,7 +187,12 @@ class SpeakersPage(Gtk.Box):
         self.out_sw.set_output(o.get("mode"))
         self.out_sw.btns["headphones"].set_sensitive(bool(o.get("supported")))
         self.sw_jack.set_active(bool(o.get("follow_jack")))
+        ports = o.get("method") == "ports"   # tarjeta integrada: altavoces y jack de la misma salida
+        for w in (self.ask_lbl, self.sw_ask):
+            w.set_visible(ports)
+        self.sw_ask.set_active(bool(o.get("ask")))
         self.out_lbl.set_label(
+            tr("Elige entre los altavoces y los auriculares de esta tarjeta.") if ports else
             (tr("Auriculares: amplificador frontal, PipeWire en estéreo y surround virtual en los perfiles. ")
              if hp else tr("Altavoces 5.1 (Logitech X-530). ")) +
             tr("Tu base de volumen se mantiene en ambos modos. El cambio automático reacciona al "

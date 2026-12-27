@@ -49,6 +49,7 @@ run_test test_silence
 run_test test_rt
 run_test test_smartvol
 run_test test_i18n
+run_test test_output
 
 # Catálogo de idiomas: cada frase marcada con _()/tr() debe estar traducida
 echo

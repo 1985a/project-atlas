@@ -245,6 +245,11 @@ En modo auriculares:
 - cada perfil usa su variante `<perfil>.hp` (surround virtual y la mitad de X-Bass);
 - tu base de volumen se mantiene.
 
+En un portátil (altavoces y jack en la misma tarjeta), al enchufar los auriculares se abre una
+ventana para elegir: usar los auriculares o seguir por los altavoces. Si no eliges en 20 s, suena
+por los auriculares; al desenchufarlos vuelve siempre a los altavoces. Se apaga con «No volver a
+preguntar», en la página Altavoces o con `output.ask=no`.
+
 Con `output.follow_jack=yes` el modo cambia solo al enchufar o desenchufar. Reacciona a los
 cambios del jack, porque el de la Sound Blaster Z puede marcar "on" siempre. En sway es la
 tecla `h` del modo Audio. Las reglas están en

@@ -14,6 +14,7 @@
 #include "atlas_health.h"
 #include "atlas_dsp.h"
 #include "atlas_hwdb.h"
+#include "atlas_output.h"
 #include "profile.h"
 
 /* ============================================================== parser */
@@ -449,6 +450,8 @@ int atlas_base_enforce(char *log, size_t logn)
     for (i = 0; i < nd; i++) {
         const char *nm = names[diff[i]];
         int k;
+        if (atlas_output_port_control(card, nm))
+            continue;
         for (k = 0; k < nstrikes && strcmp(strikes_name[k], nm); k++)
             ;
         if (k == nstrikes && nstrikes < 32) {

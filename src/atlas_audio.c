@@ -100,6 +100,33 @@ int atlas_audio_parse_info(AtlasAudio *a, const char *json)
     return a->server_name[0] ? 0 : -1;
 }
 
+static void parse_ports(AtlasCard *c, JsonObject *ports)
+{
+    GList *members = ports ? json_object_get_members(ports) : NULL, *l;
+
+    for (l = members; l && c->nports < ATLAS_MAX_PORTS; l = l->next) {
+        JsonObject *o = obj_obj(ports, l->data);
+        JsonNode *list = o && json_object_has_member(o, "profiles") ? json_object_get_member(o, "profiles") : NULL;
+        JsonArray *in = list && JSON_NODE_HOLDS_ARRAY(list) ? json_node_get_array(list) : NULL;
+        AtlasPort *p = &c->ports[c->nports++];
+        const char *avail = obj_str(o, "availability");
+        guint i;
+        int k;
+
+        cpy(p->name, sizeof(p->name), l->data);
+        cpy(p->type, sizeof(p->type), obj_str(o, "type"));
+        p->available = !strcmp(avail, "available") ? 1 : !strcmp(avail, "not available") ? 0 : -1;
+        for (i = 0; in && i < json_array_get_length(in); i++) {
+            JsonNode *n = json_array_get_element(in, i);
+            const char *name = JSON_NODE_HOLDS_VALUE(n) ? json_node_get_string(n) : NULL;
+            for (k = 0; name && k < c->nprofiles; k++)
+                if (!strcmp(c->profiles[k].name, name))
+                    p->profiles |= 1ULL << k;
+        }
+    }
+    g_list_free(members);
+}
+
 int atlas_audio_parse_cards(AtlasAudio *a, const char *json)
 {
     JsonNode *root;
@@ -152,6 +179,7 @@ int atlas_audio_parse_cards(AtlasAudio *a, const char *json)
             }
             g_list_free(members);
         }
+        parse_ports(c, obj_obj(o, "ports"));
         a->ncards++;
     }
     g_object_unref(p);
@@ -186,6 +214,7 @@ int atlas_audio_parse_nodes(AtlasNode *out, int max, int *count, const char *jso
         cpy(nd->description, sizeof(nd->description), obj_str(o, "description"));
         cpy(nd->state, sizeof(nd->state), obj_str(o, "state"));
         cpy(nd->api, sizeof(nd->api), obj_str(props, "device.api"));
+        cpy(nd->active_port, sizeof(nd->active_port), obj_str(o, "active_port"));
         nd->mute = obj_bool(o, "mute");
         nd->is_monitor = !strcmp(obj_str(props, "device.class"), "monitor") ||
                          (obj_str(o, "monitor_of_sink")[0] != '\0');
@@ -256,7 +285,7 @@ int atlas_audio_parse_inputs(AtlasAudio *a, const char *json)
 
 /* ============================================================== query */
 
-int atlas_audio_query(AtlasAudio *a)
+int atlas_audio_query_outputs(AtlasAudio *a)
 {
     char *out = NULL;
     int ok;
@@ -281,6 +310,17 @@ int atlas_audio_query(AtlasAudio *a)
     if (ok)
         atlas_audio_parse_nodes(a->sinks, ATLAS_MAX_NODES, &a->nsinks, out);
     free(out);
+
+    return 0;
+}
+
+int atlas_audio_query(AtlasAudio *a)
+{
+    char *out = NULL;
+    int ok;
+
+    if (atlas_audio_query_outputs(a) != 0)
+        return -1;
 
     ok = atlas_runl(&out, PACTL_TIMEOUT, "pactl", "-f", "json", "list", "sources", NULL) == 0;
     if (ok)
