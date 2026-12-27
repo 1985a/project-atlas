@@ -131,6 +131,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.banner = Adw.Banner(button_label=tr("Recuperar ahora"))
         self.banner.connect("button-clicked", lambda *_: self.go("recover", run=True))
         view.add_top_bar(self.banner)
+        self.deps_banner = Adw.Banner(button_label=tr("Instalar"))
+        self.deps_banner.connect("button-clicked", lambda *_: self.install_deps())
+        view.add_top_bar(self.deps_banner)
 
         body = Gtk.Box()
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["sidebar"])
@@ -177,6 +180,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.refresh_auto()
         self.refresh_watch()
         self.refresh_output()
+        self.refresh_deps()
         self.refresh()
         # nombre real de las tarjetas: se pide una vez (la identidad del hardware no cambia con la sesión)
         be.run_async(be.devices, lambda r, e: (set_card_names(r), self.refresh()) if r else None)
@@ -330,6 +334,20 @@ class MainWindow(Adw.ApplicationWindow):
             self.refresh_auto()
         be.run_async(be.auto_set, done, mode == "auto")
 
+    def refresh_deps(self):
+        def done(missing, err):
+            if err:
+                return
+            self.deps_banner.set_title(tr("Falta instalar: {0}").format(", ".join(missing)))
+            self.deps_banner.set_revealed(bool(missing))
+        be.run_async(be.deps_missing, done)
+
+    def install_deps(self):
+        def done(r, err):
+            rc, out = r if r else (1, str(err))
+            self.toast(tr("Sigue en la terminal que se abrió") if rc == 0 else out.strip())
+        be.run_async(be.deps_install, done)
+
     def refresh_output(self):
         def done(r, err):
             # durante un cambio la CLI aún da la salida anterior: el selector saltaría atrás
@@ -390,6 +408,8 @@ class MainWindow(Adw.ApplicationWindow):
         # la salida también cambia desde la bandeja o al enchufar los auriculares
         if self.output and be.output_mode() != self.output.get("mode"):
             self.refresh_output()
+        if self.deps_banner.get_revealed():
+            self.refresh_deps()   # hasta que termine la instalación
         self.refresh()
         if self.stack.get_visible_child_name() == "profiles":
             self.refresh_auto()

@@ -7,6 +7,12 @@
 - Ecualizador con emisoras de internet en MPD: antes decía «sin género, artista ni carpeta conocidos» y no reaccionaba al cambiar la canción. Ahora usa el género que anuncia la emisora, luego el artista de cada canción, después un género claro en su nombre (una emisora llamada «From the house» no es música house) y, si no hay pistas, el preset nuevo `Atlas_Radio`. Si la búsqueda en internet está activada, se pregunta el género al servidor de la propia emisora y se busca el nombre del artista.
 - Nombre de la tarjeta: en lugar de «Built-in Audio» se ve el chip real (p. ej. «Realtek ALC3246») en toda la ventana y en `audio-profile devices`, también cuando hay dos tarjetas con el mismo nombre genérico.
 - Portátiles: al enchufar unos auriculares, Atlas pregunta si usarlos o seguir por los altavoces integrados. Antes el selector de salida solo funcionaba con tarjetas que declaran auriculares en la Hardware DB; ahora vale cualquier tarjeta con altavoces y auriculares en PipeWire. La base de volumen no toca los controles que PipeWire mueve al cambiar entre ellos.
+- Bajar la música también con un juego o un emulador abierto (RetroArch, Steam…): antes solo con vídeos y llamadas. Se puede quitar en Opciones o con `duck with-games off`.
+- Bajar la música viene encendido de fábrica (si lo tenías puesto o quitado, se respeta).
+- Página Efectos en tarjetas sin efectos en el chip (portátiles): en vez de un aviso, muestra Smart Volume por software y bajar la música, dice si están actuando y permite abrir EasyEffects, que es quien los aplica.
+- EasyEffects cerrado: si el ecualizador o Smart Volume lo necesitan, Atlas lo abre y avisa (se quita en Opciones).
+- Si falta EasyEffects, sus complementos u otro programa que Atlas usa, avisa al iniciar sesión y la ventana ofrece instalarlos (`audio-profile deps install`, en Arch Linux).
+- El atajo `b` del modo Audio de sway vuelve a encender esa función; antes solo la apagaba.
 - `eq why` acepta también la URL de una emisora.
 - `make deps-arch` y una línea de `pacman` en el README instalan todas las dependencias en Arch Linux.
 

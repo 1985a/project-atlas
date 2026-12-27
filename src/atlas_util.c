@@ -618,10 +618,11 @@ static const char *conf_defaults[][2] = {
     { "surround.enabled", "no" },              /* reproductores de vídeo directos a la tarjeta (5.1) */
     { "surround.apps", ATLAS_SURROUND_APPS_DEFAULT },
     /* bajar la música mientras suena otra cosa */
-    { "duck.enabled", "no" },
+    { "duck.enabled", "yes" },
     { "duck.level", "30" },                    /* % del volumen que tenía */
     { "duck.music_apps", "mpd, Music Player Daemon" },
     { "duck.call_apps", "discord,zoom,teams,teams-for-linux,skypeforlinux,signal-desktop,telegram-desktop,mumble,jitsi-meet" },
+    { "duck.with_games", "yes" },              /* con un juego abierto baja la música */
     { "duck.games", "yes" },                   /* los juegos también bajan durante una llamada */
     /* navegadores: si graban del micrófono hay una llamada (WhatsApp Web, Meet...) */
     { "duck.mic_apps", "brave,firefox,librewolf,chromium,chrome,google-chrome,vivaldi-bin,opera,epiphany,vesktop,whatsapp-for-linux,zapzap" },
@@ -638,6 +639,7 @@ static const char *conf_defaults[][2] = {
     { "night.start", "23:00" },
     { "night.end", "07:00" },
     /* EasyEffects */
+    { "ee.keep_open", "yes" },                 /* abrirlo si está cerrado y hace falta */
     { "ee.watchdog_seconds", "120" },          /* 0 = sin vigilancia */
     /* control desde el móvil */
     { "remote.port", "8765" },

@@ -17,6 +17,7 @@
 #include "atlas.h"
 #include "atlas_i18n.h"
 #include "atlas_audio.h"
+#include "atlas_deps.h"
 #include "atlas_probe.h"
 #include "atlas_silence.h"
 
@@ -395,36 +396,6 @@ static void print_check_json(const AtlasOutputCheck *r)
     atlas_json_print(b);   /* imprime y libera */
 }
 
-/* El daemon no tiene terminal: abre una para que pkexec pregunte la
- * contraseña ahí (sin depender de un agente gráfico de polkit). */
-static int open_reset_terminal(const char *self)
-{
-    static const char *terms[] = { "kitty", "foot", "alacritty", "xterm" };
-    const char *env = getenv("TERMINAL");
-    const char *term = NULL;
-    size_t i;
-
-    if (env && *env && atlas_have_cmd(env))
-        term = env;
-    for (i = 0; !term && i < G_N_ELEMENTS(terms); i++)
-        if (atlas_have_cmd(terms[i]))
-            term = terms[i];
-    if (!term)
-        return -1;
-    {
-        char *argv[] = { (char *)term, "-e", (char *)self, "card-reset", "--from-daemon", NULL };
-        return g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL |
-                             G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, NULL, NULL) ? 0 : -1;
-    }
-}
-
-static void notify_user(const char *title, const char *body)
-{
-    if (!atlas_conf_bool("watch.notify") || !atlas_have_cmd("notify-send"))
-        return;
-    atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i", "audio-card", title, body, NULL);
-}
-
 int atlas_cmd_card_check(int argc, char **argv)
 {
     AtlasOutputCheck r;
@@ -447,17 +418,17 @@ int atlas_cmd_card_check(int argc, char **argv)
         print_check(&r);
 
     if (autom && r.verdict == ATLAS_OUT_MUTE_CHIP) {
-        char self[PATH_MAX];
-        ssize_t l = readlink("/proc/self/exe", self, sizeof(self) - 1);
-        if (reset_is_recent() || l <= 0) {
-            notify_user(_("La tarjeta de sonido sigue muda"),
-                        _("Ya se reinició hace poco. Prueba `audio-profile card-reset` o reinicia el PC."));
+        if (reset_is_recent()) {
+            atlas_notify("audio-card", _("La tarjeta de sonido sigue muda"),
+                         _("Ya se reinició hace poco. Prueba `audio-profile card-reset` o reinicia el PC."));
         } else {
-            self[l] = '\0';
-            notify_user(_("Tarjeta de sonido muda"),
-                        _("Volvió sin sonido (¿de la VM?). Se abre una terminal para reiniciarla: pide tu contraseña."));
-            if (open_reset_terminal(self) != 0)
-                notify_user(_("No pude abrir una terminal"), "Ejecuta: audio-profile card-reset");
+            /* el daemon no tiene terminal: abre una para que pkexec pregunte la
+             * contraseña ahí (sin depender de un agente gráfico de polkit) */
+            static const char *const reset[] = { "card-reset", "--from-daemon", NULL };
+            atlas_notify("audio-card", _("Tarjeta de sonido muda"),
+                         _("Volvió sin sonido (¿de la VM?). Se abre una terminal para reiniciarla: pide tu contraseña."));
+            if (atlas_open_terminal(reset) != 0)
+                atlas_notify("audio-card", _("No pude abrir una terminal"), "Ejecuta: audio-profile card-reset");
         }
     }
     return r.verdict == ATLAS_OUT_MUTE_CHIP ? 1 : 0;

@@ -13,7 +13,7 @@ CFLAGS=\
 $(PKG_CFLAGS)
 
 TESTS = test_profile test_profile_apply test_probe test_hwdb test_auto test_base test_steam test_conf \
-        test_genre test_mpd test_eq test_nowplaying test_tune test_extras test_silence test_rt test_smartvol test_i18n test_output
+        test_genre test_mpd test_eq test_nowplaying test_tune test_extras test_silence test_rt test_smartvol test_i18n test_output test_duck
 
 # El núcleo (todo salvo main.c) se compila una sola vez y lo comparten las pruebas
 CORE_SRC = $(filter-out src/main.c,$(shell $(MAKE) -s -C .. print-src))

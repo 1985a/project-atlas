@@ -14,6 +14,7 @@
 
 #include "atlas.h"
 #include "atlas_i18n.h"
+#include "atlas_deps.h"
 #include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
@@ -51,13 +52,6 @@ static void logm(const char *fmt, ...)
     va_end(ap);
     putchar('\n');
     fflush(stdout);
-}
-
-static void notify(const char *title, const char *body)
-{
-    if (!atlas_conf_bool("watch.notify") || !atlas_have_cmd("notify-send"))
-        return;
-    atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i", "audio-card", title, body, NULL);
 }
 
 /* ============================================================ inhibidor */
@@ -302,7 +296,7 @@ void atlas_watch_after_resume(void)
         rc = atlas_recover(&o, report, sizeof(report));
         atlas_json_mode = saved;
         if (rc != 0)
-            notify(_("Audio sin recuperar tras suspender"),
+            atlas_notify("audio-card", _("Audio sin recuperar tras suspender"),
                    _("Atlas no pudo restaurar el sonido. Abre Atlas Audio → Recuperación."));
         prune_reports(60);
     }
@@ -745,6 +739,17 @@ static gboolean sv_cb(gpointer data)
 }
 
 /* al arrancar: presets y preset cargado al día sin esperar a un evento */
+/* Con la sesión ya cargada: ¿falta algún programa?, ¿está abierto EasyEffects? */
+#define COMPANIONS_CHECK_S 15
+
+static gboolean companions_check(gpointer data)
+{
+    (void)data;
+    atlas_deps_watch(self_exe);
+    atlas_ee_watchdog(self_exe);
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean sv_start(gpointer data)
 {
     (void)data;
@@ -864,7 +869,7 @@ static gboolean auto_tick(gpointer data)
         run_enforce();
     if (!ctl && elapsed % 60 == 0)
         ctl_open();   /* reintentar la suscripción */
-    /* EasyEffects bloqueado no cambia de preset: se reinicia solo */
+    /* EasyEffects bloqueado no cambia de preset y cerrado no hace nada: se arregla solo */
     if (ee_every > 0 && elapsed % (ee_every < 30 ? 30 : ee_every) < 2)
         atlas_ee_watchdog(self_exe);
     if (elapsed % 10 == 0)
@@ -947,6 +952,7 @@ int atlas_cmd_watch(int argc, char **argv)
     pulse_events_start();
     g_timeout_add_seconds(2, auto_tick, NULL);
     g_timeout_add_seconds(3, sv_start, NULL);
+    g_timeout_add_seconds(COMPANIONS_CHECK_S, companions_check, NULL);
     loop = g_main_loop_new(NULL, FALSE);
     g_unix_signal_add(SIGTERM, on_quit, loop);
     g_unix_signal_add(SIGINT, on_quit, loop);

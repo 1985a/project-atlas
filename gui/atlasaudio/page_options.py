@@ -10,18 +10,10 @@ from gi.repository import Adw, GLib, Gio, Gtk  # noqa: E402
 
 from . import backend as be  # noqa: E402
 from . import i18n  # noqa: E402
-from .common import Debounce, lbl, page_box, page_header, panel, reopen, scrolled  # noqa: E402
+from .common import Debounce, last_line, lbl, page_box, page_header, panel, reopen, scrolled  # noqa: E402
 from .i18n import tr  # noqa: E402
 
 LANG_NAMES = {"es": "Español", "en": "English", "auto": tr("Automático (el del sistema)")}
-
-
-def last_line(r, err) -> str:
-    """Última línea de una respuesta de la CLI (o el error)."""
-    if err:
-        return str(err)
-    text = (r[1] if isinstance(r, tuple) else str(r or "")).strip()
-    return text.splitlines()[-1] if text else tr("Hecho")
 
 
 class OptionsPage(Gtk.Box):
@@ -49,6 +41,9 @@ class OptionsPage(Gtk.Box):
         ee.append(st)
         self._row(ee, "ee_auto", tr("Abrir al iniciar sesión"), tr("En segundo plano, sin ventana."),
                   lambda on: self._run(be.ee_autostart, None, on))
+        self._row(ee, "ee_open", tr("Abrirlo solo si está cerrado"),
+                  tr("Sin él no hay ecualizador ni Smart Volume por software. Atlas avisa cuando lo abre."),
+                  lambda on: self._run(be.ee_keep_open, None, on))
         self._row(ee, "ee_watch", tr("Vigilar y reiniciar si se bloquea"), tr("Lo comprueba cada dos minutos."),
                   lambda on: self._run(be.ee_watchdog, None, on))
         box.append(ee)
@@ -77,11 +72,15 @@ class OptionsPage(Gtk.Box):
         box.append(spk)
 
         mus = panel(tr("Música"), icon_name="atlas-mixer-symbolic")
-        self._row(mus, "duck", tr("Bajar música y juegos en llamadas"),
+        self._row(mus, "duck", tr("Bajar la música cuando suena otra cosa"),
                   tr("En una llamada (Discord, o WhatsApp Web y Meet en el navegador) los juegos y la música de MPD "
                   "bajan solo mientras alguien habla y vuelven tras 4 s de silencio; con un vídeo baja la música. "
                   "Si cambias tú el volumen durante la llamada, Atlas ya no lo toca."),
                   lambda on: self._run(be.feature_set, None, "duck", on))
+        self._row(mus, "duck_games", tr("También con un juego abierto"),
+                  tr("La música de MPD baja mientras suena un juego o un emulador (RetroArch, Steam…) y vuelve al "
+                  "cerrarlo."),
+                  lambda on: self._run(be.duck_with_games, None, on))
         dl = Gtk.Box(spacing=10)
         dl.append(lbl(tr("Baja al"), ["dim"]))
         self.duck_sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 90, 5)
@@ -272,10 +271,13 @@ class OptionsPage(Gtk.Box):
             self.ee_lbl.set_label(text + ("" if ee.get("service") else tr(" · servicio sin instalar (make install)")))
             self.sw["ee_auto"].set_active(bool(ee.get("autostart")))
             self.sw["ee_watch"].set_active(bool(ee.get("watchdog")))
+            self.sw["ee_open"].set_active(bool(ee.get("keep_open")))
             for k in ("upmix", "surround", "duck", "night", "tray", "remote"):
                 self.sw[k].set_active(bool(st[k].get("enabled")))
             self.up_mode.set_selected(1 if st["upmix"].get("mode") == "fiesta" else 0)
             self.sur_apps.set_label(tr("Programas: {0}").format(st["surround"].get("apps", "").replace(",", ", ")))
+            self.sw["duck_games"].set_active(bool(st["duck"].get("with_games")))
+            self.sw["duck_games"].set_sensitive(bool(st["duck"].get("enabled")))
             self.duck_sc.set_value(st["duck"].get("level") or 30)
             self.duck_val.set_label(f"{int(self.duck_sc.get_value())} %")
             sv = st["smartvol"]

@@ -10,6 +10,7 @@
 
 #include "atlas.h"
 #include "atlas_i18n.h"
+#include "atlas_deps.h"
 #include "atlas_ee.h"
 #include "atlas_audio.h"
 #include "atlas_auto.h"
@@ -435,9 +436,7 @@ static void notify_output(AtlasOutputMode m, const char *speakers)
 {
     int hp = m == ATLAS_OUT_HEADPHONES;
 
-    if (atlas_conf_bool("watch.notify") && atlas_have_cmd("notify-send"))
-        atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i", hp ? "audio-headphones" : "audio-speakers",
-                   _("Salida de audio"), hp ? _("Auriculares") : speakers, NULL);
+    atlas_notify(hp ? "audio-headphones" : "audio-speakers", _("Salida de audio"), hp ? _("Auriculares") : speakers);
 }
 
 /* Pregunta en curso: una ventana aparte (atlas-audio --ask-output) que sale

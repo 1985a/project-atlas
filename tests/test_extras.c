@@ -1,12 +1,15 @@
 /* Extras: configuración de EasyEffects, listas, noche, bajar la música,
  * señales del asistente de altavoces e importación segura. */
+#include "test_fixture.h"
 #include <math.h>
 
 #include "test_common.h"
 
 #include "atlas.h"
 #include "atlas_auto.h"
+#include "atlas_deps.h"
 #include "atlas_ee.h"
+#include "atlas_eq.h"
 #include "atlas_speakers.h"
 #include "atlas_transfer.h"
 
@@ -89,6 +92,41 @@ static void test_night(void)
     TEST_ASSERT(!atlas_night_replaces(""));
 }
 
+static void test_deps_missing(void)
+{
+    const AtlasDep *missing[16];
+    char path[512], *real_path = strdup(getenv("PATH"));
+    int n, i, plugins = 0;
+
+    fx_setup();
+    fx_path(path, sizeof(path), "bin");
+    setenv("PATH", path, 1);
+    setenv("ATLAS_LV2_DIR", path, 1);
+    n = atlas_deps_missing(missing, 16);
+    TEST_ASSERT(n >= 5);
+    TEST_ASSERT_EQ_STR("easyeffects", missing[0]->package);
+    /* con el plugin puesto (una carpeta con su manifiesto) deja de faltar */
+    fx_write("bin/lsp-plugins.lv2/manifest.ttl", "");
+    TEST_ASSERT_EQ_INT(n - 1, atlas_deps_missing(missing, 16));
+    for (i = 0; i < n - 1; i++)
+        plugins += !strcmp(missing[i]->package, "lsp-plugins-lv2");
+    TEST_ASSERT_EQ_INT(0, plugins);
+    setenv("PATH", real_path, 1);
+    unsetenv("ATLAS_LV2_DIR");
+    fx_teardown();
+    free(real_path);
+}
+
+static void test_ee_action(void)
+{
+    TEST_ASSERT_EQ_INT(ATLAS_EE_OPEN, atlas_ee_action(ATLAS_EE_CLOSED, 0, 1));
+    TEST_ASSERT_EQ_INT(ATLAS_EE_LEAVE, atlas_ee_action(ATLAS_EE_CLOSED, 1, 1));   /* está arrancando */
+    TEST_ASSERT_EQ_INT(ATLAS_EE_LEAVE, atlas_ee_action(ATLAS_EE_CLOSED, 0, 0));   /* no hace falta */
+    TEST_ASSERT_EQ_INT(ATLAS_EE_LEAVE, atlas_ee_action(ATLAS_EE_MISSING, 0, 1));
+    TEST_ASSERT_EQ_INT(ATLAS_EE_LEAVE, atlas_ee_action(ATLAS_EE_RUNNING, 0, 1));
+    TEST_ASSERT_EQ_INT(ATLAS_EE_REOPEN, atlas_ee_action(ATLAS_EE_STUCK, 0, 0));
+}
+
 static void test_duck(void)
 {
     AtlasAutoStream mpd, yt, paused, call, game;
@@ -111,6 +149,15 @@ static void test_duck(void)
     TEST_ASSERT(!atlas_duck_is_voice(&paused, music, calls));       /* en pausa */
     TEST_ASSERT(atlas_duck_is_voice(&call, music, calls));          /* sin distinguir mayúsculas */
     TEST_ASSERT(!atlas_duck_is_voice(&game, music, calls));         /* un juego no baja la música */
+    TEST_ASSERT(!atlas_duck_covers_music(&game, music, calls, 1));  /* ni juego ni vídeo */
+    snprintf(game.profile, sizeof(game.profile), "retro");
+    TEST_ASSERT(atlas_duck_covers_music(&game, music, calls, 1));
+    TEST_ASSERT(!atlas_duck_covers_music(&game, music, calls, 0));
+    TEST_ASSERT(atlas_duck_covers_music(&yt, music, calls, 0));
+    game.corked = 1;
+    TEST_ASSERT(!atlas_duck_covers_music(&game, music, calls, 1));  /* juego sin sonido */
+    game.corked = 0;
+    game.profile[0] = '\0';
     snprintf(game.role, sizeof(game.role), "phone");
     TEST_ASSERT(atlas_duck_is_voice(&game, music, calls));          /* el rol manda */
     /* MPD con salida PipeWire: sin programa, con nombre de aplicación */
@@ -314,6 +361,8 @@ int main(void)
     test_ini();
     test_lists();
     test_night();
+    test_deps_missing();
+    test_ee_action();
     test_duck();
     test_vad();
     test_speakers();

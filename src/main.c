@@ -12,6 +12,7 @@
 #include "atlas_dsp.h"
 #include "atlas_ee.h"
 #include "atlas_smartvol.h"
+#include "atlas_deps.h"
 #include "atlas_i18n.h"
 #include "atlas_speakers.h"
 #include "atlas_transfer.h"
@@ -309,6 +310,7 @@ static const struct {
     { "upmix", atlas_cmd_upmix },
     { "surround", atlas_cmd_surround },
     { "ee", atlas_cmd_ee },
+    { "deps", atlas_cmd_deps },
     { "duck", atlas_cmd_duck },
     { "lang", atlas_cmd_lang },
     { "smartvol", atlas_cmd_smartvol },

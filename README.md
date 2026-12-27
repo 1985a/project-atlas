@@ -272,6 +272,8 @@ audio-profile ee status            # abierto/bloqueado, servicio, salida, exclui
 audio-profile ee autostart on      # abrirlo al iniciar sesión (atlas-easyeffects.service)
 audio-profile ee restart           # reiniciarlo ya
 audio-profile ee watchdog on|off   # el daemon lo reinicia solo si se bloquea (por defecto, sí)
+audio-profile ee keep-open on|off  # abrirlo si está cerrado y hace falta (por defecto, sí)
+audio-profile deps [status|install] # programas que faltan, e instalarlos en Arch
 audio-profile ee launcher on       # que el acceso directo del menú también lo abra así
 ```
 
@@ -309,12 +311,14 @@ llega a la tarjeta con sus 6 canales: el motor por el central y los graves por e
 Los efectos de la tarjeta (el perfil del juego) se siguen aplicando; el ecualizador de
 EasyEffects no.
 
-### Bajar la música con vídeos y llamadas
+### Bajar la música con vídeos, juegos y llamadas
 
 `audio-profile duck on|off` y `duck level <5-90>`: mientras suena un vídeo (un reproductor
 que dice por MPRIS que está reproduciendo) o alguien habla en una llamada (rol `phone`, un
 programa de `duck.call_apps` o un navegador con el micrófono abierto), la música de MPD baja
 a ese % de lo que se oía, de forma suave, y vuelve poco a poco. Nunca la deja en silencio.
+También baja con un juego o un emulador abierto (`duck with-games off` lo quita). Viene
+encendido y sirve con cualquier tarjeta; se quita con `duck off` o en la página Opciones.
 
 ### Smart Volume en cualquier tarjeta
 

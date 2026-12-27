@@ -834,6 +834,12 @@ int atlas_duck_is_game(const AtlasAutoStream *s)
     return 0;
 }
 
+int atlas_duck_covers_music(const AtlasAutoStream *s, const char *music_apps, const char *call_apps, int with_games)
+{
+    return atlas_duck_is_voice(s, music_apps, call_apps) ||
+           (with_games && !stream_in_list(music_apps, s) && atlas_duck_is_game(s));
+}
+
 int atlas_duck_capture_is_call(const char *binary, const char *mic_apps, const char *call_apps)
 {
     return in_list(mic_apps, binary) || in_list(call_apps, binary);
@@ -1113,7 +1119,9 @@ static int is_overridden(int index)
 typedef struct {
     const char *music, *calls;
     int enabled, games;
-    int voice;       /* suena un vídeo */
+    int with_games;  /* un juego también baja la música */
+    int voice;       /* suena un vídeo o un juego */
+    int game;        /* es un juego */
     int call_open;   /* hay una llamada abierta */
     int call;        /* alguien habla en ella */
 } DuckContext;
@@ -1123,7 +1131,7 @@ static int duck_should_lower(const DuckContext *d, const AtlasAutoStream *st)
     return d->enabled && atlas_duck_should_lower(st, d->music, d->voice, d->call, d->games);
 }
 
-/* Mira si suena un vídeo o hay una llamada, y anota los streams de la llamada. */
+/* Mira si suena un vídeo o un juego o hay una llamada, y anota los streams de la llamada. */
 static void duck_detect(DuckContext *d, const AtlasAutoStream *st, int n)
 {
     static int have_vad = -1;
@@ -1150,8 +1158,10 @@ static void duck_detect(DuckContext *d, const AtlasAutoStream *st, int n)
         if (of_call && ncall_streams < DUCK_MAX)
             call_streams[ncall_streams++] = x->index;
         /* la pestaña de la llamada no cuenta como vídeo: decide el detector de voz */
-        if (!of_call)
-            d->voice |= atlas_duck_is_voice(x, d->music, d->calls);
+        if (!of_call && atlas_duck_covers_music(x, d->music, d->calls, d->with_games)) {
+            d->voice = 1;
+            d->game |= atlas_duck_is_game(x);
+        }
     }
     /* con la llamada abierta pero nadie hablando, la música suena normal */
     if (d->call_open)
@@ -1269,7 +1279,7 @@ static int duck_lower_new(const DuckContext *d, const AtlasAutoStream *st, int n
     return lowered;
 }
 
-/* Baja la música (con vídeos y cuando alguien habla en una llamada) y los
+/* Baja la música (con vídeos, juegos y cuando alguien habla en una llamada) y los
  * juegos (cuando alguien habla en una llamada) y los devuelve después. */
 static void duck_pass(const AtlasAutoStream *st, int n)
 {
@@ -1278,6 +1288,7 @@ static void duck_pass(const AtlasAutoStream *st, int n)
         .calls = atlas_conf_get("duck.call_apps"),
         .enabled = atlas_conf_bool("duck.enabled"),
         .games = atlas_conf_bool("duck.games"),
+        .with_games = atlas_conf_bool("duck.with_games"),
     };
     int lowered, restored;
 
@@ -1289,7 +1300,8 @@ static void duck_pass(const AtlasAutoStream *st, int n)
     restored |= duck_fix_orphans(&d, st, n);
     lowered = duck_lower_new(&d, st, n);
     if (lowered) {
-        printf(_("volumen bajado: %s\n"), d.call ? _("alguien habla en la llamada") : _("suena un vídeo"));
+        printf(_("volumen bajado: %s\n"), d.call ? _("alguien habla en la llamada") : d.game ? _("suena un juego")
+                                                                                             : _("suena un vídeo"));
         fflush(stdout);
     }
     if (restored) {
@@ -1561,14 +1573,21 @@ int atlas_cmd_duck(int argc, char **argv)
 {
     const char *sub = argc > 0 ? argv[0] : "status";
 
+    if (!strcmp(sub, "toggle"))
+        sub = atlas_conf_bool("duck.enabled") ? "off" : "on";
     if (!strcmp(sub, "on") || !strcmp(sub, "off")) {
         atlas_conf_set("duck.enabled", !strcmp(sub, "on") ? "yes" : "no");
-        printf(_("Bajar música (vídeos y llamadas) y juegos (llamadas): %s\n"), !strcmp(sub, "on") ? _("sí") : _("no"));
+        printf(_("Bajar la música cuando suena otra cosa: %s\n"), !strcmp(sub, "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "games") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         atlas_conf_set("duck.games", !strcmp(argv[1], "on") ? "yes" : "no");
         printf(_("Bajar los juegos durante las llamadas: %s\n"), !strcmp(argv[1], "on") ? _("sí") : _("no"));
+        return 0;
+    }
+    if (!strcmp(sub, "with-games") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
+        atlas_conf_set("duck.with_games", !strcmp(argv[1], "on") ? "yes" : "no");
+        printf(_("Bajar la música con un juego abierto: %s\n"), !strcmp(argv[1], "on") ? _("sí") : _("no"));
         return 0;
     }
     if (!strcmp(sub, "level") && argc > 1) {
@@ -1591,20 +1610,22 @@ int atlas_cmd_duck(int argc, char **argv)
             atlas_json_kv_str(b, "music_apps", atlas_conf_get("duck.music_apps"));
             atlas_json_kv_str(b, "call_apps", atlas_conf_get("duck.call_apps"));
             atlas_json_kv_bool(b, "games", atlas_conf_bool("duck.games"));
+            atlas_json_kv_bool(b, "with_games", atlas_conf_bool("duck.with_games"));
             atlas_json_kv_str(b, "mic_apps", atlas_conf_get("duck.mic_apps"));
             atlas_json_kv_int(b, "ducked", nducked);
             json_builder_end_object(b);
             atlas_json_print(b);
             return 0;
         }
-        printf(_("Bajar volumen   : %s\nJuegos en llamadas: %s\nNivel           : %d%%\nMúsica          : %s\n"
+        printf(_("Bajar volumen   : %s\nMúsica con juegos: %s\nJuegos en llamadas: %s\nNivel           : %d%%\nMúsica          : %s\n"
                "Llamadas        : %s\nLlamadas con micro (navegador): %s\n"),
-               atlas_conf_bool("duck.enabled") ? _("sí") : _("no"), atlas_conf_bool("duck.games") ? _("sí") : _("no"),
+               atlas_conf_bool("duck.enabled") ? _("sí") : _("no"),
+               atlas_conf_bool("duck.with_games") ? _("sí") : _("no"), atlas_conf_bool("duck.games") ? _("sí") : _("no"),
                atlas_conf_int("duck.level"), atlas_conf_get("duck.music_apps"), atlas_conf_get("duck.call_apps"),
                atlas_conf_get("duck.mic_apps"));
         return 0;
     }
-    fprintf(stderr, _("Uso: audio-profile duck [status|on|off|level <5-90>|games on|off]\n"));
+    fprintf(stderr, _("Uso: audio-profile duck [status|on|off|toggle|level <5-90>|with-games on|off|games on|off]\n"));
     return 2;
 }
 

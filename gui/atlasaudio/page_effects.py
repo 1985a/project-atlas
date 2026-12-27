@@ -16,6 +16,7 @@ from .common import (  # noqa: E402
     ctl_int,
     ctl_on,
     dsp_map,
+    last_line,
     lbl,
     page_box,
     page_header,
@@ -99,14 +100,103 @@ class EffectCard(Gtk.Box):
             self._deb(f"FX: {self.key} Playback Volume", int(s.get_value()))
 
 
+class SoftwareEffects(Gtk.Box):
+    """Lo que Atlas hace por software cuando el chip de la tarjeta no trae efectos."""
+
+    def __init__(self, win):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12, visible=False)
+        self.win, self._upd = win, False
+        sv = panel("Smart Volume", icon_name="atlas-mixer-symbolic",
+                   subtitle=tr("Nivela el volumen: sube lo flojo y baja lo fuerte. Lo hace Atlas con EasyEffects."))
+        row = Gtk.Box(spacing=10)
+        self.sv_sw = Gtk.Switch(valign=Gtk.Align.CENTER, tooltip_text="Smart Volume")
+        self.sv_sw.connect("notify::active", self._switched, "smartvol")
+        row.append(self.sv_sw)
+        self.level = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.level.set_hexpand(True)
+        self.level.set_draw_value(False)
+        self.level.add_css_class("accent")
+        self._deb = Debounce(400, lambda v: be.run_async(be.smartvol_level, lambda *_: None, v))
+        self.level.connect("value-changed", self._moved)
+        row.append(self.level)
+        self.value = lbl("—", ["fx-value"], width_chars=4, xalign=1)
+        row.append(self.value)
+        sv.append(row)
+        self.state = lbl("", ["dim", "small"], wrap=True)
+        sv.append(self.state)
+        self.start_btn = Gtk.Button(label=tr("Abrir EasyEffects ahora y al iniciar sesión"), halign=Gtk.Align.START,
+                                    css_classes=["suggested-action"], visible=False)
+        self.start_btn.connect("clicked", self._start_easyeffects)
+        sv.append(self.start_btn)
+        self.append(sv)
+
+        duck = panel(tr("Bajar la música cuando suena otra cosa"), icon_name="atlas-mixer-symbolic",
+                     subtitle=tr("Con un juego, un vídeo o una llamada, la música de MPD baja y luego vuelve sola. "
+                                 "No necesita EasyEffects. Más ajustes en Opciones."))
+        self.duck_sw = Gtk.Switch(halign=Gtk.Align.START,
+                                  tooltip_text=tr("Bajar la música cuando suena otra cosa"))
+        self.duck_sw.connect("notify::active", self._switched, "duck")
+        duck.append(self.duck_sw)
+        self.append(duck)
+
+    def load(self):
+        be.run_async(lambda: {k: be.feature_status(k) for k in ("smartvol", "duck", "ee")}, self._show)
+
+    def _show(self, st, err):
+        if err or not st:
+            return
+        sv, ee = st["smartvol"], st["ee"].get("state")
+        self._upd = True
+        self.sv_sw.set_active(bool(sv.get("enabled")))
+        self.level.set_value(sv.get("level", 74))
+        self.value.set_label(str(int(self.level.get_value())))
+        self.level.set_sensitive(bool(sv.get("enabled")) and sv.get("mode") == "normal")
+        self.duck_sw.set_active(bool(st["duck"].get("enabled")))
+        self._upd = False
+        self.state.set_label(software_state(sv, ee))
+        self.start_btn.set_visible(bool(sv.get("enabled")) and ee in ("closed", "stuck"))   # si falta, lo dice la barra
+
+    def _switched(self, sw, _p, feature):
+        if not self._upd:
+            be.run_async(be.feature_set, lambda *_: self.load(), feature, sw.get_active())
+
+    def _moved(self, scale):
+        self.value.set_label(str(int(scale.get_value())))
+        if not self._upd:
+            self._deb(int(scale.get_value()))
+
+    def _start_easyeffects(self, _button):
+        self.start_btn.set_sensitive(False)
+
+        def done(r, err):
+            self.start_btn.set_sensitive(True)
+            if err or not r or r[0] != 0:
+                self.win.toast(tr("No pude abrir EasyEffects: {0}").format(last_line(r, err)))
+            self.load()
+        be.run_async(be.ee_autostart, done, True)
+
+
+def software_state(sv: dict, ee: str | None) -> str:
+    """Una frase con lo que hace ahora Smart Volume por software."""
+    if not sv.get("enabled"):
+        return tr("Apagado.")
+    if ee == "missing":
+        return tr("No actúa: falta instalar EasyEffects (easyeffects y lsp-plugins-lv2).")
+    if ee != "running":
+        return tr("No actúa: EasyEffects está cerrado.")
+    if sv.get("game_paused"):
+        return tr("En pausa mientras juegas, para no aplastar el sonido del juego.")
+    return tr("Actuando ahora.")
+
+
 class EffectsPage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win = win
         self._upd = False
         box = page_box()
-        box.append(page_header(tr("Efectos"), tr("Procesado por hardware en el DSP de la tarjeta: no consume CPU ni "
-                                          "añade latencia."),
+        box.append(page_header(tr("Efectos"), tr("Los del chip de tu tarjeta o, si no trae, los que Atlas hace por "
+                                          "software."),
                                           "atlas-effects-symbolic"))
         bar = panel()
         row = Gtk.Box(spacing=10)
@@ -142,13 +232,13 @@ class EffectsPage(Gtk.Box):
         self.reset_btn.set_visible(False)
         orow.append(self.reset_btn)
         bar.append(orow)
+        self.bar = bar   # solo con efectos en el chip
         box.append(bar)
         self.grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3,
                                 min_children_per_line=1, column_spacing=12, row_spacing=12, homogeneous=True)
         box.append(self.grid)
-        self.missing = lbl("", ["warnbox"], wrap=True)
-        self.missing.set_visible(False)
-        box.append(self.missing)
+        self.software = SoftwareEffects(win)
+        box.append(self.software)
         self.append(scrolled(box))
         self.cards = {}
         self.preset_names = []
@@ -171,10 +261,10 @@ class EffectsPage(Gtk.Box):
                 if key in ("Equalizer",):
                     continue
                 fx[key] = {"switch": m[name], "volume": m.get(f"FX: {key} Playback Volume")}
+        for w, on in ((self.bar, fx), (self.grid, fx), (self.software, not fx)):
+            w.set_visible(bool(on))
         if not fx:
-            self.missing.set_label(tr("Esta tarjeta no expone efectos por hardware. Los perfiles siguen ajustando "
-                                   "la latencia de PipeWire."))
-            self.missing.set_visible(True)
+            self.software.load()
         order = ["Surround", "Crystalizer", "Dialog Plus", "Smart Volume", "X-Bass"]
         keys = [k for k in order if k in fx] + [k for k in fx if k not in order]
         # se reconstruye siempre: un perfil cambia también modo y crossover

@@ -81,6 +81,8 @@ int atlas_duck_is_music(const AtlasAutoStream *s, const char *music_apps);
 int atlas_duck_is_call(const AtlasAutoStream *s, const char *music_apps, const char *call_apps);
 /* ¿Es un juego (rol game, Steam o perfil de juego según las reglas)? */
 int atlas_duck_is_game(const AtlasAutoStream *s);
+/* ¿Baja la música? Un vídeo o una llamada; un juego, si with_games. */
+int atlas_duck_covers_music(const AtlasAutoStream *s, const char *music_apps, const char *call_apps, int with_games);
 /* ¿Esta captura de micrófono es una llamada? (navegador o app de llamadas) */
 int atlas_duck_capture_is_call(const char *binary, const char *mic_apps, const char *call_apps);
 /* ¿Hay que bajar este stream? Música: con vídeo o llamada; juego: solo con

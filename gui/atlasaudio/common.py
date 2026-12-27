@@ -257,6 +257,14 @@ def with_card_names(text: str) -> str:
     return text
 
 
+def last_line(r, err) -> str:
+    """Última línea de una respuesta de la CLI (o el error)."""
+    if err:
+        return str(err)
+    text = (r[1] if isinstance(r, tuple) else str(r or "")).strip()
+    return text.splitlines()[-1] if text else tr("Hecho")
+
+
 class Debounce:
     """Agrupa cambios rápidos de deslizadores en una sola acción."""
 

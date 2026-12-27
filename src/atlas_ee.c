@@ -16,6 +16,8 @@
 #include "atlas_i18n.h"
 #include "atlas_ee.h"
 #include "atlas_eq.h"
+#include "atlas_deps.h"
+#include "atlas_smartvol.h"
 
 #define EE_STOP_WAIT_MS 3000
 #define EE_START_WAIT_MS 8000
@@ -384,23 +386,49 @@ static int launcher(int on)
     return 0;
 }
 
+AtlasEeAction atlas_ee_action(int state, int starting, int needed)
+{
+    if (state == ATLAS_EE_STUCK)
+        return ATLAS_EE_REOPEN;
+    return state == ATLAS_EE_CLOSED && !starting && needed ? ATLAS_EE_OPEN : ATLAS_EE_LEAVE;
+}
+
+/* ¿Lo usa algo de lo que Atlas tiene encendido? */
+static int ee_needed(void)
+{
+    return atlas_conf_bool("eq.enabled") ||
+           (atlas_conf_bool("smartvol.enabled") && atlas_sv_engine(NULL) == ATLAS_SV_ENGINE_SW);
+}
+
+static int open_closed(void)
+{
+    if (ee_start() != 0) {
+        printf(_("EasyEffects estaba cerrado y no pude abrirlo.\n"));
+        return 1;
+    }
+    printf(_("EasyEffects estaba cerrado: abierto y responde.\n"));
+    atlas_notify("audio-card", _("EasyEffects estaba cerrado"),
+                 _("Atlas lo abrió: hace falta para el ecualizador y Smart Volume. Se cambia en Opciones."));
+    return 0;
+}
+
 static int check(int repair, int quiet)
 {
     int st = atlas_eq_easyeffects_state();
+    AtlasEeAction action;
 
     if (st == ATLAS_EE_STUCK) {
         /* un momento ocupado no es un bloqueo: segunda oportunidad */
         atlas_msleep(EE_CHECK_RETRY_MS);
         st = atlas_eq_easyeffects_state();
     }
-    if (st != ATLAS_EE_STUCK) {
-        if (!quiet)
+    action = atlas_ee_action(st, st == ATLAS_EE_CLOSED && ee_running(), atlas_conf_bool("ee.keep_open") && ee_needed());
+    if (repair && action == ATLAS_EE_OPEN)
+        return open_closed();
+    if (action != ATLAS_EE_REOPEN || !repair) {
+        if (!quiet || st == ATLAS_EE_STUCK)
             printf(_("EasyEffects: %s\n"), state_name(st));
-        return 0;
-    }
-    if (!repair) {
-        printf(_("EasyEffects: %s\n"), state_name(st));
-        return 1;
+        return st == ATLAS_EE_STUCK;
     }
     if (atlas_ee_restart() == 0) {
         printf(_("EasyEffects estaba bloqueado: reiniciado y responde.\n"));
@@ -428,6 +456,7 @@ int atlas_cmd_ee(int argc, char **argv)
             atlas_json_kv_bool(b, "autostart", atlas_runl(NULL, 3000, "systemctl", "--user", "is-enabled", "--quiet",
                                                           ATLAS_EE_UNIT, NULL) == 0);
             atlas_json_kv_bool(b, "watchdog", atlas_conf_int("ee.watchdog_seconds") > 0);
+            atlas_json_kv_bool(b, "keep_open", atlas_conf_bool("ee.keep_open"));
             atlas_json_kv_str(b, "output_device", dev);
             atlas_json_kv_str(b, "blocklist", bl);
             json_builder_end_object(b);
@@ -479,13 +508,18 @@ int atlas_cmd_ee(int argc, char **argv)
     }
     if (!strcmp(sub, "launcher") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off")))
         return launcher(!strcmp(argv[1], "on"));
+    if (!strcmp(sub, "keep-open") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
+        atlas_conf_set("ee.keep_open", !strcmp(argv[1], "on") ? "yes" : "no");
+        printf(_("Abrir EasyEffects si está cerrado: %s\n"), !strcmp(argv[1], "on") ? _("sí") : _("no"));
+        return 0;
+    }
     if (!strcmp(sub, "watchdog") && argc > 1 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         atlas_conf_set("ee.watchdog_seconds", !strcmp(argv[1], "on") ? "120" : "0");
         printf(_("Vigilancia de EasyEffects: %s\n"), !strcmp(argv[1], "on") ? _("activa") : "apagada");
         return 0;
     }
     fprintf(stderr, _("Uso: audio-profile ee [status|check [--repair]|restart|autostart on|off|"
-                    "launcher on|off|watchdog on|off]\n"));
+                    "launcher on|off|watchdog on|off|keep-open on|off]\n"));
     return 2;
 }
 
@@ -493,7 +527,8 @@ void atlas_ee_watchdog(const char *self_exe)
 {
     char *argv[] = { (char *)self_exe, "ee", "check", "--repair", "--quiet", NULL };
 
-    if (!self_exe || !*self_exe || !atlas_conf_bool("eq.enabled") || !ee_running())
+    if (!self_exe || !*self_exe || atlas_conf_int("ee.watchdog_seconds") <= 0 ||
+        (!atlas_conf_bool("ee.keep_open") && !ee_running()))
         return;
     /* la consulta puede tardar unos segundos: otro proceso, el daemon no espera */
     g_spawn_async(NULL, argv, NULL, G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, NULL, NULL);

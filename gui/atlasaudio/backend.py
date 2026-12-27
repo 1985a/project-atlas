@@ -530,12 +530,30 @@ def ee_restart():
     return run("ee", "restart", json_out=False, timeout=60)
 
 
+def ee_keep_open(on: bool):
+    return run("ee", "keep-open", "on" if on else "off", json_out=False)
+
+
+def deps_missing() -> list[str]:
+    """Paquetes que faltan para que todo funcione."""
+    return [d["package"] for d in feature_status("deps").get("missing", [])]
+
+
+def deps_install():
+    """Abre una terminal que los instala (pide la contraseña y confirmación ahí)."""
+    return run("deps", "install", "--terminal", json_out=False)
+
+
 def ee_autostart(on: bool):
     return run("ee", "autostart", "on" if on else "off", json_out=False, timeout=60)
 
 
 def ee_watchdog(on: bool):
     return run("ee", "watchdog", "on" if on else "off", json_out=False)
+
+
+def duck_with_games(on: bool):
+    return run("duck", "with-games", "on" if on else "off", json_out=False)
 
 
 def duck_level(pct: int):

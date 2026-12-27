@@ -35,6 +35,11 @@ int atlas_list_has(const char *list, const char *item);
 int atlas_list_add(char *list, size_t n, const char *item);      /* 1 si cambió */
 int atlas_list_remove(char *list, size_t n, const char *item);   /* 1 si cambió */
 
+typedef enum { ATLAS_EE_LEAVE = 0, ATLAS_EE_OPEN, ATLAS_EE_REOPEN } AtlasEeAction;
+/* Qué hacer con EasyEffects según su estado (ATLAS_EE_*). starting: el proceso
+ * existe pero aún no atiende. needed: algo de Atlas lo usa y ee.keep_open=yes. */
+AtlasEeAction atlas_ee_action(int state, int starting, int needed);
+
 /* --- con efectos --- */
 int atlas_ee_restart(void);
 /* Lee una clave de la configuración de EasyEffects (easyeffectsrc). */
