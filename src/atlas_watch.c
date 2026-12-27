@@ -346,6 +346,7 @@ static void on_prepare_for_sleep(GDBusConnection *c, const gchar *sender, const 
  * Si la suscripción falla, se vuelve al sondeo periódico.
  */
 #define JACK_SETTLE_MS 700
+#define JACK_CHECKS 3
 
 static snd_ctl_t *ctl;
 static guint ctl_src, enforce_src, jack_src;
@@ -379,12 +380,16 @@ static void schedule_enforce(guint ms)
     enforce_src = g_timeout_add(ms, enforce_cb, NULL);
 }
 
+static int jack_checks;   /* repasos que quedan tras un evento del jack */
+
 static gboolean jack_cb(gpointer data)
 {
     (void)data;
-    jack_src = 0;
     if (!sleeping)
         atlas_output_tick(self_exe);
+    if (--jack_checks > 0)
+        return G_SOURCE_CONTINUE;
+    jack_src = 0;
     return G_SOURCE_REMOVE;
 }
 
@@ -428,6 +433,7 @@ static gboolean on_ctl(gint fd, GIOCondition cond, gpointer data)
         /* PipeWire se entera del jack a la vez que Atlas: mirar otra vez sus puertos */
         if (jack_src)
             g_source_remove(jack_src);
+        jack_checks = JACK_CHECKS;
         jack_src = g_timeout_add(JACK_SETTLE_MS, jack_cb, NULL);
     }
     if (any)

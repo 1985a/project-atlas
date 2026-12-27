@@ -24,6 +24,12 @@ void atlas_notify(const char *icon, const char *title, const char *body);
 /* Abre una terminal que ejecuta esta CLI con args (termina en NULL). 0 si se abrió. */
 int atlas_open_terminal(const char *const args[]);
 
+typedef enum { ATLAS_DISPLAY_NONE = 0, ATLAS_DISPLAY_KNOWN, ATLAS_DISPLAY_FOUND } AtlasDisplay;
+/* Deja WAYLAND_DISPLAY o DISPLAY en el entorno. El servicio puede arrancar sin
+ * ellas (el escritorio no se las pasó a systemd): entonces se toman de systemd
+ * o del socket del compositor que conteste (FOUND: systemd no la conoce). */
+AtlasDisplay atlas_display_ensure(void);
+
 /* Daemon, una vez por sesión: avisa si falta algo (en otro proceso). */
 void atlas_deps_watch(const char *self_exe);
 

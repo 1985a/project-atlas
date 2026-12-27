@@ -455,8 +455,12 @@ static void on_answer(GPid pid, gint status, gpointer data)
     if (pid != ask_pid)   /* se desenchufaron antes de contestar */
         return;
     ask_pid = 0;
+    if (code != 0 && code != ASK_SPEAKERS) {
+        printf(_("no se pudo abrir la pregunta de los auriculares (código %d)\n"), code);
+        fflush(stdout);
+    }
     if (atlas_output_set(m, "jack") == 0 && code != 0 && code != ASK_SPEAKERS)
-        notify_output(m, _("Altavoces"));   /* no se pudo abrir la ventana */
+        notify_output(m, _("Altavoces"));
 }
 
 static int ask_start(const char *self_exe)
@@ -466,6 +470,7 @@ static int ask_start(const char *self_exe)
     char option[] = "--ask-output";
     char *argv[] = { path, option, NULL };
 
+    atlas_display_ensure();
     snprintf(path, sizeof(path), "%.*satlas-audio", slash ? (int)(slash - self_exe + 1) : 0, slash ? self_exe : "");
     if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDOUT_TO_DEV_NULL,
                        NULL, NULL, &ask_pid, NULL)) {
@@ -491,10 +496,12 @@ static void log_jack(const char *name, int plugged)
 
 /* Tarjeta manejada por puertos. WirePlumber ya cambia al enchufar: aquí se
  * pregunta y se ponen las capas y presets de la salida que quede. */
+#define PORTS_LOST_MS 40000   /* más que el repaso de 30 s del daemon */
+
 static void ports_tick(const char *self_exe)
 {
     static int last = -2;
-    static long long missing;
+    static long long missing, lost;
     AtlasPortOutput o;
     int before = last, follow = atlas_conf_bool("output.follow_jack");
 
@@ -502,11 +509,20 @@ static void ports_tick(const char *self_exe)
         return;
     missing = 0;
     if (!ports_query(&o)) {
+        /* al enchufar, la salida puede desaparecer un momento: no olvidar aún
+         * cómo estaba el jack, o el cambio pasaría sin preguntar */
+        if (last != -2 && (!lost || atlas_now_ms() - lost < PORTS_LOST_MS)) {
+            if (!lost)
+                lost = atlas_now_ms();
+            return;
+        }
+        lost = 0;
         missing = atlas_now_ms();
         last = -2;
         ask_cancel();
         return;
     }
+    lost = 0;
     last = o.plugged;
     if (before != -2 && before != o.plugged && o.plugged >= 0 && follow) {
         log_jack(o.hp_port, o.plugged);

@@ -5,8 +5,12 @@
 #include "test_fixture.h"
 #include "test_common.h"
 
+#include <sys/socket.h>
+#include <sys/un.h>
+
 #include "atlas.h"
 #include "atlas_audio.h"
+#include "atlas_deps.h"
 #include "atlas_output.h"
 
 static const char *PACTL =
@@ -193,6 +197,45 @@ static void test_manual_and_foreign_change(void)
     TEST_ASSERT_EQ_INT(3, asked());
 }
 
+/* al enchufar, la salida desaparece un instante: la pregunta no se pierde */
+static void test_sink_blinks(void)
+{
+    int before = asked();
+
+    plug(0);
+    atlas_output_tick(self_exe);
+    answer(10);
+    plug(1);
+    fx_write("sinks.json", "[]");
+    atlas_output_tick(self_exe);
+    TEST_ASSERT_EQ_INT(before, asked());
+    fx_write("sinks.json", SINKS);
+    atlas_output_tick(self_exe);
+    wait_answer();
+    TEST_ASSERT_EQ_INT(before + 1, asked());
+    TEST_ASSERT(port_is("analog-output-speaker"));
+}
+
+/* el servicio arrancó sin pantalla en el entorno: la encuentra por su socket */
+static void test_display(void)
+{
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    int dead = socket(AF_UNIX, SOCK_STREAM, 0), live = socket(AF_UNIX, SOCK_STREAM, 0);
+
+    unsetenv("DISPLAY");
+    unsetenv("WAYLAND_DISPLAY");
+    snprintf(sa.sun_path, sizeof(sa.sun_path), "%s/wayland-0", fx_root);
+    TEST_ASSERT_EQ_INT(0, bind(dead, (struct sockaddr *)&sa, sizeof(sa)));
+    close(dead);   /* de una sesión anterior: nadie contesta */
+    snprintf(sa.sun_path, sizeof(sa.sun_path), "%s/wayland-3", fx_root);
+    TEST_ASSERT_EQ_INT(0, bind(live, (struct sockaddr *)&sa, sizeof(sa)));
+    TEST_ASSERT_EQ_INT(0, listen(live, 4));
+    TEST_ASSERT_EQ_INT(ATLAS_DISPLAY_FOUND, atlas_display_ensure());
+    TEST_ASSERT_EQ_STR("wayland-3", getenv("WAYLAND_DISPLAY"));
+    TEST_ASSERT_EQ_INT(ATLAS_DISPLAY_KNOWN, atlas_display_ensure());
+    close(live);
+}
+
 static void test_owned_controls(void)
 {
     TEST_ASSERT_EQ_INT(1, atlas_output_port_control(0, "Headphone Playback Switch"));
@@ -226,6 +269,8 @@ int main(void)
     test_plug_and_ask();
     test_without_question();
     test_manual_and_foreign_change();
+    test_sink_blinks();
+    test_display();
     test_owned_controls();
     setenv("PATH", real_path, 1);   /* fx_teardown usa rm */
     free(real_path);

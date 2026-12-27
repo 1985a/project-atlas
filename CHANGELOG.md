@@ -13,6 +13,7 @@
 - EasyEffects cerrado: si el ecualizador o Smart Volume lo necesitan, Atlas lo abre y avisa (se quita en Opciones).
 - Si falta EasyEffects, sus complementos u otro programa que Atlas usa, avisa al iniciar sesión y la ventana ofrece instalarlos (`audio-profile deps install`, en Arch Linux).
 - El atajo `b` del modo Audio de sway vuelve a encender esa función; antes solo la apagaba.
+- La pregunta de los auriculares sale también cuando el escritorio no pasó la pantalla a los servicios de systemd; Atlas la busca, igual que para abrir EasyEffects. Si no se puede abrir, lo avisa en vez de callarse.
 - `eq why` acepta también la URL de una emisora.
 - `make deps-arch` y una línea de `pacman` en el README instalan todas las dependencias en Arch Linux.
 

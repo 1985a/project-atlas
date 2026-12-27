@@ -233,6 +233,10 @@ static int ee_start(void)
 
     if (!atlas_have_cmd("easyeffects"))
         return -1;
+    /* EasyEffects necesita la pantalla también sin ventana */
+    if (atlas_display_ensure() == ATLAS_DISPLAY_FOUND)
+        atlas_runl(NULL, 3000, "systemctl", "--user", "import-environment",
+                   getenv("WAYLAND_DISPLAY") ? "WAYLAND_DISPLAY" : "DISPLAY", NULL);
     if (unit_installed(ATLAS_EE_UNIT))
         rc = atlas_runl(NULL, 10000, "systemctl", "--user", "start", ATLAS_EE_UNIT, NULL);
     else

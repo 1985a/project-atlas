@@ -1193,6 +1193,7 @@
  "no registrada": "not registered",
  "no registrada (%s)": "not registered (%s)",
  "no se pudieron leer: %s": "could not be read: %s",
+ "no se pudo abrir la pregunta de los auriculares (código %d)\n": "could not open the headphones question (code %d)\n",
  "no se pudo escribir %s": "could not write %s",
  "no se pudo lanzar pw-cat": "could not launch pw-cat",
  "no se pudo recuperar automáticamente; revisa el informe": "could not recover automatically; check the report",

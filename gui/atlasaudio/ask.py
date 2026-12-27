@@ -23,7 +23,7 @@ from .i18n import tr  # noqa: E402
 from .style import CSS, CSS_ACCENT_OLD, CSS_ACCENT_VARS  # noqa: E402
 
 # los mismos valores que espera src/atlas_output.c
-HEADPHONES, SPEAKERS = 0, 10
+HEADPHONES, FAILED, SPEAKERS = 0, 1, 10
 WAIT_S = 20
 
 
@@ -52,6 +52,7 @@ class AskWindow(Adw.ApplicationWindow):
         box.append(self.wait)
         self.set_content(box)
         self.set_default_widget(first)
+        self.connect("close-request", lambda *_: self._on_answer(HEADPHONES))
         first.grab_focus()
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
@@ -95,10 +96,10 @@ def _load_style():
 
 
 def main(_argv: list[str]) -> int:
-    if not Gtk.init_check():
-        return 1   # sin pantalla: el servicio usa los auriculares y avisa
+    if not Gtk.init_check() or not Gdk.Display.get_default():
+        return FAILED   # sin pantalla: el servicio usa los auriculares y avisa
     app = Adw.Application(application_id=f"{APP_ID}.Ask", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    answer = [HEADPHONES]
+    answer = [FAILED]   # hasta que alguien conteste o se acabe el tiempo
 
     def done(code):
         answer[0] = code

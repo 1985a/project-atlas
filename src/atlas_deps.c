@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <glib.h>
@@ -31,6 +33,74 @@ void atlas_notify(const char *icon, const char *title, const char *body)
         atlas_runl(NULL, 3000, "notify-send", "-a", "Atlas Audio", "-i", icon, title, body, NULL);
 }
 
+static int socket_answers(const char *path)
+{
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    int fd, ok;
+
+    if (snprintf(sa.sun_path, sizeof(sa.sun_path), "%s", path) >= (int)sizeof(sa.sun_path))
+        return 0;
+    fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0)
+        return 0;
+    ok = connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0;
+    close(fd);
+    return ok;
+}
+
+static int display_known(void)
+{
+    const char *w = getenv("WAYLAND_DISPLAY"), *x = getenv("DISPLAY");
+    return (w && *w) || (x && *x);
+}
+
+static void display_from_systemd(void)
+{
+    static const char *const keys[] = { "WAYLAND_DISPLAY=", "DISPLAY=" };
+    char *out = NULL, *line, *save = NULL;
+    size_t i;
+
+    if (atlas_runl(&out, 3000, "systemctl", "--user", "show-environment", NULL) == 0 && out)
+        for (line = strtok_r(out, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
+            for (i = 0; i < G_N_ELEMENTS(keys); i++)
+                if (!strncmp(line, keys[i], strlen(keys[i])) && line[strlen(keys[i])]) {
+                    char name[32];
+                    snprintf(name, sizeof(name), "%.*s", (int)strlen(keys[i]) - 1, keys[i]);
+                    setenv(name, line + strlen(keys[i]), 1);
+                }
+    free(out);
+}
+
+AtlasDisplay atlas_display_ensure(void)
+{
+    const char *run = getenv("XDG_RUNTIME_DIR");
+    char path[PATH_MAX], name[32];
+    int i;
+
+    if (display_known())
+        return ATLAS_DISPLAY_KNOWN;
+    display_from_systemd();
+    if (display_known())
+        return ATLAS_DISPLAY_KNOWN;
+    for (i = 0; run && *run && i < 10; i++) {
+        snprintf(name, sizeof(name), "wayland-%d", i);
+        snprintf(path, sizeof(path), "%s/%s", run, name);
+        if (socket_answers(path)) {
+            setenv("WAYLAND_DISPLAY", name, 1);
+            return ATLAS_DISPLAY_FOUND;
+        }
+    }
+    for (i = 0; i < 10; i++) {
+        snprintf(path, sizeof(path), "/tmp/.X11-unix/X%d", i);
+        if (socket_answers(path)) {
+            snprintf(name, sizeof(name), ":%d", i);
+            setenv("DISPLAY", name, 1);
+            return ATLAS_DISPLAY_FOUND;
+        }
+    }
+    return ATLAS_DISPLAY_NONE;
+}
+
 int atlas_open_terminal(const char *const args[])
 {
     static const char *const terms[] = { "kitty", "foot", "alacritty", "konsole", "xterm" };
@@ -51,6 +121,7 @@ int atlas_open_terminal(const char *const args[])
             term = terms[i];
     if (!term)
         return -1;
+    atlas_display_ensure();
     argv[n++] = (char *)term;
     argv[n++] = (char *)"-e";
     argv[n++] = self;
