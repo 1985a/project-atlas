@@ -156,7 +156,7 @@ class MixerPage(Gtk.Box):
             for s in audio.get("sinks", []):
                 n = s["name"]
                 self.outs_box.append(self._row(
-                    dev_name(s["description"]), n, max(0, s["volume_percent"]), s["mute"],
+                    dev_name(s["description"], n), n, max(0, s["volume_percent"]), s["mute"],
                     lambda v, n=n: be.set_volume("sink", n, v), lambda m, n=n: be.set_mute("sink", n, m),
                     s["default"], lambda n=n: be.set_default("sink", n),
                     device_icon_widget(n, s["description"], "sink")))
@@ -164,7 +164,7 @@ class MixerPage(Gtk.Box):
             for s in audio.get("sources", []):
                 n = s["name"]
                 self.ins_box.append(self._row(
-                    dev_name(s["description"]), n, max(0, s["volume_percent"]), s["mute"],
+                    dev_name(s["description"], n), n, max(0, s["volume_percent"]), s["mute"],
                     lambda v, n=n: be.set_volume("source", n, v), lambda m, n=n: be.set_mute("source", n, m),
                     s["default"], lambda n=n: be.set_default("source", n),
                     device_icon_widget(n, s["description"], "source")))

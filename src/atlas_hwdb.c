@@ -14,22 +14,38 @@
 #include "atlas_audio.h"
 #include "atlas_hwdb.h"
 
+/* ¿El códec sirve como nombre? «Realtek ALC3246» sí; «Generic», «ID 5a» no. */
+static int codec_is_name(const char *codec)
+{
+    return codec && *codec && strncasecmp(codec, "Generic", 7) != 0 && strncmp(codec, "ID ", 3) != 0;
+}
+
+/* «Built-in Audio» (PipeWire lo traduce): no dice qué tarjeta es. */
+static int generic_description(const char *d)
+{
+    return !d || !*d || strcasestr(d, "built-in audio") || strcasestr(d, "audio interno") ||
+           strcasestr(d, "audio integrado");
+}
+
 void atlas_hwdb_display_name(const char *db_name, const char *codec, const char *description, char *out, size_t n)
 {
     const char *open_b = description ? strchr(description, '[') : NULL;
     const char *close_b = open_b ? strchr(open_b, ']') : NULL;
-    const char *slash = open_b ? memchr(open_b, '/', close_b ? (size_t)(close_b - open_b) : 0) : NULL;
+    int one_model = close_b && !memchr(open_b, '/', (size_t)(close_b - open_b));
+    const char *name = description ? description : "";
 
     if (!n)
         return;
+    /* "Chip [Modelo]" ya dice el modelo; "[Recon3D / Z-Series / AE-5 Plus]" vale para
+     * varios y "Built-in Audio" o "Starship/Matisse HD Audio Controller" para ninguno:
+     * el driver sí sabe qué chip es. En las salidas HDMI, el nombre de la gráfica es más
+     * claro que su códec ("Nvidia GPU 9a HDMI/DP"), salvo que sea genérico. */
     if (db_name && *db_name)
-        snprintf(out, n, "%s", db_name);
-    else if (slash && codec && *codec)
-        /* "CA0132 Sound Core3D [Recon3D / Z-Series / AE-5 Plus]": el nombre PCI vale
-         * para varios modelos; el driver sabe cuál es (lo distingue por el subsistema) */
-        snprintf(out, n, "%s", codec);
-    else
-        snprintf(out, n, "%s", description ? description : "");
+        name = db_name;
+    else if (codec_is_name(codec) &&
+             (generic_description(description) || (!one_model && !strcasestr(codec, "HDMI"))))
+        name = codec;
+    snprintf(out, n, "%s", name);
 }
 
 const char *atlas_match_name(AtlasMatchResult r)

@@ -291,7 +291,7 @@ class MainWindow(Adw.ApplicationWindow):
             set_hb_chip(self.prof_pill, (cur or {}).get("icon") or "atlas-profiles-symbolic")
             sink = next((s for s in h.get("audio", {}).get("sinks", []) if s.get("default")), None)
             self.default_sink = sink["name"] if sink else None
-            self.dev_lbl.set_label(dev_name(sink["description"]) if sink else "")
+            self.dev_lbl.set_label(dev_name(sink["description"], sink["name"]) if sink else "")
             self.dev_chip.set_visible(sink is not None and self.level == WIDE)
             # el nombre técnico completo sigue a mano, al pasar el ratón
             self.dev_chip.set_tooltip_text(sink["description"] if sink else None)

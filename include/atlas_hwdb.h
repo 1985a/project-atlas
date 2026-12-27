@@ -79,9 +79,8 @@ typedef enum {
 
 const char *atlas_match_name(AtlasMatchResult r);
 /* Nombre real de la tarjeta para mostrar: el de la Hardware DB si la
- * reconoce sin dudas; si no, el del códec que da el driver cuando el
- * nombre PCI es ambiguo ("[Recon3D / Z-Series / AE-5 Plus]"); si no, la
- * descripción de siempre. */
+ * reconoce sin dudas; si no, el chip que da el driver («Realtek ALC3246»),
+ * salvo que la descripción ya diga el modelo o sea una salida HDMI. */
 void atlas_hwdb_display_name(const char *db_name, const char *codec, const char *description, char *out, size_t n);
 
 int atlas_hw_discover(AtlasHwDevice *out, int max);    /* respeta ATLAS_SYS_ROOT / ATLAS_PROC_ROOT */

@@ -210,26 +210,41 @@ def xover_hz(v: int) -> int:
     return (int(v) + 1) * 10
 
 
-# nombre real de cada tarjeta (Hardware DB o driver): descripción de PipeWire -> nombre
+# nombre real de cada tarjeta (Hardware DB o driver), por su descripción de PipeWire y por su
+# dirección («pci-0000_00_1f.3»): dos tarjetas pueden llamarse igual («Built-in Audio»)
 _CARD_NAMES: dict[str, str] = {}
+_NODE_NAMES: dict[str, tuple[str, str]] = {}
 
 
 def set_card_names(devs):
-    """Guarda el nombre real de las tarjetas que lo tienen (audio-profile devices → display_name)."""
+    """Guarda el nombre real de las tarjetas (audio-profile devices → display_name)."""
     _CARD_NAMES.clear()
+    _NODE_NAMES.clear()
+    names: dict[str, set] = {}
     for d in devs or []:
         desc, name = d.get("description") or "", d.get("display_name") or ""
-        if desc and name and name != desc:
+        if not desc or not name:
+            continue
+        names.setdefault(desc, set()).add(name)
+        card = d.get("pipewire_card") or ""
+        if card.startswith("alsa_card."):
+            _NODE_NAMES[card.removeprefix("alsa_card.")] = (desc, name)
+    for desc, found in names.items():
+        name = next(iter(found))
+        if len(found) == 1 and name != desc:
             _CARD_NAMES[desc] = name
 
 
-def dev_name(desc: str) -> str:
+def dev_name(desc: str, node: str = "") -> str:
     """'CA0132 Sound Core3D [...] (...) Analog Surround 5.1' -> 'Creative Sound Blaster Z · Analog Surround 5.1'.
 
-    Si no se conoce el nombre real de la tarjeta, se muestra como hasta ahora (short_dev).
+    `node` es el nombre del nodo de PipeWire («alsa_output.pci-0000_00_1f.3.analog-stereo»): dice de qué
+    tarjeta es aunque haya dos con la misma descripción. Si no se conoce la tarjeta, vale short_dev.
     """
-    for card, name in _CARD_NAMES.items():
-        if desc.startswith(card):
+    address = node.partition(".")[2]
+    known = [v for card, v in _NODE_NAMES.items() if address.startswith(card + ".")]
+    for card, name in known or _CARD_NAMES.items():
+        if name != card and desc.startswith(card):
             rest = desc[len(card):].strip()
             return f"{name} · {rest}" if rest else name
     return short_dev(desc)

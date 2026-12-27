@@ -113,7 +113,7 @@ class DeviceCard(Gtk.Box):
                 self._lead_for = self.name
                 clear(self.lead)
                 self.lead.append(device_icon_widget(self.name, node["description"], self.kind, 34))
-            self.dev.set_label(dev_name(node["description"]))
+            self.dev.set_label(dev_name(node["description"], self.name))
             self.dev.set_tooltip_text(node["description"])
             v = max(0, node.get("volume_percent", 0))
             if not self.scale.has_css_class("dragging"):

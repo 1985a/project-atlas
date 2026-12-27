@@ -251,9 +251,18 @@ static void test_display_name(void)
     /* sin ficha: el códec del driver, porque el nombre PCI vale para varios modelos */
     atlas_hwdb_display_name("", "Sound Blaster AE-5", pci, out, sizeof(out));
     TEST_ASSERT_EQ_STR("Sound Blaster AE-5", out);
-    /* nombre PCI claro: se queda como estaba (el códec es solo el chip) */
+    /* «Built-in Audio» o el nombre del chipset no dicen qué tarjeta es: el chip sí */
+    atlas_hwdb_display_name("", "Realtek ALC3246", "Built-in Audio", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Realtek ALC3246", out);
+    atlas_hwdb_display_name("", "Realtek ALC3246", "Audio Interno", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Realtek ALC3246", out);
+    atlas_hwdb_display_name("", "Intel Kabylake HDMI", "Built-in Audio", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Intel Kabylake HDMI", out);
+    atlas_hwdb_display_name("", "Generic", "Built-in Audio", out, sizeof(out));
+    TEST_ASSERT_EQ_STR("Built-in Audio", out);
     atlas_hwdb_display_name("", "Realtek ALC1220", "Starship/Matisse HD Audio Controller", out, sizeof(out));
-    TEST_ASSERT_EQ_STR("Starship/Matisse HD Audio Controller", out);
+    TEST_ASSERT_EQ_STR("Realtek ALC1220", out);
+    /* HDMI: la gráfica es más clara que su códec */
     atlas_hwdb_display_name(NULL, "Nvidia GPU 9a HDMI/DP", "GA102 High Definition Audio Controller", out,
                             sizeof(out));
     TEST_ASSERT_EQ_STR("GA102 High Definition Audio Controller", out);
@@ -263,7 +272,10 @@ static void test_display_name(void)
     /* corchetes sin "/" (un solo modelo): lo de siempre */
     atlas_hwdb_display_name("", "X", "Chip [Modelo Uno]", out, sizeof(out));
     TEST_ASSERT_EQ_STR("Chip [Modelo Uno]", out);
+    /* sin descripción: el chip, y si tampoco, nada */
     atlas_hwdb_display_name("", "X", NULL, out, sizeof(out));
+    TEST_ASSERT_EQ_STR("X", out);
+    atlas_hwdb_display_name("", "", NULL, out, sizeof(out));
     TEST_ASSERT_EQ_STR("", out);
 }
 
