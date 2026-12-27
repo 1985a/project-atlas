@@ -235,6 +235,16 @@ static void test_radio(void)
     TEST_ASSERT_EQ_STR("", out);
     TEST_ASSERT_EQ_INT(0, atlas_np_text_family(&map, "", out, sizeof(out)));
 
+    /* en un nombre, «house» o «club» son palabras corrientes */
+    TEST_ASSERT_EQ_INT(0, atlas_np_station_name_family(&map, "From the house", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("", out);
+    TEST_ASSERT_EQ_INT(0, atlas_np_station_name_family(&map, "Club Social Radio", out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(0, atlas_np_station_name_family(&map, NULL, out, sizeof(out)));
+    TEST_ASSERT_EQ_INT(1, atlas_np_station_name_family(&map, "Salsa Club", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("salsa", out);
+    TEST_ASSERT_EQ_INT(1, atlas_np_station_name_family(&map, "Hip-Hop Nation", out, sizeof(out)));
+    TEST_ASSERT_EQ_STR("urbano", out);
+
     /* cabeceras: tras una redirección vale la última respuesta */
     TEST_ASSERT_EQ_INT(1, atlas_np_icy_genre("HTTP/1.0 302 Found\r\nLocation: x\r\n\r\nHTTP/1.0 200 OK\r\n"
                                              "Icy-Name: X\r\nIcy-Genre: House,Dance\r\n\r\n", out, sizeof(out)));
@@ -282,6 +292,7 @@ static void test_radio_mpd(void)
         "file: http://127.0.0.1:1/live\nName: Radio Uno\nTitle: X - Y\nGenre: Salsa\n",
         "file: http://127.0.0.1:1/live\nName: Rock FM\nTitle: X - Y\n",
         "file: http://127.0.0.1:1/live\nTitle: Noticias\n",
+        "file: http://127.0.0.1:1/live\nName: From the house\nTitle: X - Y\n",
         "file: Jazz/x.flac\nduration: 10.0\n",
         NULL };
     char dir[] = "/tmp/atlas-np-XXXXXX", sock[64], fam[32], why[256];
@@ -305,6 +316,8 @@ static void test_radio_mpd(void)
         TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
         TEST_ASSERT_EQ_STR(ATLAS_NP_RADIO, fam);
         TEST_ASSERT_NOT_NULL(strstr(why, "127.0.0.1:1"));  /* sin nombre: se dice el servidor */
+        TEST_ASSERT_EQ_INT(ATLAS_NP_FAMILY, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
+        TEST_ASSERT_EQ_STR(ATLAS_NP_RADIO, fam);           /* el nombre no la hace electrónica */
         TEST_ASSERT_EQ_INT(ATLAS_NP_NONE, atlas_np_mpd_family(fam, sizeof(fam), why, sizeof(why)));
         TEST_ASSERT_EQ_STR("", fam);                       /* un archivo sigue como antes */
         kill(pid, SIGKILL);

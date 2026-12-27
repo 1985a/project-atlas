@@ -98,6 +98,24 @@ int atlas_np_text_family(const AtlasGenreMap *m, const char *text, char *fam, si
     return 0;
 }
 
+int atlas_np_station_name_family(const AtlasGenreMap *m, const char *name, char *fam, size_t n)
+{
+    /* géneros que en un nombre suelen ser otra cosa («From the house», «Club Social») */
+    static const char *const common[] = { "house", "club", "trap", "drill", "urban", "progressive", "indie",
+                                          "hardcore", "emo", "dance", "electric", "romantic" };
+    char norm[256], rest[256] = "", *word, *save = NULL;
+    size_t i, o = 0;
+
+    atlas_genre_normalize(name ? name : "", norm, sizeof(norm));
+    for (word = strtok_r(norm, " ", &save); word; word = strtok_r(NULL, " ", &save)) {
+        for (i = 0; i < sizeof(common) / sizeof(common[0]) && strcmp(word, common[i]); i++)
+            ;
+        if (i == sizeof(common) / sizeof(common[0]))
+            o += (size_t)snprintf(rest + o, sizeof(rest) - o, "%s%s", o ? " " : "", word);
+    }
+    return atlas_np_text_family(m, rest, fam, n);
+}
+
 int atlas_np_icy_genre(const char *headers, char *out, size_t n)
 {
     static const char key[] = "icy-genre:";
@@ -821,13 +839,9 @@ static int resolve_radio(AtlasMpd *c, const char *info, char *fam, size_t n, cha
     else
         snprintf(label, sizeof(label), "%.*s", (int)strcspn(host, "/?"), host);
 
-    /* 1. la emisora dice qué pone: etiqueta, nombre o cabecera del servidor */
+    /* 1. la emisora dice qué pone: etiqueta o cabecera del servidor */
     if (atlas_np_text_family(genre_map(), genre, fam, n)) {
         snprintf(why, wn, _("etiqueta «%s»"), genre);
-        return ATLAS_NP_FAMILY;
-    }
-    if (atlas_np_text_family(genre_map(), name, fam, n)) {
-        snprintf(why, wn, _("nombre de la emisora «%s»"), label);
         return ATLAS_NP_FAMILY;
     }
     if (is_station_url(file)) {
@@ -858,7 +872,12 @@ static int resolve_radio(AtlasMpd *c, const char *info, char *fam, size_t n, cha
         if (r != ATLAS_NP_NONE)
             return r;
     }
-    /* 3. sin más pistas: el preset pensado para radio */
+    /* 3. el nombre, que cada cual elige como quiere: solo si no hay nada mejor */
+    if (atlas_np_station_name_family(genre_map(), name, fam, n)) {
+        snprintf(why, wn, _("nombre de la emisora «%s»"), label);
+        return ATLAS_NP_FAMILY;
+    }
+    /* 4. sin más pistas: el preset pensado para radio */
     snprintf(fam, n, "%s", ATLAS_NP_RADIO);
     snprintf(why, wn, _("emisora «%s» sin género conocido"), label);
     return ATLAS_NP_FAMILY;

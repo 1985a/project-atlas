@@ -9,9 +9,9 @@
  *   del artista en la biblioteca → votación con su carpeta → caché de
  *   internet (MusicBrainz, luego iTunes) → nada (preset base).
  * Emisoras de internet (URL sin duración; la ruta no dice nada):
- *   etiqueta Genre → nombre de la emisora → género que anuncia su servidor
- *   (icy-genre) → artista de la canción («Artista - Título») en la
- *   biblioteca y en internet → familia «radio», que siempre tiene preset.
+ *   etiqueta Genre → género que anuncia su servidor (icy-genre) → artista
+ *   de la canción («Artista - Título») en la biblioteca y en internet →
+ *   nombre de la emisora → familia «radio», que siempre tiene preset.
  *   Se decide de nuevo con cada canción, no solo al cambiar de emisora.
  *   Las votaciones se guardan en memoria (tablas acotadas) y se olvidan si
  *   MPD avisa de que cambió la base de datos.
@@ -52,6 +52,9 @@ int atlas_np_radio_artist(const char *title, const char *station, char *out, siz
 /* Familia en un texto libre («Salsa FM», «80s Pop Rock»): entero y luego
  * palabra a palabra. 1 = familia, 0 = nada. */
 int atlas_np_text_family(const AtlasGenreMap *m, const char *text, char *fam, size_t n);
+/* Lo mismo para el nombre de una emisora, sin contar las palabras corrientes
+ * que también son un género («From the house» no es música house). */
+int atlas_np_station_name_family(const AtlasGenreMap *m, const char *name, char *fam, size_t n);
 /* Valor de icy-genre en unas cabeceras HTTP (con redirecciones, el último). */
 int atlas_np_icy_genre(const char *headers, char *out, size_t n);
 

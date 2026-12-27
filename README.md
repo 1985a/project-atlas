@@ -178,9 +178,10 @@ audio-profile eq online on|off     # buscar artistas desconocidos en internet
 - **Canciones de MPD**: carpeta (`Salsa/`, `Reggaeton/`...) o extensión de consola, luego
   la etiqueta de género, luego el resto de canciones del artista o de la carpeta y, si no,
   internet (MusicBrainz o iTunes; solo se envía el nombre del artista, con caché).
-- **Emisoras de internet en MPD**: el género que anuncia la emisora (etiqueta, nombre o la
-  cabecera `icy-genre` de su servidor); si no lo dice, el artista de cada canción
-  («Artista - Título»), que se busca igual que en las canciones. Si tampoco, el preset
+- **Emisoras de internet en MPD**: el género que anuncia la emisora (etiqueta o cabecera
+  `icy-genre` de su servidor); si no lo dice, el artista de cada canción («Artista - Título»),
+  que se busca igual que en las canciones; y por último un género claro en su nombre («Salsa
+  FM»; «From the house» no cuenta como música house). Si no hay nada, el preset
   `Atlas_Radio` (voz clara, sin subir los agudos ya comprimidos de la radio). Para fijar una
   emisora a mano, pon una palabra de su nombre en `~/.config/audio-profile/genres.map`
   (p. ej. `electronica *cadena_dance*`). `eq why <URL>` explica qué elegiría.
