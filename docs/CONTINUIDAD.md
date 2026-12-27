@@ -205,9 +205,9 @@ Hecho fuera del repo (configuración del sistema y de EasyEffects), en una sesi�
 Corregido (detalle en CHANGELOG): enlaces en `settings import` (permitían escribir en `~/.bashrc`), clave del móvil
 importable, conexiones sin límite en `remote`, secuencias de terminal en títulos y el último `popen()`. Pruebas de
 ataque en `tests/test_import.py` y `tests/test_remote.py`.
-Pendiente de calidad: partir las funciones más largas (`atlas_cmd_dsp`, `main`, `duck_pass`, `atlas_recover`) y
-`gui/atlasaudio/app.py` (3100 líneas), quitar unas 50 funciones que nadie usa (`ppm_vector`, `ppm_string`,
-`core/ppm_*`), documentar las clases y funciones de la GUI y comprobar tipos con mypy.
+Limpieza: fuera el código sin uso de la v0.1 (`core/ppm_*`, `ppm_vector`, `ppm_string`...), funciones largas en C
+partidas y `app.py` repartido en `page_*.py`, `common.py`, `switches.py` y `style.py`.
+Pendiente de calidad: documentar las clases y funciones de la GUI y comprobar tipos con mypy.
 
 ## Para retomar
 ```bash

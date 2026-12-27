@@ -13,6 +13,10 @@
 - El aviso de avería de la ventana muestra bien los textos con «&» o «<».
 - El ejecutable se compila con más protecciones (pila y tablas de enlace) y ya no usa `popen()`.
 
+### Limpieza interna (2026-12-27)
+- Sin cambios de comportamiento: fuera el código sin uso de la v0.1, las funciones largas en C partidas y la ventana repartida en un módulo por página.
+- `make test` y el lint tardan unos 10 s y 5 s (antes, cerca de un minuto cada uno).
+
 ### Más cambios
 - Inglés: Atlas entero (ventana, bandeja, página del móvil, mensajes de `audio-profile` y nombres de los perfiles) en español o inglés. `audio-profile lang es|en|auto` o Opciones → Idioma; por defecto, español. Las traducciones están en `i18n/en.json` y `make test` falla si falta alguna (`scripts/i18n.py check`).
 - Smart Volume en cualquier tarjeta (`audio-profile smartvol`, página Opciones, doctor): nivelador de la mezcla completa que sube lo flojo y baja lo fuerte, como el de la Sound Blaster Z. Si la tarjeta lo trae, actúa su chip; si no, Atlas lo hace por software en EasyEffects. Modos Normal (con nivel 0–100), Fuerte y Noche; en los juegos se pausa.

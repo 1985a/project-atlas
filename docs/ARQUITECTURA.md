@@ -32,7 +32,7 @@ Guía para quien abre el código por primera vez. Para usar el programa, mira el
 | Carpeta | Contenido |
 |---|---|
 | `src/`, `include/` | Código C. Cada `atlas_X.c` tiene su `include/atlas_X.h`, que explica el módulo en su primer comentario. |
-| `gui/atlasaudio/` | La GUI: `app.py` (ventanas), `backend.py` (llamadas a la CLI), `widgets.py` (dibujos: ecualizador, altavoces). |
+| `gui/atlasaudio/` | La GUI: `app.py` (ventana principal), `page_*.py` (una por página), `common.py` (piezas comunes), `switches.py`, `style.py` (CSS), `backend.py` (llamadas a la CLI), `widgets.py` (dibujos: ecualizador, altavoces). |
 | `tests/` | Pruebas en C. `run-tests.sh` las ejecuta aisladas del usuario real. |
 | `profiles/` | Perfiles de fábrica (`profiles/<id>/profile.conf`). |
 | `hardware/<id>/` | Hardware DB: identidad de cada tarjeta, avisos conocidos y presets DSP. |
