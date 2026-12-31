@@ -14,6 +14,7 @@
 - Si falta EasyEffects, sus complementos u otro programa que Atlas usa, avisa al iniciar sesión y la ventana ofrece instalarlos (`audio-profile deps install`, en Arch Linux).
 - El atajo `b` del modo Audio de sway vuelve a encender esa función; antes solo la apagaba.
 - La pregunta de los auriculares sale también cuando el escritorio no pasó la pantalla a los servicios de systemd; Atlas la busca, igual que para abrir EasyEffects. Si no se puede abrir, lo avisa en vez de callarse.
+- Icono de la bandeja: el clic vuelve a abrir la ventana. Si el icono arrancaba antes que el escritorio no conocía la pantalla y fallaba en silencio; ahora la busca en cada clic y, si no puede abrirla, avisa. En swaybar, que no dibuja menús, el clic derecho también abre la ventana.
 - `eq why` acepta también la URL de una emisora.
 - `make deps-arch` y una línea de `pacman` en el README instalan todas las dependencias en Arch Linux.
 

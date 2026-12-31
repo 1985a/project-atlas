@@ -1,6 +1,7 @@
 """Icono de Atlas Audio en la bandeja (StatusNotifierItem propio + menú dbusmenu).
 
-Clic izquierdo: abre Atlas Audio. Clic derecho: menú (perfil, salida, opciones).
+Clic izquierdo: abre Atlas Audio. Clic derecho: menú (perfil, salida, opciones);
+en swaybar, que no dibuja menús, abre también la ventana.
 Rueda: volumen. Sin GTK: el icono y el menú van por D-Bus, y la barra (swaybar,
 waybar, KDE…) los dibuja. libayatana-appindicator no atiende al clic izquierdo
 («No handler for Activate»), por eso no se usa.
@@ -9,6 +10,7 @@ Las órdenes van a la CLI en un hilo, para que el menú nunca se congele.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -22,6 +24,7 @@ from gi.repository import Dbusmenu, Gio, GLib  # noqa: E402
 
 from . import backend as be  # noqa: E402
 from .i18n import tr  # noqa: E402
+from .session import graphical_env  # noqa: E402
 
 REFRESH_S = 5
 ICON = "org.atlas.AudioControl"
@@ -67,9 +70,25 @@ def _icon_dir() -> str:
 
 
 def _open_app():
-    launcher = Path(sys.argv[0]).resolve().with_name("atlas-audio")
-    subprocess.Popen([str(launcher) if launcher.exists() else "atlas-audio"], start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def work():
+        launcher = Path(sys.argv[0]).resolve().with_name("atlas-audio")
+        cmd = [str(launcher) if launcher.exists() else "atlas-audio"]
+        try:
+            # los errores de la ventana quedan en el registro del servicio
+            rc = subprocess.run(cmd, env=graphical_env(), stdout=subprocess.DEVNULL, start_new_session=True,
+                                check=False).returncode
+        except OSError as e:
+            print(e, file=sys.stderr)
+            rc = 1
+        if rc > 0:
+            _notify_failure()
+    threading.Thread(target=work, daemon=True).start()
+
+
+def _notify_failure():
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run(["notify-send", "-a", "Atlas Audio", "-i", ICON, tr("No se pudo abrir Atlas Audio"),
+                        tr("El motivo está en: journalctl --user -u atlas-tray")], timeout=5, check=False)
 
 
 class Tray:
@@ -109,7 +128,9 @@ class Tray:
         return values.get(prop)
 
     def _on_call(self, _conn, _sender, _path, _iface, method, params, invocation):
-        if method in ("Activate", "SecondaryActivate"):
+        # ContextMenu solo llega de barras que no dibujan el menú (swaybar): ahí el clic
+        # derecho abre la ventana, que tiene las mismas opciones
+        if method in ("Activate", "SecondaryActivate", "ContextMenu"):
             _open_app()
         elif method == "Scroll":
             delta, orientation = params.unpack()
